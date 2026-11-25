@@ -1,0 +1,199 @@
+"""序章と変数の練習に対応する、許可リスト式の AST 評価器。"""
+
+import ast
+import math
+import operator
+import time
+from dataclasses import dataclass
+from typing import Literal, NoReturn
+
+from magic.spells import SPARK, Spell, fire
+
+SOURCE_LIMIT = 8192
+OUTPUT_LIMIT = 512
+VALUE_LIMIT = 1_000_000_000
+TEXT_LIMIT = 256
+NODE_LIMIT = 512
+DEPTH_LIMIT = 32
+STEP_LIMIT = 1000
+TIME_LIMIT = 0.1
+APIS = {"print", "cast", "int", "float", "str"}
+BINARY_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
+}
+type Value = int | float | str | None
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    kind: str
+    line: int | None
+    message: str
+    hint: str
+
+
+@dataclass(frozen=True)
+class Outcome:
+    output: str = ""
+    spell: Spell | None = None
+    error: Diagnostic | None = None
+
+
+class Rejected(Exception):
+    def __init__(self, diagnostic: Diagnostic) -> None:
+        self.diagnostic = diagnostic
+
+
+def fail(kind: str, node: ast.AST, message: str, hint: str) -> NoReturn:
+    raise Rejected(Diagnostic(kind, getattr(node, "lineno", None), message, hint))
+
+
+def read_source(source: str) -> bytes:
+    too_long = Diagnostic("実行制限", None, "コードが長すぎます。", "8 KiB以内に短くしてください。")
+    if len(source) > SOURCE_LIMIT:
+        raise Rejected(too_long)
+    try:
+        raw = source.encode("utf-8")
+    except UnicodeError as error:
+        raise Rejected(Diagnostic("入力エラー", None, "入力に使えない文字があります。", "文字を入力し直してください。")) from error
+    if len(raw) > SOURCE_LIMIT:
+        raise Rejected(too_long)
+    return raw
+
+
+class Evaluator:
+    def __init__(self) -> None:
+        self.values: dict[str, Value] = {}
+        self.output = ""
+        self.spell: Spell | None = None
+        self.steps = 0
+        self.deadline = time.monotonic() + TIME_LIMIT
+
+    def limit(self, node: ast.AST) -> None:
+        if time.monotonic() >= self.deadline:
+            fail("実行制限", node, "実行時間の上限を超えました。", "式や文を短くしてください。")
+
+    def validate_tree(self, root: ast.AST) -> None:
+        stack = [(root, 0)]
+        count = 0
+        while stack:
+            node, depth = stack.pop()
+            self.limit(node)
+            count += 1
+            if count > NODE_LIMIT or depth > DEPTH_LIMIT:
+                fail("実行制限", node, "コードの構造が複雑すぎます。", "式を小さな代入に分けてください。")
+            stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
+
+    def tick(self, node: ast.AST) -> None:
+        self.steps += 1
+        self.limit(node)
+        if self.steps > STEP_LIMIT:
+            fail("実行制限", node, "命令数の上限に達しました。", "文や式を減らしてください。")
+
+    def run(self, source: str) -> Outcome:
+        tree = ast.parse(source, mode="exec")
+        self.validate_tree(tree)
+        for statement in tree.body:
+            self.tick(statement)
+            match statement:
+                case ast.Assign(targets=[ast.Name(id=name)], value=expression):
+                    if name in APIS or name.startswith("_"):
+                        fail("使用できない名前", statement, "その名前は変数に使用できません。", "power などの名前を使ってください。")
+                    self.values[name] = self.value(expression)
+                case ast.Expr(value=expression):
+                    self.value(expression)
+                case _:
+                    self.unsupported(statement)
+        printed_fire = self.output.split("\n").count("Fire")
+        if printed_fire + int(self.spell is not None) > 1:
+            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "Fire の出力か cast() を1回にしてください。")
+        spell = SPARK if printed_fire else self.spell
+        return Outcome(self.output, spell)
+
+    def value(self, node: ast.expr) -> Value:
+        self.tick(node)
+        match node:
+            case ast.Constant(value=value) if type(value) in (int, float, str):
+                return self.checked(value, node)
+            case ast.Name(id=name):
+                if name not in self.values:
+                    fail("NameError", node, "定義されていない名前です。", "変数に値を代入してから使い、文字は引用符で囲みましょう。")
+                return self.values[name]
+            case ast.UnaryOp(op=(ast.UAdd() | ast.USub()) as op, operand=operand):
+                value = self.value(operand)
+                if type(value) not in (int, float):
+                    fail("TypeError", node, "符号は数値に付けてください。", "数値または数値を入れた変数を使用します。")
+                return self.checked(-value if isinstance(op, ast.USub) else value, node)
+            case ast.BinOp(left=lhs, op=op, right=rhs) if type(op) in BINARY_OPS:
+                return self.binary(node, op, self.value(lhs), self.value(rhs))
+            case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
+                if name not in APIS:
+                    self.unsupported(node)
+                return self.call(node, name, [self.value(arg) for arg in args])
+            case _:
+                self.unsupported(node)
+
+    def binary(self, node: ast.AST, op: ast.operator, left: Value, right: Value) -> Value:
+        both_numbers = type(left) in (int, float) and type(right) in (int, float)
+        join_text = isinstance(op, ast.Add) and type(left) is str and type(right) is str
+        if not both_numbers and not join_text:
+            fail("TypeError", node, "この演算に使えない値の組み合わせです。", "数値どうしを計算し、文字列どうしは + でつなぎます。")
+        try:
+            return self.checked(BINARY_OPS[type(op)](left, right), node)
+        except ZeroDivisionError:
+            fail("ZeroDivisionError", node, "0で割ることはできません。", "割る数を0以外にしてください。")
+
+    def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
+        if name == "print":
+            line = " ".join(str(value) for value in args) + "\n"
+            if len(self.output) + len(line) > OUTPUT_LIMIT:
+                fail("実行制限", node, "出力が長すぎます。", "print() の回数や出力する文字を減らしてください。")
+            self.output += line
+            return None
+        if name == "cast":
+            if len(args) != 2 or args[0] != "fire":
+                fail("ValueError", node, "cast() には fire と威力を渡します。", 'cast("fire", power) の形で書きます。')
+            if self.spell is not None:
+                fail("発動回数の上限", node, "1ターンに発動できる魔法は1回です。", "cast() を1回にしてください。")
+            try:
+                self.spell = fire(args[1])
+            except ValueError as error:
+                fail("ValueError", node, str(error), "威力を入れた変数、または 1〜30 の整数を使えます。")
+            return None
+        if len(args) != 1:
+            fail("TypeError", node, "型変換には値を1つ指定してください。", '例は int("10") です。')
+        try:
+            convert = {"int": int, "float": float, "str": str}[name]
+            return self.checked(convert(args[0]), node)
+        except (ValueError, TypeError, OverflowError):
+            fail("ValueError", node, "その値は指定された型に変換できません。", "数値に変換する文字列には数字を書いてください。")
+
+    @staticmethod
+    def checked(value: Value, node: ast.AST) -> Value:
+        if (type(value) in (int, float) and (abs(value) > VALUE_LIMIT or (type(value) is float and not math.isfinite(value)))) or (
+            type(value) is str and len(value) > TEXT_LIMIT
+        ):
+            fail("実行制限", node, "数値または文字列が上限を超えました。", "数値の絶対値は10億以下、文字列は256文字以下にしてください。")
+        return value
+
+    @staticmethod
+    def unsupported(node: ast.AST) -> NoReturn:
+        kind: Literal["未解放", "使用不可"] = "未解放"
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.Attribute)):
+            kind = "使用不可"
+        fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
+
+
+def evaluate(source: str) -> Outcome:
+    try:
+        read_source(source)
+        return Evaluator().run(source)
+    except Rejected as error:
+        return Outcome(error=error.diagnostic)
+    except SyntaxError as error:
+        kind = "IndentationError" if isinstance(error, IndentationError) else "SyntaxError"
+        hint = "行頭の空白やインデントを見直しましょう。" if isinstance(error, IndentationError) else "括弧、引用符、句読点が対になっているか確認しましょう。"
+        return Outcome(error=Diagnostic(kind, error.lineno, "Python の書き方に誤りがあります。", hint))
+    except (MemoryError, RecursionError):
+        return Outcome(error=Diagnostic("実行制限", None, "コードの処理が上限を超えました。", "式や文を短くしてください。"))

@@ -1,0 +1,87 @@
+from pathlib import Path
+
+import pytest
+
+from core.game import MAX_HP, MAX_MP, Action, Game, Scene
+from magic.spells import SPARK
+from world.map_data import World
+
+MAP = Path(__file__).resolve().parents[1] / "data" / "maps" / "village.json"
+
+
+@pytest.fixture
+def game() -> Game:
+    game = Game(World.load(MAP))
+    game.new_game()
+    return game
+
+
+def enter_battle(game: Game) -> None:
+    x, y = game.world.encounter
+    game.player.position = x, y - 1
+    game.move(0, 1)
+    assert game.scene == Scene.BATTLE
+
+
+def test_wall_and_npc_block_movement(game: Game) -> None:
+    start = game.player.position
+    game.move(0, 1)
+    game.move(0, -1)
+    assert game.player.position == start
+    assert game.player.facing == (0, -1)
+    x, y = game.world.npc.position
+    game.player.position = x, y + 1
+    game.move(0, -1)
+    assert game.player.position == (x, y + 1)
+    game.talk()
+    assert game.scene == Scene.DIALOGUE
+    assert game.met_npc
+
+
+def test_player_faces_each_movement_direction(game: Game) -> None:
+    game.player.position = (8, 10)
+    for direction, destination in [
+        ((1, 0), (9, 10)), ((-1, 0), (8, 10)),
+        ((0, -1), (8, 9)), ((0, 1), (8, 10)),
+    ]:
+        game.move(*direction)
+        assert game.player.position == destination
+        assert game.player.facing == direction
+
+
+def test_mp_insufficient_does_not_consume_turn(game: Game) -> None:
+    enter_battle(game)
+    game.player.mp = 3
+    battle = game.battle
+    assert battle is not None
+    game.act(SPARK)
+    assert (game.player.hp, game.player.mp, battle.turn) == (MAX_HP, 3, 1)
+    assert "足りない" in battle.messages[0]
+    game.act(Action.GUARD)
+    assert (game.player.hp, game.player.mp, battle.turn) == (MAX_HP - 2, 5, 2)
+    game.act(SPARK)
+    assert (game.player.hp, game.player.mp, battle.turn, battle.enemy_hp) == (MAX_HP - 8, 1, 3, 16)
+
+
+def test_defeat_returns_to_start_and_allows_retry(game: Game) -> None:
+    enter_battle(game)
+    game.player.hp = 1
+    game.act(Action.ATTACK)
+    assert game.scene == Scene.RESULT
+    assert not game.won_battle
+    game.leave_result()
+    assert (game.player.position, game.player.hp, game.player.mp) == (game.world.start, MAX_HP, MAX_MP)
+    enter_battle(game)
+
+
+def test_victory_skips_counterattack_and_disables_reencounter(game: Game) -> None:
+    enter_battle(game)
+    game.act(SPARK)
+    game.act(SPARK)
+    game.act(Action.ATTACK)
+    assert game.scene == Scene.RESULT
+    assert game.won_battle and game.player.hp == MAX_HP - 12
+    game.leave_result()
+    game.move(0, -1)
+    game.move(0, 1)
+    assert game.scene == Scene.FIELD

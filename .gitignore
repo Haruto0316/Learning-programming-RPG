@@ -1,0 +1,16 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.dev-tools/
+build/
+dist/
+*.spec
+.env
+.env.*
+*.key
+*.pem
+save.json
+save.backup.json
+settings.json
+spells.json
+player_projects/

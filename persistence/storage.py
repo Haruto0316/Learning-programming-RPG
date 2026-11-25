@@ -1,0 +1,220 @@
+"""ユーザーデータのサイズ・形式検証と安全なファイル置換。"""
+
+import json
+import os
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from core.game import MAX_HP, MAX_MP, Game, Player, Scene
+from interpreter.evaluator import SOURCE_LIMIT, Rejected, read_source
+from magic.spells import MAX_POWER, Spell
+from world.map_data import World
+
+RESOLUTIONS = ((960, 540), (1280, 720), (1600, 900))
+MAX_BYTES = 16 * 1024
+VERSION = 1
+SPELL_SLOTS = 3
+SPELL_HISTORY = 4
+SPELL_LIBRARY_BYTES = 512 * 1024
+
+
+class StorageError(Exception):
+    """プレイヤーに表示できる保存・読み込みエラー。"""
+
+
+class NewerVersion(StorageError):
+    """別バージョンのデータを上書きから保護する。"""
+
+
+@dataclass(frozen=True)
+class Settings:
+    fullscreen: bool = False
+    resolution: int = 1
+
+
+@dataclass(frozen=True)
+class SavedSpell:
+    source: str
+    damage: int
+    mp: int
+
+    @property
+    def name(self) -> str:
+        return f"火の魔法（威力 {self.damage} / MP {self.mp}）"
+
+
+def user_data_path() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "CodeGrimoire"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "CodeGrimoire"
+
+
+def _read(path: Path, limit: int = MAX_BYTES) -> tuple[dict, bytes]:
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise StorageError("データのサイズが上限を超えています。")
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise StorageError("JSONデータを読み取れません。") from error
+    if not isinstance(data, dict) or type(data.get("version")) is not int:
+        raise StorageError("データ形式を確認できません。")
+    if data["version"] != VERSION:
+        raise NewerVersion("このバージョンで扱えないデータです。")
+    return data, raw
+
+
+def _atomic_write(path: Path, raw: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _encode(data: dict) -> bytes:
+    return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def _validate_save(data: dict, world: World) -> tuple[Player, bool, bool]:
+    try:
+        player = data["player"]
+        x, y, hp, mp = (player[key] for key in ("x", "y", "hp", "mp"))
+        met_npc, won_battle = data["met_npc"], data["won_battle"]
+        timestamp = datetime.fromisoformat(data["saved_at"])
+    except (KeyError, ValueError, TypeError) as error:
+        raise StorageError("旅の記録に欠けている項目や不正な値があります。") from error
+
+    if (
+        data.get("map_id") != world.id or timestamp.tzinfo is None
+        or any(type(value) is not int for value in (x, y, hp, mp))
+        or not world.walkable((x, y)) or not (1 <= hp <= MAX_HP and 0 <= mp <= MAX_MP)
+        or type(met_npc) is not bool or type(won_battle) is not bool
+        or ((x, y) == world.encounter and not won_battle)
+    ):
+        raise StorageError("旅の記録に不正な値があります。")
+    return Player((x, y), hp, mp), met_npc, won_battle
+
+
+class Storage:
+    def __init__(self, directory: Path) -> None:
+        self.save_path = directory / "save.json"
+        self.backup_path = directory / "save.backup.json"
+        self.settings_path = directory / "settings.json"
+        self.spells_path = directory / "spells.json"
+
+    def has_save(self) -> bool:
+        return self.save_path.is_file() or self.backup_path.is_file()
+
+    def save(self, game: Game) -> None:
+        if game.scene not in (Scene.FIELD, Scene.PAUSE):
+            raise StorageError("フィールドまたはメニューから保存してください。")
+        x, y = game.player.position
+        data = {
+            "version": VERSION, "map_id": game.world.id,
+            "saved_at": datetime.now(timezone.utc).isoformat(),
+            "player": {"x": x, "y": y, "hp": game.player.hp, "mp": game.player.mp},
+            "met_npc": game.met_npc, "won_battle": game.won_battle,
+        }
+        _validate_save(data, game.world)
+        try:
+            previous, raw = _read(self.save_path)
+            _validate_save(previous, game.world)
+        except NewerVersion:
+            raise
+        except (FileNotFoundError, StorageError):
+            # 破損した本体で正常なバックアップを上書きしない。
+            pass
+        else:
+            _atomic_write(self.backup_path, raw)
+        _atomic_write(self.save_path, _encode(data))
+
+    def load(self, game: Game) -> bool:
+        """保存を復元し、バックアップから復元した場合は True を返す。"""
+        try:
+            data, _ = _read(self.save_path)
+            state = _validate_save(data, game.world)
+        except NewerVersion:
+            raise
+        except (OSError, StorageError):
+            try:
+                data, _ = _read(self.backup_path)
+                state = _validate_save(data, game.world)
+            except (OSError, StorageError) as error:
+                raise StorageError("復元できる旅の記録がありません。") from error
+            game.resume(*state)
+            return True
+        game.resume(*state)
+        return False
+
+    def load_settings(self) -> Settings:
+        try:
+            data, _ = _read(self.settings_path)
+        except FileNotFoundError:
+            return Settings()
+        fullscreen, resolution = data.get("fullscreen"), data.get("resolution")
+        if type(fullscreen) is not bool or type(resolution) is not int or not 0 <= resolution < len(RESOLUTIONS):
+            raise StorageError("設定に不正な値があります。")
+        return Settings(fullscreen, resolution)
+
+    def save_settings(self, settings: Settings) -> None:
+        # 将来バージョンの設定は既定値で上書きしない。
+        try:
+            _read(self.settings_path)
+        except NewerVersion:
+            raise
+        except (FileNotFoundError, StorageError):
+            pass
+        _atomic_write(self.settings_path, _encode({"version": VERSION, **asdict(settings)}))
+
+    def load_spells(self) -> list[list[SavedSpell]]:
+        try:
+            data, _ = _read(self.spells_path, SPELL_LIBRARY_BYTES)
+        except FileNotFoundError:
+            return [[] for _ in range(SPELL_SLOTS)]
+        slots = data.get("slots")
+        if not isinstance(slots, list) or len(slots) != SPELL_SLOTS:
+            raise StorageError("魔法の保存枠を読み込めません。")
+        result: list[list[SavedSpell]] = []
+        for history in slots:
+            if not isinstance(history, list) or len(history) > SPELL_HISTORY:
+                raise StorageError("魔法の履歴を読み込めません。")
+            records = []
+            for item in history:
+                if not isinstance(item, dict):
+                    raise StorageError("保存した魔法の内容に不正な値があります。")
+                source, damage, mp = item.get("source"), item.get("damage"), item.get("mp")
+                if (
+                    not isinstance(source, str) or len(source) > SOURCE_LIMIT
+                    or type(damage) is not int or not 1 <= damage <= MAX_POWER
+                    or type(mp) is not int or not 1 <= mp <= MAX_MP
+                ):
+                    raise StorageError("保存した魔法の内容に不正な値があります。")
+                try:
+                    read_source(source)
+                except Rejected as error:
+                    raise StorageError("保存したコードの形式を確認できません。") from error
+                records.append(SavedSpell(source, damage, mp))
+            result.append(records)
+        return result
+
+    def save_spell(self, slot: int, source: str, spell: Spell) -> None:
+        slots = self.load_spells()
+        record = SavedSpell(source, spell.damage, spell.mp)
+        if not slots[slot] or slots[slot][0] != record:
+            slots[slot] = [record, *slots[slot][:SPELL_HISTORY - 1]]
+            _atomic_write(self.spells_path, _encode({
+                "version": VERSION,
+                "slots": [[asdict(item) for item in history] for history in slots],
+            }))

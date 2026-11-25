@@ -1,0 +1,19 @@
+param(
+    [string]$Python = "python",
+    [string]$DistPath = "dist"
+)
+
+$ErrorActionPreference = "Stop"
+$previousVideoDriver = $env:SDL_VIDEODRIVER
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    & $Python -m PyInstaller --noconfirm --onedir --windowed --name CodeGrimoire --distpath $DistPath --add-data "data:data" main.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $env:SDL_VIDEODRIVER = "dummy"
+    $executable = Join-Path $DistPath 'CodeGrimoire\CodeGrimoire.exe'
+    $smokeTest = Start-Process -FilePath $executable -ArgumentList '--smoke-test' -PassThru -Wait -WindowStyle Hidden
+    if ($smokeTest.ExitCode -ne 0) { exit $smokeTest.ExitCode }
+} finally {
+    $env:SDL_VIDEODRIVER = $previousVideoDriver
+    Pop-Location
+}

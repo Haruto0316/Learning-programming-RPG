@@ -1,0 +1,94 @@
+import json
+
+import pytest
+
+from core.game import Game
+from magic.spells import SPARK, fire
+from persistence.storage import MAX_BYTES, SPELL_HISTORY, NewerVersion, Settings, Storage, StorageError
+from test_game import MAP
+from world.map_data import World
+
+
+def test_spell_slots_and_bounded_revision_history(tmp_path):
+    storage = Storage(tmp_path)
+    storage.save_spell(1, 'print("Fire")', SPARK)
+    for power in range(1, 7):
+        storage.save_spell(0, f'cast("fire", {power})', fire(power))
+    storage.save_spell(0, 'cast("fire", 6)', fire(6))
+    first, second, third = Storage(tmp_path).load_spells()
+    assert [spell.damage for spell in first] == [6, 5, 4, 3][:SPELL_HISTORY]
+    assert second[0].source == 'print("Fire")'
+    assert third == []
+
+
+@pytest.fixture
+def saved(tmp_path):
+    world = World.load(MAP)
+    game = Game(world)
+    game.new_game()
+    storage = Storage(tmp_path)
+    storage.save(game)
+    return game, storage
+
+
+def test_round_trip_at_game_start(saved):
+    game, storage = saved
+    restored = Game(game.world)
+    assert storage.load(restored) is False
+    assert restored.player == game.player
+    assert restored.scene == game.scene
+
+
+def test_uses_previous_save_after_corruption(saved):
+    game, storage = saved
+    start = game.player.position
+    game.move(1, 0)
+    storage.save(game)
+    storage.save_path.write_bytes(b"{")
+    assert storage.load(game) is True
+    assert game.player.position == start
+    game.move(1, 0)
+    storage.save(game)
+    assert storage.backup_path.exists()
+
+
+@pytest.mark.parametrize("invalid", [True, -1, 37, None])
+def test_rejects_invalid_hp_without_applying_data(saved, invalid):
+    game, storage = saved
+    original = game.player
+    data = json.loads(storage.save_path.read_bytes())
+    data["player"]["hp"] = invalid
+    storage.save_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(StorageError):
+        storage.load(game)
+    assert game.player is original
+
+
+def test_rejects_large_save(saved):
+    game, storage = saved
+    storage.save_path.write_bytes(b" " * (MAX_BYTES + 1))
+    with pytest.raises(StorageError):
+        storage.load(game)
+
+
+def test_incompatible_version_is_protected(saved):
+    game, storage = saved
+    storage.save(game)  # 互換性のあるバックアップがあっても読み込みを拒否する。
+    raw = b'{"version": 2}'
+    storage.save_path.write_bytes(raw)
+    with pytest.raises(NewerVersion):
+        storage.load(game)
+    with pytest.raises(NewerVersion):
+        storage.save(game)
+    assert storage.save_path.read_bytes() == raw
+
+
+def test_settings_round_trip_and_rejects_invalid_value(tmp_path):
+    storage = Storage(tmp_path)
+    assert storage.load_settings() == Settings()
+    configured = Settings(True, 2)
+    storage.save_settings(configured)
+    assert storage.load_settings() == configured
+    storage.settings_path.write_bytes(b'{"version":1,"fullscreen":false,"resolution":99}')
+    with pytest.raises(StorageError):
+        storage.load_settings()
