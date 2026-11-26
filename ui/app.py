@@ -165,8 +165,8 @@ class App:
         editor = self.active_editor
         if event.type == pygame.KEYDOWN:
             self.editor_key(event.key, getattr(event, "mod", 0))
-        elif event.type == pygame.KEYUP and event.key == pygame.K_BACKSPACE:
-            editor.backspace_ms = None
+        elif event.type == pygame.KEYUP:
+            editor.key_up(event.key, getattr(event, "mod", 0))
         elif event.type == pygame.TEXTINPUT:
             editor.composition = ""
             editor.insert(event.text)

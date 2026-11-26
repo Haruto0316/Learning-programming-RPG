@@ -21,8 +21,9 @@ PREVIEW_AREA = pygame.Rect(478, 418, 667, 189)
 PREVIEW_LINES = 6
 OUTPUT_AREA = pygame.Rect(842, 418, 303, 189)
 OUTPUT_LINES = 6
-BACKSPACE_DELAY = 350
-BACKSPACE_INTERVAL = 45
+REPEAT_DELAY = 350
+REPEAT_INTERVAL = 45
+REPEAT_KEYS = (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_BACKSPACE)
 
 
 @lru_cache(maxsize=8)
@@ -63,7 +64,9 @@ class SpellInput:
         self.preview = False
         self.preview_offset = 0
         self.dragging = False
-        self.backspace_ms: int | None = None
+        self.repeat_key: int | None = None
+        self.repeat_ms = 0
+        self.modifiers = 0
 
     @property
     def saved(self) -> SavedSpell | None:
@@ -84,16 +87,24 @@ class SpellInput:
         pygame.key.stop_text_input()
 
     def release_input(self) -> None:
-        self.backspace_ms = None
+        self.repeat_key = None
+        self.modifiers = 0
         self.dragging = False
 
+    def key_up(self, key: int, modifiers: int) -> None:
+        self.modifiers = modifiers
+        if key == self.repeat_key:
+            self.repeat_key = None
+
     def update(self, elapsed_ms: int) -> None:
-        if self.backspace_ms is None:
+        key = self.repeat_key
+        if key is None or self.modifiers & (pygame.KMOD_CTRL | pygame.KMOD_GUI):
             return
-        self.backspace_ms -= min(elapsed_ms, BACKSPACE_DELAY)
-        while self.backspace_ms <= 0:
-            self.edit_key(pygame.K_BACKSPACE, False)
-            self.backspace_ms += BACKSPACE_INTERVAL
+        self.repeat_ms -= min(elapsed_ms, REPEAT_DELAY)
+        selecting = bool(self.modifiers & pygame.KMOD_SHIFT)
+        while self.repeat_ms <= 0:
+            self.edit_key(key, selecting)
+            self.repeat_ms += REPEAT_INTERVAL
 
     def scroll_preview(self, offset: int) -> None:
         last = max(0, len(self.preview_rows()) - PREVIEW_LINES)
@@ -180,6 +191,7 @@ class SpellInput:
             self.message = "コードは UTF-8 で 8 KiB まで入力できます。"
 
     def key(self, key: int, modifiers: int, game: Game) -> None:
+        self.modifiers = modifiers
         if key == pygame.K_ESCAPE:
             self.close()
         elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8):
@@ -194,10 +206,11 @@ class SpellInput:
         elif modifiers & (pygame.KMOD_CTRL | pygame.KMOD_GUI):
             self.clipboard_key(key, modifiers)
         elif not self.composition:
-            if key == pygame.K_BACKSPACE:
-                if self.backspace_ms is not None:
+            if key in REPEAT_KEYS:
+                if key == self.repeat_key:
                     return
-                self.backspace_ms = BACKSPACE_DELAY
+                self.repeat_key = key
+                self.repeat_ms = REPEAT_DELAY
             self.edit_key(key, bool(modifiers & pygame.KMOD_SHIFT))
 
     def clipboard_key(self, key: int, modifiers: int) -> None:

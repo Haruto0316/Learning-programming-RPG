@@ -371,3 +371,58 @@ def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing
     pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_BACKSPACE))
     app.frame(350)
     assert app.editor.code.text == "power本語"
+
+
+@pytest.mark.parametrize("exam", (False, True))
+@pytest.mark.parametrize(("key", "start", "first", "last"), (
+    (pygame.K_LEFT, 12, 11, 9),
+    (pygame.K_RIGHT, 12, 13, 15),
+    (pygame.K_UP, 17, 12, 2),
+    (pygame.K_DOWN, 12, 17, 27),
+))
+def test_held_arrows_move_caret_in_both_editors(editing_app, exam, key, start, first, last):
+    app = editing_app
+    if exam:
+        app.game.met_npc = True
+        app.game.learning.topics["intro"].step = EXAM_STEP
+        app.open_journal()
+        app.journal.open_lesson(app.game)
+    editor = app.active_editor
+    source = "\n".join(["0123"] * 6)
+    editor.insert(source)
+    editor.code.seek(start)
+    app.frame(0)
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key))
+    app.frame(0)
+    assert editor.code.selection == (first, first)
+    app.frame(349)
+    assert editor.code.selection == (first, first)
+    app.frame(46)
+    assert editor.code.selection == (last, last)
+
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key))
+    app.frame(350)
+    assert editor.code.selection == (last, last)
+    assert editor.code.text == source
+
+
+def test_held_arrow_extends_selection_and_stops_on_focus_loss(editing_app):
+    app = editing_app
+    editor = app.editor
+    editor.insert("0123456789")
+    app.frame(0)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT, mod=pygame.KMOD_LSHIFT))
+    app.frame(0)
+    app.frame(350)
+    assert editor.code.selection == (8, 10)
+
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_LSHIFT, mod=0))
+    app.frame(45)
+    assert editor.code.selection == (8, 8)
+    app.frame(45)
+    assert editor.code.selection == (7, 7)
+
+    pygame.event.post(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    app.frame(350)
+    assert editor.code.selection == (7, 7)
