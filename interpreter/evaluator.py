@@ -38,6 +38,8 @@ class Outcome:
     output: str = ""
     spell: Spell | None = None
     error: Diagnostic | None = None
+    spell_level: int = 0
+    variable_power: bool = False
 
 
 class Rejected(Exception):
@@ -63,10 +65,13 @@ def read_source(source: str) -> bytes:
 
 
 class Evaluator:
-    def __init__(self) -> None:
+    def __init__(self, level: int = 2) -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
         self.spell: Spell | None = None
+        self.level = level
+        self.variable_reads = 0
+        self.variable_power = False
         self.steps = 0
         self.deadline = time.monotonic() + TIME_LIMIT
 
@@ -98,6 +103,7 @@ class Evaluator:
             self.tick(statement)
             match statement:
                 case ast.Assign(targets=[ast.Name(id=name)], value=expression):
+                    self.require(2, statement)
                     if name in APIS or name.startswith("_"):
                         fail("使用できない名前", statement, "その名前は変数に使用できません。", "power などの名前を使ってください。")
                     self.values[name] = self.value(expression)
@@ -109,7 +115,13 @@ class Evaluator:
         if printed_fire + int(self.spell is not None) > 1:
             fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "Fire の出力か cast() を1回にしてください。")
         spell = SPARK if printed_fire else self.spell
-        return Outcome(self.output, spell)
+        return Outcome(self.output, spell, spell_level=1 if printed_fire else 2 if spell else 0,
+                       variable_power=self.variable_power)
+
+    def require(self, level: int, node: ast.AST) -> None:
+        if self.level < level:
+            lesson = "はじめての火花" if level == 1 else "威力を変える"
+            fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "Gキーで魔導書を開き、レッスンを確認します。")
 
     def value(self, node: ast.expr) -> Value:
         self.tick(node)
@@ -119,6 +131,7 @@ class Evaluator:
             case ast.Name(id=name):
                 if name not in self.values:
                     fail("NameError", node, "定義されていない名前です。", "変数に値を代入してから使い、文字は引用符で囲みましょう。")
+                self.variable_reads += 1
                 return self.values[name]
             case ast.UnaryOp(op=(ast.UAdd() | ast.USub()) as op, operand=operand):
                 value = self.value(operand)
@@ -126,10 +139,20 @@ class Evaluator:
                     fail("TypeError", node, "符号は数値に付けてください。", "数値または数値を入れた変数を使用します。")
                 return self.checked(-value if isinstance(op, ast.USub) else value, node)
             case ast.BinOp(left=lhs, op=op, right=rhs) if type(op) in BINARY_OPS:
+                self.require(2, node)
                 return self.binary(node, op, self.value(lhs), self.value(rhs))
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
                     self.unsupported(node)
+                self.require(1 if name == "print" else 2, node)
+                if name == "cast" and len(args) == 2:
+                    element = self.value(args[0])
+                    reads = self.variable_reads
+                    power = self.value(args[1])
+                    used_variable = self.variable_reads > reads
+                    self.call(node, name, [element, power])
+                    self.variable_power = used_variable
+                    return None
                 return self.call(node, name, [self.value(arg) for arg in args])
             case _:
                 self.unsupported(node)
@@ -185,10 +208,10 @@ class Evaluator:
         fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
 
 
-def evaluate(source: str) -> Outcome:
+def evaluate(source: str, level: int = 2) -> Outcome:
     try:
         read_source(source)
-        return Evaluator().run(source)
+        return Evaluator(level).run(source)
     except Rejected as error:
         return Outcome(error=error.diagnostic)
     except SyntaxError as error:

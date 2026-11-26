@@ -5,10 +5,13 @@ from pathlib import Path
 
 import pygame
 
+from audio.music import Music, track_for
 from core.game import Action, Game, Scene
+from learning.lessons import load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
+from ui.journal import Journal, Page
 from ui.spell_input import BUTTONS, PREVIEW_AREA, SpellInput
-from ui.view import CODE_AREA, LOGICAL_SIZE, View
+from ui.view import CODE_AREA, LEARNING_BUTTONS, LOGICAL_SIZE, View
 from world.map_data import World
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -29,6 +32,7 @@ class App:
         pygame.display.set_caption("Code Grimoire ― コードの魔導書 ―")
         self.storage = storage if storage is not None else Storage(user_data_path())
         self.editor = SpellInput(self.storage)
+        self.journal = Journal(load_lessons(PROJECT / "data" / "lessons" / "prologue.json"), self.storage)
         pygame.key.stop_text_input()
         self.game = Game(World.load(PROJECT / "data" / "maps" / "village.json"))
         self.notice = ""
@@ -40,9 +44,10 @@ class App:
         try:
             self.set_display()
         except pygame.error:
-            self.settings = Settings()
+            self.settings = Settings(bgm_volume=self.settings.bgm_volume)
             self.set_display()
             self.notice = "保存されていた画面設定を適用できませんでした。"
+        self.music = Music(self.settings.bgm_volume)
         self.view = View(self.game.world)
         self.clock = pygame.time.Clock()
         self.running = True
@@ -51,6 +56,13 @@ class App:
         self.repeat_ms = 0
         self.settings_parent = Scene.TITLE
         self.confirmation = ""
+        self.journal_parent = Scene.FIELD
+        self.journal_selection = 0
+        self.journal_return_to_editor = False
+
+    @property
+    def active_editor(self) -> SpellInput:
+        return self.journal.editor if self.game.scene == Scene.LEARNING else self.editor
 
     def set_display(self) -> None:
         size = (0, 0) if self.settings.fullscreen else RESOLUTIONS[self.settings.resolution]
@@ -60,17 +72,20 @@ class App:
     def change_settings(self, settings: Settings) -> None:
         previous = self.settings
         self.settings = settings
-        try:
-            self.set_display()
-        except pygame.error:
-            self.settings = previous
-            self.set_display()
-            self.notice = "この画面設定を適用できませんでした。"
-            return
+        if (settings.fullscreen, settings.resolution) != (previous.fullscreen, previous.resolution):
+            try:
+                self.set_display()
+            except pygame.error:
+                self.settings = previous
+                self.set_display()
+                self.notice = "この画面設定を適用できませんでした。"
+                return
+        if settings.bgm_volume != previous.bgm_volume:
+            self.music.set_volume(settings.bgm_volume)
         try:
             self.storage.save_settings(settings)
         except (OSError, StorageError):
-            self.notice = "画面設定は適用されましたが、保存できませんでした。"
+            self.notice = "設定は適用されましたが、保存できませんでした。"
 
     def run(self) -> None:
         try:
@@ -83,14 +98,17 @@ class App:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.confirmation = "quit"
-                if self.editor.active:
-                    self.editor.close()
+                self.active_editor.release_input()
             elif event.type == pygame.WINDOWFOCUSLOST:
                 self.moving_key = None
-                self.editor.composition = ""
-                self.editor.release_input()
-            elif self.editor.active and not self.confirmation and self.game.scene == Scene.BATTLE:
+                self.active_editor.composition = ""
+                self.active_editor.release_input()
+            elif self.active_editor.active and not self.confirmation:
                 self.editor_event(event)
+            elif (self.game.scene == Scene.LEARNING and self.journal.searching
+                  and not self.confirmation and event.type == pygame.TEXTINPUT):
+                self.journal.query = (self.journal.query + event.text)[:32]
+                self.journal.move_index(self.game, 0)
             elif event.type == pygame.KEYUP and event.key == self.moving_key:
                 self.moving_key = None
             elif event.type == pygame.KEYDOWN:
@@ -102,12 +120,16 @@ class App:
                 self.move(self.moving_key)
                 self.repeat_ms = 115
 
-        if self.editor.active:
-            self.editor.update(elapsed_ms)
+        if self.active_editor.active and not self.confirmation:
+            self.active_editor.update(elapsed_ms)
+        if self.game.scene == Scene.LEARNING and not self.confirmation:
+            self.journal.update_time(self.game, elapsed_ms)
+        audio_scene = self.journal_parent if self.game.scene == Scene.LEARNING else self.game.scene
+        self.music.update(track_for(audio_scene, self.settings_parent, self.game.won_battle), elapsed_ms)
         logical = self.view.draw(self)
         window = pygame.display.get_surface()
         viewport = self.viewport()
-        if self.editor.active:
+        if self.active_editor.active:
             x, y = self.view.editor_caret
             pygame.key.set_text_input_rect(pygame.Rect(
                 viewport.x + x * viewport.width // LOGICAL_SIZE[0],
@@ -126,18 +148,29 @@ class App:
         return pygame.Rect((width - target_width) // 2, (height - target_height) // 2, target_width, target_height)
 
     def editor_event(self, event: pygame.event.Event) -> None:
+        editor = self.active_editor
         if event.type == pygame.KEYDOWN:
-            self.editor.key(event.key, getattr(event, "mod", 0), self.game)
+            if self.game.scene == Scene.LEARNING and event.key in (
+                pygame.K_ESCAPE, pygame.K_F1, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
+            ):
+                if event.key == pygame.K_ESCAPE:
+                    self.journal.index_page()
+                elif not editor.composition:
+                    self.editor_shortcut(event.key)
+            elif self.game.scene == Scene.BATTLE and event.key == pygame.K_F1 and not editor.composition:
+                self.open_journal()
+            else:
+                editor.key(event.key, getattr(event, "mod", 0), self.game)
         elif event.type == pygame.KEYUP and event.key == pygame.K_BACKSPACE:
-            self.editor.backspace_ms = None
+            editor.backspace_ms = None
         elif event.type == pygame.TEXTINPUT:
-            self.editor.composition = ""
-            self.editor.insert(event.text)
+            editor.composition = ""
+            editor.insert(event.text)
         elif event.type == pygame.TEXTEDITING:
-            self.editor.composition = event.text[:48]
-            if self.editor.composition:
-                self.editor.release_input()
-        elif not self.editor.composition:
+            editor.composition = event.text[:48]
+            if editor.composition:
+                editor.release_input()
+        elif not editor.composition:
             self.editor_pointer(event)
         if self.game.scene == Scene.RESULT:
             self.editor.close()
@@ -150,7 +183,7 @@ class App:
         )
 
     def editor_pointer(self, event: pygame.event.Event) -> None:
-        editor = self.editor
+        editor = self.active_editor
         if event.type == pygame.MOUSEWHEEL and editor.preview:
             if PREVIEW_AREA.collidepoint(self.logical_point(pygame.mouse.get_pos())):
                 editor.scroll_preview(-event.y * 3)
@@ -161,9 +194,10 @@ class App:
                 position = self.view.code_position(editor.code, point, dragging=False)
                 editor.code.seek(position, selecting=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 return
-            for x, y, width, height, key, _ in BUTTONS:
+            buttons = LEARNING_BUTTONS if self.game.scene == Scene.LEARNING else BUTTONS
+            for x, y, width, height, key, _ in buttons:
                 if pygame.Rect(x, y, width, height).collidepoint(point):
-                    editor.shortcut(key, self.game)
+                    self.editor_shortcut(key)
                     break
         elif editor.dragging and (event.type == pygame.MOUSEMOTION or (
             event.type == pygame.MOUSEBUTTONUP and event.button == 1
@@ -173,6 +207,76 @@ class App:
             editor.code.seek(position, selecting=True)
             if event.type == pygame.MOUSEBUTTONUP:
                 editor.dragging = False
+
+    def editor_shortcut(self, key: int) -> None:
+        if self.game.scene == Scene.LEARNING:
+            if key == pygame.K_F1:
+                self.journal.hint(self.game)
+            elif key == pygame.K_F5:
+                self.journal.submit(self.game)
+        else:
+            self.editor.shortcut(key, self.game)
+
+    def open_journal(self) -> None:
+        self.journal_parent = self.game.scene
+        self.journal_selection = self.selection
+        self.journal_return_to_editor = self.editor.active
+        if self.editor.active:
+            self.editor.close()
+        self.journal.index_page()
+        self.switch(Scene.LEARNING)
+
+    def close_journal(self) -> None:
+        self.journal.index_page()
+        self.switch(self.journal_parent, self.journal_selection)
+        if self.journal_return_to_editor:
+            self.editor.start()
+
+    def journal_key(self, key: int) -> None:
+        journal = self.journal
+        if journal.searching:
+            if key == pygame.K_BACKSPACE:
+                journal.query = journal.query[:-1]
+                journal.move_index(self.game, 0)
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE):
+                journal.searching = False
+                pygame.key.stop_text_input()
+            return
+        if key == pygame.K_ESCAPE:
+            if journal.page == Page.INDEX:
+                self.close_journal()
+            else:
+                journal.index_page()
+            return
+        _, vertical = DIRECTION.get(key, (0, 0))
+        if journal.page == Page.INDEX:
+            if vertical:
+                journal.move_index(self.game, vertical)
+            elif key in CONFIRM_KEYS or key == pygame.K_r:
+                journal.open_lesson(self.game, review=key == pygame.K_r)
+            elif key == pygame.K_SLASH:
+                journal.searching = True
+                journal.query = ""
+                journal.move_index(self.game, 0)
+                pygame.key.start_text_input()
+            elif key == pygame.K_f and journal.index in journal.entries(self.game):
+                topic = self.game.learning.topics[journal.lesson.id]
+                topic.favorite = not topic.favorite
+                journal.move_index(self.game, 0)
+            elif key == pygame.K_TAB:
+                journal.favorites_only = not journal.favorites_only
+                journal.move_index(self.game, 0)
+            elif key == pygame.K_t and self.journal_parent == Scene.FIELD and self.game.won_battle and self.game.learning.level:
+                self.close_journal()
+                if self.game.begin_practice():
+                    self.selection = 0
+                    self.editor.reset()
+        elif journal.page == Page.QUESTION and vertical:
+            journal.choice = (journal.choice + vertical) % len(journal.lesson.questions[self.game.learning.topics[journal.lesson.id].step - 1].options)
+        elif key == pygame.K_F1:
+            journal.hint(self.game)
+        elif key in CONFIRM_KEYS or key == pygame.K_F5 and journal.page == Page.SAMPLE:
+            journal.advance(self.game)
 
     def switch(self, scene: Scene, selection: int = 0) -> None:
         self.game.scene = scene
@@ -208,7 +312,11 @@ class App:
             return
 
         scene = self.game.scene
-        if scene == Scene.FIELD:
+        if scene == Scene.LEARNING:
+            self.journal_key(key)
+        elif key == pygame.K_g and scene in (Scene.FIELD, Scene.BATTLE):
+            self.open_journal()
+        elif scene == Scene.FIELD:
             if key in DIRECTION:
                 self.move(key)
                 if self.game.scene == Scene.FIELD:
@@ -222,6 +330,8 @@ class App:
         elif scene == Scene.DIALOGUE:
             if key in (*CONFIRM_KEYS, pygame.K_e):
                 self.game.advance_dialogue()
+                if self.game.scene == Scene.FIELD and self.game.learning.level == 0:
+                    self.open_journal()
         elif scene == Scene.RESULT:
             if key in CONFIRM_KEYS:
                 self.game.leave_result()
@@ -237,7 +347,8 @@ class App:
         if scene == Scene.SETTINGS:
             width, height = RESOLUTIONS[self.settings.resolution]
             mode = "フルスクリーン" if self.settings.fullscreen else "ウィンドウ"
-            return (f"画面モード   {mode}", f"ウィンドウサイズ   {width} × {height}", "戻る")
+            volume = f"{self.settings.bgm_volume}%" if self.settings.bgm_volume else "オフ"
+            return (f"画面モード   {mode}", f"ウィンドウサイズ   {width} × {height}", f"BGM音量   {volume}", "戻る")
         return BATTLE_OPTIONS
 
     def menu_key(self, scene: Scene, key: int) -> None:
@@ -271,6 +382,7 @@ class App:
         match self.selection:
             case 0:
                 self.game.new_game()
+                self.journal.reset()
             case 1:
                 if not self.storage.has_save():
                     self.notice = "まだ旅の記録がありません。"
@@ -280,6 +392,7 @@ class App:
                 except (OSError, StorageError) as error:
                     self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を読み込めませんでした。"
                 else:
+                    self.journal.reset()
                     if recovered:
                         self.notice = "バックアップから旅の記録を復元しました。"
             case 2:
@@ -306,5 +419,11 @@ class App:
             self.change_settings(replace(self.settings, fullscreen=not self.settings.fullscreen))
         elif self.selection == 1:
             self.change_settings(replace(self.settings, resolution=(self.settings.resolution + offset) % len(RESOLUTIONS)))
+        elif self.selection == 2:
+            volume = max(0, min(100, self.settings.bgm_volume + 10 * offset))
+            if confirm and self.settings.bgm_volume == 100:
+                volume = 0
+            if volume != self.settings.bgm_volume:
+                self.change_settings(replace(self.settings, bgm_volume=volume))
         elif confirm:
             self.switch(self.settings_parent, 2)

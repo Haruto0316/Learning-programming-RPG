@@ -13,6 +13,7 @@ if __name__ == "__main__":
 
     import pygame
 
+    from audio.music import Track
     from interpreter.worker import execute
     from ui.app import App
 
@@ -20,6 +21,10 @@ if __name__ == "__main__":
     if args.smoke_test:
         try:
             app.frame(0)
+            for track in Track:
+                app.music.update(track, 200)
+                if app.music.track != track:
+                    raise RuntimeError(f"BGM could not be played: {track.value}")
             outcome = execute('print("Fire")')
             if outcome.spell is None:
                 raise RuntimeError(outcome.error)

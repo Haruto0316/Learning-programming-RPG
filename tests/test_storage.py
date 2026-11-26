@@ -86,9 +86,34 @@ def test_incompatible_version_is_protected(saved):
 def test_settings_round_trip_and_rejects_invalid_value(tmp_path):
     storage = Storage(tmp_path)
     assert storage.load_settings() == Settings()
-    configured = Settings(True, 2)
+    configured = Settings(True, 2, 0)
     storage.save_settings(configured)
     assert storage.load_settings() == configured
     storage.settings_path.write_bytes(b'{"version":1,"fullscreen":false,"resolution":99}')
     with pytest.raises(StorageError):
         storage.load_settings()
+
+
+def test_legacy_settings_default_to_audible_bgm(tmp_path):
+    storage = Storage(tmp_path)
+    storage.settings_path.write_bytes(b'{"version":1,"fullscreen":true,"resolution":2}')
+    assert storage.load_settings() == Settings(True, 2, 60)
+
+
+def test_legacy_save_keeps_world_progress_and_allows_spell_practice(saved):
+    game, storage = saved
+    data = json.loads(storage.save_path.read_bytes())
+    data.pop("learning")
+    data["won_battle"] = True
+    data["player"]["mp"] = 0
+    storage.save_path.write_text(json.dumps(data), encoding="utf-8")
+    storage.load(game)
+    assert game.won_battle and game.learning.level == 0 and game.player.mp == 0
+    assert not game.begin_practice()
+    game.met_npc = True
+    game.learning.topics["intro"].step = 4
+    assert game.begin_practice()
+    for _ in range(3):
+        assert game.act(SPARK)
+    game.leave_result()
+    assert game.player.hp == 36 and game.player.mp == 0

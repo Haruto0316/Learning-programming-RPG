@@ -14,18 +14,18 @@ WORKER_TIMEOUT = 1.5
 REPLY_LIMIT = 8192
 
 
-def _worker(source: bytes, outbound: Connection) -> None:
+def _worker(source: bytes, level: int, outbound: Connection) -> None:
     with outbound:
         try:
             apply_memory_limit()
         except (OSError, ValueError):
             result = Outcome(error=Diagnostic("実行環境エラー", None, "メモリ上限を設定できません。", "ゲームを起動し直してください。"))
         else:
-            result = evaluate(source.decode("utf-8"))
+            result = evaluate(source.decode("utf-8"), level)
         outbound.send_bytes(json.dumps(asdict(result)).encode("ascii"))
 
 
-def execute(source: str) -> Outcome:
+def execute(source: str, level: int = 2) -> Outcome:
     try:
         raw = read_source(source)
     except Rejected as error:
@@ -33,7 +33,7 @@ def execute(source: str) -> Outcome:
 
     context = multiprocessing.get_context("spawn")
     inbound, outbound = context.Pipe(duplex=False)
-    process = context.Process(target=_worker, args=(raw, outbound), daemon=True)
+    process = context.Process(target=_worker, args=(raw, level, outbound), daemon=True)
     deadline = time.monotonic() + WORKER_TIMEOUT
     try:
         with inbound, outbound:
@@ -46,6 +46,8 @@ def execute(source: str) -> Outcome:
             output=data["output"],
             spell=Spell(**data["spell"]) if data["spell"] is not None else None,
             error=Diagnostic(**data["error"]) if data["error"] is not None else None,
+            spell_level=data["spell_level"],
+            variable_power=data["variable_power"],
         )
     except (OSError, EOFError, ValueError):
         return Outcome(error=Diagnostic("実行環境エラー", None, "評価ワーカーから結果を受け取れませんでした。", "ゲームを起動し直してください。"))

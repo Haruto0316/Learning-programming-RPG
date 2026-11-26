@@ -51,11 +51,12 @@ class SpellInput:
     def saved(self) -> SavedSpell | None:
         return self.slots[self.slot][0] if self.slots[self.slot] else None
 
-    def start(self) -> None:
+    def start(self, *, load_saved: bool = True) -> None:
         self.active = True
         pygame.key.start_text_input()
         self.composition = ""
-        self.refresh_spells()
+        if load_saved:
+            self.refresh_spells()
 
     def close(self) -> None:
         self.active = False
@@ -98,11 +99,11 @@ class SpellInput:
             self.slots = [[] for _ in range(SPELL_SLOTS)]
             self.message = "保存した魔法を読み込めませんでした。"
 
-    def evaluate(self) -> Outcome:
+    def evaluate(self, level: int) -> Outcome:
         self.error = None
         self.output = ""
         self.message = ""
-        outcome = execute(self.code.text)
+        outcome = execute(self.code.text, level)
         self.error = outcome.error
         self.output = outcome.output
         if not outcome.error and outcome.spell is None:
@@ -126,11 +127,12 @@ class SpellInput:
             self.message = "魔法を呼び出しました。F5で詠唱できます。"
         else:
             self.preview = False
-            outcome = self.evaluate()
+            outcome = self.evaluate(game.learning.level)
             if outcome.spell is None:
                 return
             if key == pygame.K_F5:
                 if game.act(outcome.spell):
+                    game.learning.apply_spell(outcome.spell_level)
                     self.message = f"発動しました。威力 {outcome.spell.damage} / MP {outcome.spell.mp}"
                 else:
                     self.message = f"MP不足です。必要なMPは {outcome.spell.mp} です。"

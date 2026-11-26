@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
+from learning.progress import LearningProgress
 from magic.spells import Spell
 from world.map_data import Position, World
 
@@ -19,6 +20,7 @@ class Scene(Enum):
     RESULT = auto()
     PAUSE = auto()
     SETTINGS = auto()
+    LEARNING = auto()
 
 
 class Action(Enum):
@@ -52,14 +54,18 @@ class Game:
         self.dialogue: tuple[str, ...] = ()
         self.dialogue_index = 0
         self.result = ""
+        self.learning = LearningProgress()
+        self.practice_stats: tuple[int, int] | None = None
 
     def new_game(self) -> None:
         self.resume(Player(self.world.start), False, False)
 
-    def resume(self, player: Player, met_npc: bool, won_battle: bool) -> None:
+    def resume(self, player: Player, met_npc: bool, won_battle: bool, learning: LearningProgress | None = None) -> None:
         self.player = player
         self.met_npc = met_npc
         self.won_battle = won_battle
+        self.learning = learning if learning is not None else LearningProgress()
+        self.practice_stats = None
         self.battle = None
         self.scene = Scene.FIELD
 
@@ -74,6 +80,15 @@ class Game:
             if target == self.world.encounter and not self.won_battle:
                 self.battle = Battle(messages=["結界スライムが現れた！"])
                 self.scene = Scene.BATTLE
+
+    def begin_practice(self) -> bool:
+        if self.scene != Scene.FIELD or not self.won_battle or self.learning.level < 1:
+            return False
+        self.practice_stats = (self.player.hp, self.player.mp)
+        self.player.hp, self.player.mp = MAX_HP, MAX_MP
+        self.battle = Battle(messages=["詠唱の練習を始めよう。"])
+        self.scene = Scene.BATTLE
+        return True
 
     def talk(self) -> None:
         if self.scene == Scene.FIELD and self.world.near_npc(self.player.position):
@@ -117,14 +132,17 @@ class Game:
         self.player.hp = max(0, self.player.hp - damage)
         battle.messages.append(f"結界スライムの反撃。{damage} ダメージを受けた。")
         if self.player.hp == 0:
-            self.result = "力尽きた。村の入口で手当てを受けた。"
+            self.result = "詠唱の練習を終えた。" if self.practice_stats else "力尽きた。村の入口で手当てを受けた。"
             self.scene = Scene.RESULT
         else:
             battle.turn += 1
         return True
 
     def leave_result(self) -> None:
-        if self.player.hp == 0:
+        if self.practice_stats is not None:
+            self.player.hp, self.player.mp = self.practice_stats
+            self.practice_stats = None
+        elif self.player.hp == 0:
             self.player = Player(self.world.start)
         self.battle = None
         self.scene = Scene.FIELD

@@ -1,0 +1,92 @@
+"""学習結果の集計と、戦闘で使える基礎構文の解放状態。"""
+
+from dataclasses import asdict, dataclass, field
+
+from learning.lessons import COMPLETED_STEP, Lesson
+
+LESSON_IDS = ("intro", "power")
+
+
+@dataclass
+class LessonProgress:
+    step: int = 0
+    applied: bool = False
+    reviewed: bool = False
+    favorite: bool = False
+    attempts: int = 0
+    correct: int = 0
+    hints: int = 0
+    elapsed_ms: int = 0
+    errors: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def learned(self) -> bool:
+        return self.step == COMPLETED_STEP
+
+    def record(self, passed: bool, error: str = "") -> None:
+        self.attempts += 1
+        if passed:
+            self.correct += 1
+        if error:
+            self.errors[error] = self.errors.get(error, 0) + 1
+
+
+class LearningProgress:
+    def __init__(self, topics: dict[str, LessonProgress] | None = None) -> None:
+        self.topics = topics if topics is not None else {name: LessonProgress() for name in LESSON_IDS}
+
+    @property
+    def level(self) -> int:
+        if self.topics["intro"].learned:
+            return 2 if self.topics["power"].learned else 1
+        return 0
+
+    def available(self, lesson: Lesson, met_npc: bool) -> bool:
+        return met_npc and (lesson.prerequisite is None or self.topics[lesson.prerequisite].learned)
+
+    def state(self, lesson: Lesson, met_npc: bool) -> str:
+        topic = self.topics[lesson.id]
+        if not self.available(lesson, met_npc):
+            return "未習得"
+        if not topic.learned:
+            return "学習中"
+        if not topic.applied:
+            return "習得済み"
+        return "習熟済み" if topic.reviewed else "応用可能"
+
+    def apply_spell(self, level: int) -> None:
+        if 1 <= level <= self.level:
+            self.topics[LESSON_IDS[level - 1]].applied = True
+
+    def to_json(self) -> dict:
+        return {key: asdict(topic) for key, topic in self.topics.items()}
+
+    @classmethod
+    def from_json(cls, data: object, met_npc: bool) -> "LearningProgress":
+        if not isinstance(data, dict):
+            raise ValueError("学習記録の形式が不正です。")
+        topics: dict[str, LessonProgress] = {}
+        for key in LESSON_IDS:
+            row = data.get(key, {})
+            if not isinstance(row, dict):
+                raise ValueError("レッスンの形式が不正です。")
+            # 未知の項目を無視し、旧セーブにない項目は既定値で補う。
+            topic = LessonProgress(**{name: row[name] for name in asdict(LessonProgress()) if name in row})
+            numbers = (topic.attempts, topic.correct, topic.hints, topic.elapsed_ms)
+            if (
+                type(topic.step) is not int or not 0 <= topic.step <= COMPLETED_STEP
+                or any(type(value) is not bool for value in (topic.applied, topic.reviewed, topic.favorite))
+                or any(type(value) is not int or value < 0 or value > 10**12 for value in numbers)
+                or topic.correct > topic.attempts or ((topic.applied or topic.reviewed) and not topic.learned)
+                or not isinstance(topic.errors, dict) or len(topic.errors) > 32
+                or any(not isinstance(kind, str) or len(kind) > 32 or type(count) is not int
+                       or not 1 <= count <= topic.attempts for kind, count in topic.errors.items())
+            ):
+                raise ValueError("学習記録に不正な値があります。")
+            topics[key] = topic
+        if (
+            (not met_npc and any(topic.step for topic in topics.values()))
+            or (topics["power"].step and not topics["intro"].learned)
+        ):
+            raise ValueError("レッスンの順番が不正です。")
+        return cls(topics)

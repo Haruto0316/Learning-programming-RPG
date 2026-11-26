@@ -9,10 +9,12 @@ from tempfile import NamedTemporaryFile
 
 from core.game import MAX_HP, MAX_MP, Game, Player, Scene
 from interpreter.evaluator import SOURCE_LIMIT, Rejected, read_source
+from learning.progress import LearningProgress
 from magic.spells import MAX_POWER, Spell
 from world.map_data import World
 
 RESOLUTIONS = ((960, 540), (1280, 720), (1600, 900))
+DEFAULT_BGM_VOLUME = 60
 MAX_BYTES = 16 * 1024
 VERSION = 1
 SPELL_SLOTS = 3
@@ -32,6 +34,7 @@ class NewerVersion(StorageError):
 class Settings:
     fullscreen: bool = False
     resolution: int = 1
+    bgm_volume: int = DEFAULT_BGM_VOLUME
 
 
 @dataclass(frozen=True)
@@ -87,7 +90,7 @@ def _encode(data: dict) -> bytes:
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def _validate_save(data: dict, world: World) -> tuple[Player, bool, bool]:
+def _validate_save(data: dict, world: World) -> tuple[Player, bool, bool, LearningProgress]:
     try:
         player = data["player"]
         x, y, hp, mp = (player[key] for key in ("x", "y", "hp", "mp"))
@@ -104,7 +107,11 @@ def _validate_save(data: dict, world: World) -> tuple[Player, bool, bool]:
         or ((x, y) == world.encounter and not won_battle)
     ):
         raise StorageError("旅の記録に不正な値があります。")
-    return Player((x, y), hp, mp), met_npc, won_battle
+    try:
+        learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
+    except ValueError as error:
+        raise StorageError(str(error)) from error
+    return Player((x, y), hp, mp), met_npc, won_battle, learning
 
 
 class Storage:
@@ -126,6 +133,7 @@ class Storage:
             "saved_at": datetime.now(timezone.utc).isoformat(),
             "player": {"x": x, "y": y, "hp": game.player.hp, "mp": game.player.mp},
             "met_npc": game.met_npc, "won_battle": game.won_battle,
+            "learning": game.learning.to_json(),
         }
         _validate_save(data, game.world)
         try:
@@ -166,7 +174,10 @@ class Storage:
         fullscreen, resolution = data.get("fullscreen"), data.get("resolution")
         if type(fullscreen) is not bool or type(resolution) is not int or not 0 <= resolution < len(RESOLUTIONS):
             raise StorageError("設定に不正な値があります。")
-        return Settings(fullscreen, resolution)
+        volume = data.get("bgm_volume", DEFAULT_BGM_VOLUME)
+        if type(volume) is not int or not 0 <= volume <= 100:
+            raise StorageError("BGM音量に不正な値があります。")
+        return Settings(fullscreen, resolution, volume)
 
     def save_settings(self, settings: Settings) -> None:
         # 将来バージョンの設定は既定値で上書きしない。

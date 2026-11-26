@@ -5,6 +5,7 @@ from core.game import Scene
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import App
+from ui.journal import Page
 from ui.view import CODE_ROW_HEIGHT, CODE_X, CODE_Y, LOGICAL_SIZE
 
 
@@ -18,6 +19,7 @@ from ui.view import CODE_ROW_HEIGHT, CODE_X, CODE_Y, LOGICAL_SIZE
 )
 def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, left, right):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     storage = Storage(tmp_path)
     app = App(storage)
 
@@ -49,13 +51,35 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert storage.load_settings() == Settings(False, 2)
         tap(left)
         assert storage.load_settings() == Settings(False, 1)
-        tap(right)
+        tap(right, down, right)
+        assert app.settings.bgm_volume == 70
+        assert storage.load_settings().bgm_volume == 70
         tap(escape, escape)
 
         tap(*([right] * 4), up, up, pygame.K_e)
         assert app.game.scene == Scene.DIALOGUE
         assert app.game.met_npc
         tap(enter, enter)
+        assert app.game.scene == Scene.LEARNING
+        tap(enter, enter)
+        assert app.journal.sample_output == "実行結果  Hello / 3"
+        tap(enter, pygame.K_F1)
+        assert app.journal.hint_level == 1
+        tap(down, enter, down, down, enter)
+        assert app.journal.page == Page.CODE
+        type_code("print('Fire')")
+        tap(pygame.K_F5)
+        assert app.game.learning.level == 1
+        tap(enter, pygame.K_r, pygame.K_F1, pygame.K_F1)
+        assert app.journal.hint_level == 2
+        type_code('print("Light")')
+        tap(pygame.K_F5, enter, down, enter, enter, down, enter, down, enter)
+        assert app.game.learning.topics["intro"].reviewed
+        assert app.game.learning.level == 1
+        type_code('strength = 9 * 2\ncast("fire", strength)')
+        tap(pygame.K_F5)
+        assert app.game.learning.level == 2
+        tap(enter, escape)
         assert app.game.scene == Scene.FIELD
 
         tap(right, *([up] * 6), *([right] * 11), down)
@@ -90,7 +114,11 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert app.game.scene == Scene.FIELD
         assert app.game.won_battle and app.game.met_npc
         assert app.game.player == player
-        assert app.settings == Settings(False, 2)
+        assert app.game.learning.level == 2
+        assert app.game.learning.topics["intro"].reviewed
+        assert app.game.learning.topics["intro"].hints == 3
+        assert app.game.learning.topics["power"].applied
+        assert app.settings == Settings(False, 2, 70)
         assert storage.load_spells()[0][0].source == 'power = 8 + 8\ncast("fire", power)'
     finally:
         pygame.quit()
@@ -99,6 +127,7 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
 @pytest.fixture
 def editing_app(monkeypatch, tmp_path):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     storage = Storage(tmp_path)
     storage.save_settings(Settings(False, 0))
     app = App(storage)
@@ -112,6 +141,29 @@ def editing_app(monkeypatch, tmp_path):
         yield app
     finally:
         pygame.quit()
+
+
+def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_app):
+    app = editing_app
+    app.editor.insert('print("Fire")')
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
+    app.frame(0)
+    assert app.editor.error.kind == "未習得"
+    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (1, 30, 12)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F1))
+    app.frame(0)
+    assert app.game.scene == Scene.LEARNING
+    assert not app.game.learning.available(app.journal.lesson, app.game.met_npc)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    app.frame(0)
+    assert app.game.scene == Scene.BATTLE and app.editor.active
+    assert app.editor.code.text == 'print("Fire")'
+    app.game.met_npc = True
+    app.game.learning.topics["intro"].step = 4
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
+    app.frame(0)
+    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, 8)
+    assert app.game.learning.topics["intro"].applied
 
 
 def test_preview_browses_saved_source_before_loading(editing_app):
@@ -146,7 +198,7 @@ def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing
 
     def point(prefix: str, row: int) -> tuple[int, int]:
         viewport = app.viewport()
-        x = CODE_X + app.view.font(19).size(prefix)[0]
+        x = CODE_X + app.view.code_width(prefix)
         y = CODE_Y + row * CODE_ROW_HEIGHT + 5
         return (
             viewport.x + (x * viewport.width + LOGICAL_SIZE[0] - 1) // LOGICAL_SIZE[0],
