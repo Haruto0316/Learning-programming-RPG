@@ -27,6 +27,7 @@ class Journal:
         self.choice = 0
         self.review = False
         self.hint_level = 0
+        self.highest_hint = 0
         self.feedback = ""
         self.sample_output = ""
         self.query = ""
@@ -56,7 +57,7 @@ class Journal:
         self.feedback = ""
         self.sample_output = ""
         self.review = False
-        self.hint_level = 0
+        self.reset_hints()
         self.searching = False
 
     def entries(self, game: Game) -> tuple[int, ...]:
@@ -102,7 +103,7 @@ class Journal:
         if review and not topic.learned:
             self.feedback = "レッスンに合格すると復習できます。"
             return
-        self.hint_level = 0
+        self.reset_hints()
         self.feedback = ""
         if topic.learned:
             self.review = True
@@ -121,19 +122,22 @@ class Journal:
         self.editor.clear_result()
         self.editor.start(load_saved=False)
 
-    def hint(self, game: Game) -> None:
-        if self.page == Page.QUESTION:
-            if self.hint_level == 0:
-                game.learning.topics[self.lesson.id].hints += 1
-            self.hint_level = 1
-        elif self.page == Page.CODE and self.hint_level < len(self.task.hints):
-            self.hint_level += 1
+    def reset_hints(self) -> None:
+        self.hint_level = self.highest_hint = 0
+
+    def hint(self, game: Game, offset: int = 1) -> None:
+        if self.page not in (Page.QUESTION, Page.CODE) or (not self.hint_level and offset < 0):
+            return
+        limit = 1 if self.page == Page.QUESTION else len(self.task.hints)
+        self.hint_level = max(1, min(limit, self.hint_level + offset))
+        if self.hint_level > self.highest_hint:
+            self.highest_hint = self.hint_level
             game.learning.topics[self.lesson.id].hints += 1
 
     def advance(self, game: Game) -> None:
         topic = game.learning.topics[self.lesson.id]
         if self.page == Page.SAMPLE:
-            result = execute(self.lesson.sample, self.lesson.level)
+            result = execute(self.lesson.sample, self.lesson.level, self.lesson.sample_enemy)
             if result.error:
                 self.feedback = result.error.message
                 return
@@ -151,7 +155,7 @@ class Journal:
                 return
             topic.step += 1
             self.choice = 0
-            self.hint_level = 0
+            self.reset_hints()
             self.feedback = "正解です。"
             if topic.step == EXAM_STEP:
                 self.open_code()
@@ -159,14 +163,19 @@ class Journal:
             self.index_page()
 
     def submit(self, game: Game) -> None:
-        result = execute(self.editor.code.text, self.lesson.level)
+        cases = ("ice", "fire") if self.task.match_weakness else ("neutral",)
+        for element in cases:
+            result = execute(self.editor.code.text, self.lesson.level, element)
+            mismatch = self.task.mismatch(result, element) if result.error is None else None
+            if result.error or mismatch:
+                break
         self.editor.show_result(result)
         topic = game.learning.topics[self.lesson.id]
-        passed = self.task.accepts(result)
+        passed = result.error is None and mismatch is None
         topic.record(passed, result.error.kind if result.error else "")
         if not passed:
-            if result.error is None:
-                self.editor.message = self.task.mismatch(result) or ""
+            if mismatch:
+                self.editor.message = mismatch
             return
         if self.review:
             topic.reviewed = True

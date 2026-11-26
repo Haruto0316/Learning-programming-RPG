@@ -16,6 +16,26 @@ class NPC:
 
 
 @dataclass(frozen=True)
+class Enemy:
+    name: str = "結界スライム"
+    hp: int = 30
+    hit: int = 6
+    element: str = "neutral"
+    alternate: str = ""
+    reward: int = 10
+    lesson: int = 0
+
+
+@dataclass(frozen=True)
+class Portal:
+    position: Position
+    destination: str
+    arrival: Position
+    guard: str = ""
+    lesson: int = 0
+
+
+@dataclass(frozen=True)
 class World:
     id: str
     name: str
@@ -23,6 +43,10 @@ class World:
     start: Position
     npc: NPC
     encounter: Position
+    enemy: Enemy = Enemy()
+    exits: tuple[Portal, ...] = ()
+    theme: str = "village"
+    campfires: tuple[Position, ...] = ()
 
     @classmethod
     def load(cls, path: Path) -> "World":
@@ -32,6 +56,11 @@ class World:
             data["id"], data["name"], tuple(data["tiles"]), tuple(data["start"]),
             NPC(npc["name"], tuple(npc["position"]), tuple(npc["dialogue"]), tuple(npc["after"])),
             tuple(data["encounter"]),
+            Enemy(**data.get("enemy", {})),
+            tuple(Portal(tuple(row["position"]), row["destination"], tuple(row["arrival"]),
+                         row.get("guard", ""), row.get("lesson", 0)) for row in data.get("exits", [])),
+            data.get("theme", "village"),
+            tuple(tuple(position) for position in data.get("campfires", [])),
         )
 
     def walkable(self, position: Position) -> bool:
@@ -45,3 +74,7 @@ class World:
         x, y = position
         nx, ny = self.npc.position
         return abs(x - nx) + abs(y - ny) == 1
+
+    def near_campfire(self, position: Position) -> bool:
+        x, y = position
+        return any(abs(x - cx) + abs(y - cy) <= 1 for cx, cy in self.campfires)

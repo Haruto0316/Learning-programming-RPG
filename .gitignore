@@ -11,6 +11,8 @@ dist/
 *.pem
 save.json
 save.backup.json
+autosave.json
+autosave.backup.json
 settings.json
 spells.json
 player_projects/

@@ -134,6 +134,21 @@ def battle() -> Score:
     return score
 
 
+def dungeon(ice: bool) -> Score:
+    score = Score(82 if ice else 72, 24, 0.48)
+    chords = ((45, 57, 60, 64), (41, 57, 60, 65), (43, 55, 59, 62),
+              (40, 52, 56, 62), (45, 57, 60, 64), (40, 52, 56, 62))
+    for bar, chord in enumerate(chords):
+        start = bar * 4
+        for pitch in chord[:3]:
+            score.add(start, pitch, 3.7, "pad", 0.075)
+        for offset, index in ((0, 0), (1, 2), (2, 1), (3, 3), (3.5, 1)):
+            score.add(start + offset, chord[index] + (12 if ice and offset else 0), 0.65, "glass" if ice else "harp", 0.15)
+        if not ice and bar % 2 == 0:
+            score.add(start + 2, 0, 0.35, "drum", 0.13)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -215,6 +230,7 @@ if __name__ == "__main__":
     scores = {
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
+        "archive": dungeon(False), "frost": dungeon(True),
     }
     for name, score in scores.items():
         path = OUTPUT / f"{name}.wav"

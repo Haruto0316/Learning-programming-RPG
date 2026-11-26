@@ -15,6 +15,8 @@ FADE_IN_MS = 200
 class Track(Enum):
     TITLE = "title.wav"
     VILLAGE = "village.wav"
+    ARCHIVE = "archive.wav"
+    FROST = "frost.wav"
     BATTLE = "battle.wav"
     VICTORY = "victory.wav"
     DEFEAT = "defeat.wav"
@@ -30,11 +32,13 @@ SCENE_TRACKS = {
 }
 
 
-def track_for(scene: Scene, settings_parent: Scene, won_battle: bool) -> Track:
+def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str = "village") -> Track:
     if scene == Scene.SETTINGS:
         scene = settings_parent
     if scene == Scene.RESULT:
         return Track.VICTORY if won_battle else Track.DEFEAT
+    if scene in (Scene.FIELD, Scene.DIALOGUE, Scene.PAUSE, Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP):
+        return {"archive": Track.ARCHIVE, "ice": Track.FROST}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 
 

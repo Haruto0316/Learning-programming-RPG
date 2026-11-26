@@ -6,7 +6,7 @@ from pathlib import Path
 import pygame
 
 from audio.music import Music, track_for
-from core.game import MAX_STAFF_ATTACKS, Action, Game, Scene
+from core.game import MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from learning.lessons import load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.journal import Journal, Page
@@ -24,6 +24,7 @@ DIRECTION = {
 CONFIRM_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 BATTLE_ACTIONS = (Action.ATTACK, None, Action.GUARD, Action.FLEE)
 BATTLE_OPTIONS = tuple(action.value if action is not None else "コードで詠唱" for action in BATTLE_ACTIONS)
+ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
 
 
 class App:
@@ -33,9 +34,11 @@ class App:
         pygame.display.set_caption("Code Grimoire ― コードの魔導書 ―")
         self.storage = storage if storage is not None else Storage(user_data_path())
         self.editor = SpellInput(self.storage)
-        self.journal = Journal(load_lessons(PROJECT / "data" / "lessons" / "prologue.json"), self.storage)
+        lesson_dir = PROJECT / "data" / "lessons"
+        self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
         pygame.key.stop_text_input()
-        self.game = Game(World.load(PROJECT / "data" / "maps" / "village.json"))
+        maps = PROJECT / "data" / "maps"
+        self.game = Game(World.load(maps / "village.json"), tuple(World.load(maps / name) for name in ("archive.json", "frost.json")))
         self.notice = ""
         try:
             self.settings = self.storage.load_settings()
@@ -60,6 +63,7 @@ class App:
         self.journal_parent = Scene.FIELD
         self.journal_selection = 0
         self.journal_return_to_editor = False
+        self.last_checkpoint = self.checkpoint()
 
     @property
     def active_editor(self) -> SpellInput:
@@ -127,8 +131,10 @@ class App:
             self.active_editor.update(elapsed_ms)
         if self.game.scene == Scene.LEARNING and not self.confirmation:
             self.journal.update_time(self.game, elapsed_ms)
+        self.autosave()
         audio_scene = self.journal_parent if self.game.scene == Scene.LEARNING else self.game.scene
-        self.music.update(track_for(audio_scene, self.settings_parent, self.game.won_battle), elapsed_ms)
+        won = self.game.result_won if audio_scene == Scene.RESULT else self.game.won_battle
+        self.music.update(track_for(audio_scene, self.settings_parent, won, self.game.world.theme), elapsed_ms)
         logical = self.view.draw(self)
         window = pygame.display.get_surface()
         viewport = self.viewport()
@@ -171,7 +177,7 @@ class App:
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
         if self.game.scene == Scene.LEARNING and key in (
-            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
+            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
         ):
             if key == pygame.K_ESCAPE:
                 self.journal.index_page()
@@ -219,6 +225,8 @@ class App:
         if self.game.scene == Scene.LEARNING:
             if key == pygame.K_F1:
                 self.journal.hint(self.game)
+            elif key == pygame.K_F2:
+                self.journal.hint(self.game, -1)
             elif key == pygame.K_F5:
                 self.journal.submit(self.game)
         else:
@@ -273,7 +281,8 @@ class App:
             elif key == pygame.K_TAB:
                 journal.favorites_only = not journal.favorites_only
                 journal.move_index(self.game, 0)
-            elif key == pygame.K_t and self.journal_parent == Scene.FIELD and self.game.won_battle and self.game.learning.level:
+            elif (key == pygame.K_t and self.journal_parent == Scene.FIELD and self.game.world == self.game.home
+                  and self.game.won_battle and self.game.learning.level):
                 self.close_journal()
                 if self.game.begin_practice():
                     self.selection = 0
@@ -294,10 +303,28 @@ class App:
     def move(self, key: int) -> None:
         self.notice = ""
         self.game.move(*DIRECTION[key])
+        if self.game.field_message:
+            self.notice = self.game.field_message
         if self.game.scene == Scene.BATTLE:
             self.selection = 0
             self.moving_key = None
             self.editor.reset()
+
+    def checkpoint(self) -> tuple:
+        game = self.game
+        return game.world.id, game.won_battle, game.learning.level, game.adventure.to_json()
+
+    def autosave(self) -> None:
+        if self.game.scene != Scene.FIELD or self.confirmation:
+            return
+        checkpoint = self.checkpoint()
+        if checkpoint == self.last_checkpoint:
+            return
+        self.last_checkpoint = checkpoint
+        try:
+            self.storage.save(self.game, automatic=True)
+        except (OSError, StorageError):
+            self.notice = "オートセーブを保存できませんでした。"
 
     def save(self) -> None:
         try:
@@ -329,9 +356,14 @@ class App:
                 if self.game.scene == Scene.FIELD:
                     self.moving_key = key
                     self.repeat_ms = 195
+            elif key == pygame.K_c:
+                self.rest_at_campfire()
             elif key in (*CONFIRM_KEYS, pygame.K_e):
-                self.game.talk()
-                self.moving_key = None
+                if self.game.world.near_npc(self.game.player.position):
+                    self.game.talk()
+                    self.moving_key = None
+                elif self.game.world.near_campfire(self.game.player.position):
+                    self.rest_at_campfire()
             elif key == pygame.K_ESCAPE:
                 self.switch(Scene.PAUSE)
         elif scene == Scene.DIALOGUE:
@@ -346,11 +378,31 @@ class App:
         else:
             self.menu_key(scene, key)
 
+    def rest_at_campfire(self) -> None:
+        game = self.game
+        before = game.player.hp, game.player.mp
+        if not game.rest_at_campfire():
+            return
+        self.moving_key = None
+        if before != (game.player.hp, game.player.mp):
+            self.last_checkpoint = None
+        self.notice = "焚火で休憩しました。HPとMPが全回復しました。"
+
     def options(self, scene: Scene) -> tuple[str, ...]:
         if scene == Scene.TITLE:
-            return ("ニューゲーム", "コンティニュー", "設定", "終了")
+            return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
         if scene == Scene.PAUSE:
-            return ("旅を続ける", "セーブ", "設定", "タイトルへ")
+            return ("旅を続ける", "セーブ", "設定", "タイトルへ", "クエスト", "道具袋・装備", "スキルツリー", "商店（村）")
+        adventure = self.game.adventure
+        if scene == Scene.SHOP:
+            return ("薬草を買う（6G）", "護りの護符を買う（12G）", "休む（無料）", "戻る")
+        if scene == Scene.INVENTORY:
+            charm = "護符を外す" if adventure.charm_equipped else "護符を装備する"
+            return (f"薬草を使う（{adventure.herbs}個）", charm, "戻る")
+        if scene == Scene.SKILLS:
+            return ("集中（スキル点1）", "護身（スキル点1）", "戻る")
+        if scene == Scene.QUESTS:
+            return ("メインクエを確認", "サブクエの報酬を受け取る", "戻る")
         if scene == Scene.SETTINGS:
             width, height = RESOLUTIONS[self.settings.resolution]
             mode = "フルスクリーン" if self.settings.fullscreen else "ウィンドウ"
@@ -406,6 +458,8 @@ class App:
                 self.switch(Scene.FIELD)
             elif scene == Scene.TITLE:
                 self.confirmation = "quit"
+            elif scene in ADVENTURE_MENUS:
+                self.switch(Scene.PAUSE, ADVENTURE_MENUS.index(scene) + 4)
             return
         if scene == Scene.SETTINGS and (horizontal or key in CONFIRM_KEYS):
             self.apply_setting(horizontal or 1, key in CONFIRM_KEYS)
@@ -416,6 +470,8 @@ class App:
                 self.pause_action()
             elif scene == Scene.BATTLE:
                 self.battle_action()
+            elif scene in ADVENTURE_MENUS:
+                self.adventure_action(scene)
 
     def title_action(self) -> None:
         self.notice = ""
@@ -423,16 +479,19 @@ class App:
             case 0:
                 self.game.new_game()
                 self.journal.reset()
-            case 1:
-                if not self.storage.has_save():
+                self.last_checkpoint = self.checkpoint()
+            case 1 | 4:
+                automatic = self.selection == 4
+                if not self.storage.has_save(automatic=automatic):
                     self.notice = "まだ旅の記録がありません。"
                     return
                 try:
-                    recovered = self.storage.load(self.game)
+                    recovered = self.storage.load(self.game, automatic=automatic)
                 except (OSError, StorageError) as error:
                     self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を読み込めませんでした。"
                 else:
                     self.journal.reset()
+                    self.last_checkpoint = self.checkpoint()
                     if recovered:
                         self.notice = "バックアップから旅の記録を復元しました。"
             case 2:
@@ -452,6 +511,30 @@ class App:
                 self.switch(Scene.SETTINGS)
             case 3:
                 self.confirmation = "title"
+            case 4 | 5 | 6 | 7:
+                target = ADVENTURE_MENUS[self.selection - 4]
+                if target == Scene.SHOP and (self.game.world != self.game.home or not self.game.world.near_npc(self.game.player.position)):
+                    self.notice = "村でミラのそばに立つと商店を利用できます。"
+                else:
+                    self.switch(target)
+
+    def adventure_action(self, scene: Scene) -> None:
+        game = self.game
+        if self.selection == len(self.options(scene)) - 1:
+            self.switch(Scene.PAUSE, ADVENTURE_MENUS.index(scene) + 4)
+        elif scene == Scene.SHOP:
+            if self.selection == 2:
+                game.player.hp, game.player.mp = MAX_HP, MAX_MP
+                self.last_checkpoint = None
+                self.notice = "休んでHPとMPが回復しました。"
+            else:
+                self.notice = game.adventure.buy(("herb", "charm")[self.selection])
+        elif scene == Scene.INVENTORY:
+            self.notice = game.use_herb() if self.selection == 0 else game.equip_charm()
+        elif scene == Scene.SKILLS:
+            self.notice = game.adventure.learn_skill(("focus", "guard")[self.selection], game.won_battle)
+        elif scene == Scene.QUESTS:
+            self.notice = game.chapter if self.selection == 0 else game.claim_side_quest()
 
     def apply_setting(self, offset: int, confirm: bool) -> None:
         self.notice = ""

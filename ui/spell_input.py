@@ -8,6 +8,7 @@ from core.game import Game
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
+from magic.spells import WIND_NAME
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -131,11 +132,16 @@ class SpellInput:
             self.slots = [[] for _ in range(SPELL_SLOTS)]
             self.message = "保存した魔法を読み込めませんでした。"
 
-    def evaluate(self, level: int) -> Outcome:
-        outcome = execute(self.code.text, level)
+    def evaluate(self, level: int, enemy_element: str = "neutral") -> Outcome:
+        outcome = execute(self.code.text, level, enemy_element)
         self.show_result(outcome)
         if not outcome.error and outcome.spell is None:
-            self.message = '魔法が発動しません。print("fire") を試しましょう。'
+            if level < 3 and WIND_NAME in outcome.output.casefold().splitlines():
+                self.message = "風の魔法は「相手に合わせて選ぶ」に合格すると使えます。"
+            elif level >= 3:
+                self.message = '火は print("fire")、風は print("wind") で発動します。'
+            else:
+                self.message = '魔法が発動しません。print("fire") を試しましょう。'
         return outcome
 
     def shortcut(self, key: int, game: Game) -> None:
@@ -154,15 +160,15 @@ class SpellInput:
             self.message = "魔法を呼び出しました。F5で詠唱できます。"
         else:
             self.preview = False
-            outcome = self.evaluate(game.learning.level)
+            outcome = self.evaluate(game.learning.level, game.battle.element if game.battle else "neutral")
             if outcome.spell is None:
                 return
             if key == pygame.K_F5:
                 if game.act(outcome.spell):
                     game.learning.apply_spell(outcome.spell_level)
-                    self.message = f"発動しました。威力 {outcome.spell.damage} / MP {outcome.spell.mp}"
+                    self.message = f"{outcome.spell.name}が発動。威力 {outcome.spell.damage} / MP {game.spell_cost(outcome.spell)}"
                 else:
-                    self.message = f"MP不足です。必要なMPは {outcome.spell.mp} です。"
+                    self.message = f"MP不足です。必要なMPは {game.spell_cost(outcome.spell)} です。"
             else:
                 try:
                     self.storage.save_spell(self.slot, self.code.text, outcome.spell)
@@ -238,4 +244,7 @@ class SpellInput:
             if not code.newline():
                 self.message = "コードは UTF-8 で 8 KiB まで入力できます。"
         elif key == pygame.K_TAB:
-            self.insert("    ")
+            if selecting:
+                code.unindent()
+            else:
+                self.insert("    ")

@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, field
 
 from learning.lessons import COMPLETED_STEP, Lesson
 
-LESSON_IDS = ("intro", "power")
+LESSON_IDS = ("intro", "power", "branch")
 
 
 @dataclass
@@ -37,9 +37,10 @@ class LearningProgress:
 
     @property
     def level(self) -> int:
-        if self.topics["intro"].learned:
-            return 2 if self.topics["power"].learned else 1
-        return 0
+        for level, name in enumerate(LESSON_IDS):
+            if not self.topics[name].learned:
+                return level
+        return len(LESSON_IDS)
 
     def available(self, lesson: Lesson, met_npc: bool) -> bool:
         return met_npc and (lesson.prerequisite is None or self.topics[lesson.prerequisite].learned)
@@ -87,6 +88,7 @@ class LearningProgress:
         if (
             (not met_npc and any(topic.step for topic in topics.values()))
             or (topics["power"].step and not topics["intro"].learned)
+            or (topics["branch"].step and not topics["power"].learned)
         ):
             raise ValueError("レッスンの順番が不正です。")
         return cls(topics)

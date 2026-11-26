@@ -1,0 +1,74 @@
+[
+  {
+    "id": "branch",
+    "title": "相手に合わせて選ぶ",
+    "category": "第2章 · 条件分岐",
+    "goal": "if で相手の属性に合う魔法を選ぶ",
+    "requirements": "「威力を変える」に合格する",
+    "prerequisite": "power",
+    "level": 3,
+    "sample_enemy": "ice",
+    "notes": [
+      "if は、条件に合うときだけ、その下の字下げした行を実行します。",
+      "enemy.element で相手の属性を読みます。== は左右が同じかを調べます。",
+      "次の条件を調べるときは elif、どの条件にも合わないときは else を使います。",
+      "True は条件に合う、False は合わないという値です。and は両方、or はどちらか、not は反対を調べます。"
+    ],
+    "sample": "if enemy.element == \"ice\":\n    print(\"ice\")\nelse:\n    print(\"fire\")",
+    "sample_output": "ice\n",
+    "references": [
+      {"code": "enemy.element", "description": "相手の属性。氷は ice、火は fire。"},
+      {"code": "==", "description": "左と右が同じかを調べます。"},
+      {"code": "if / elif / else", "description": "if は最初の条件、elif は次、else はどれにも合わない場合。"},
+      {"code": ": と字下げ", "description": "条件行を : で終え、下の行を字下げ。"},
+      {"code": "cast(魔法名, 威力)", "description": "ゲーム専用の関数。火は fire、風は wind。"},
+      {"code": "cast() の引数", "description": "魔法名を引用符で囲み、次に威力の整数。"}
+    ],
+    "questions": [
+      {
+        "prompt": "相手の属性が ice と同じかを調べる書き方を選びましょう。",
+        "options": [
+          "enemy.element = \"ice\"",
+          "enemy.element == \"ice\"",
+          "\"enemy.element\" == \"ice\""
+        ],
+        "answer": 1,
+        "hint": "同じかどうかは、等号を2つ使って調べます。"
+      },
+      {
+        "prompt": "相手が氷ではないときに使う処理は、どこに書きますか？",
+        "options": [
+          "if の下",
+          "else の下",
+          "条件の行の中"
+        ],
+        "answer": 1,
+        "hint": "if の条件が成り立たないときに使うのが else です。"
+      }
+    ],
+    "exam": {
+      "prompt": "氷の相手には fire、火の相手には wind を威力16で使いましょう。",
+      "output": null,
+      "power": 16,
+      "match_weakness": true,
+      "hints": [
+        "相手の属性を調べて、使う魔法を切り替えます。",
+        "if enemy.element == \"ice\": と書き、次の行を字下げします。",
+        "if の下では cast(\"fire\", 16) を使います。else の下では風を使います。",
+        "else: の次の行を4文字ぶん下げて cast(\"wind\", 16) と書きます。"
+      ]
+    },
+    "review": {
+      "prompt": "同じ条件を使い、威力12の魔法に切り替えましょう。氷には火、火には風です。",
+      "output": null,
+      "power": 12,
+      "match_weakness": true,
+      "hints": [
+        "氷の相手と火の相手の両方で実行して判定します。",
+        "if に氷との比較、else にもう一方の魔法を書きます。",
+        "氷の相手には cast(\"fire\", 12) を選びます。",
+        "else の字下げした行では cast(\"wind\", 12) を使います。"
+      ]
+    }
+  }
+]

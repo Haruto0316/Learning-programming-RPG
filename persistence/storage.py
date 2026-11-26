@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from core.adventure import Adventure
 from core.game import MAX_HP, MAX_MP, Game, Player, Scene
 from interpreter.evaluator import SOURCE_LIMIT, Rejected, read_source
 from learning.progress import LearningProgress
-from magic.spells import MAX_POWER, Spell
-from world.map_data import World
+from magic.spells import ELEMENTS, FIRE_NAME, MAX_POWER, SPELL_LABELS, Spell
 
 RESOLUTIONS = ((960, 540), (1280, 720), (1600, 900))
 DEFAULT_BGM_VOLUME = 60
@@ -42,10 +42,11 @@ class SavedSpell:
     source: str
     damage: int
     mp: int
+    element: str = FIRE_NAME
 
     @property
     def name(self) -> str:
-        return f"火の魔法（威力 {self.damage} / MP {self.mp}）"
+        return f"{SPELL_LABELS[self.element]}（威力 {self.damage} / MP {self.mp}）"
 
 
 def user_data_path() -> Path:
@@ -90,41 +91,54 @@ def _encode(data: dict) -> bytes:
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def _validate_save(data: dict, world: World) -> tuple[Player, bool, bool, LearningProgress]:
+def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, LearningProgress, str, Adventure]:
     try:
         player = data["player"]
         x, y, hp, mp = (player[key] for key in ("x", "y", "hp", "mp"))
         met_npc, won_battle = data["met_npc"], data["won_battle"]
         timestamp = datetime.fromisoformat(data["saved_at"])
+        world_id = data["map_id"]
     except (KeyError, ValueError, TypeError) as error:
         raise StorageError("旅の記録に欠けている項目や不正な値があります。") from error
 
+    world = game.worlds.get(world_id) if isinstance(world_id, str) else None
     if (
-        data.get("map_id") != world.id or timestamp.tzinfo is None
+        world is None or timestamp.tzinfo is None
         or any(type(value) is not int for value in (x, y, hp, mp))
         or not world.walkable((x, y)) or not (1 <= hp <= MAX_HP and 0 <= mp <= MAX_MP)
         or type(met_npc) is not bool or type(won_battle) is not bool
-        or ((x, y) == world.encounter and not won_battle)
     ):
         raise StorageError("旅の記録に不正な値があります。")
     try:
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
+        adventure = Adventure.from_json(data.get("adventure", {}), set(game.worlds) - {game.home.id}, won_battle)
     except ValueError as error:
         raise StorageError(str(error)) from error
-    return Player((x, y), hp, mp), met_npc, won_battle, learning
+    cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated
+    if ((x, y) == world.encounter and not cleared or
+        world_id != game.home.id and (not won_battle or learning.level < 2) or
+        world_id == "frost" and "archive" not in adventure.defeated):
+        raise StorageError("章や現在地の記録が不正です。")
+    return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure
 
 
 class Storage:
     def __init__(self, directory: Path) -> None:
         self.save_path = directory / "save.json"
         self.backup_path = directory / "save.backup.json"
+        self.autosave_path = directory / "autosave.json"
+        self.autosave_backup = directory / "autosave.backup.json"
         self.settings_path = directory / "settings.json"
         self.spells_path = directory / "spells.json"
 
-    def has_save(self) -> bool:
-        return self.save_path.is_file() or self.backup_path.is_file()
+    def has_save(self, *, automatic: bool = False) -> bool:
+        primary, backup = self.save_files(automatic)
+        return primary.is_file() or backup.is_file()
 
-    def save(self, game: Game) -> None:
+    def save_files(self, automatic: bool) -> tuple[Path, Path]:
+        return (self.autosave_path, self.autosave_backup) if automatic else (self.save_path, self.backup_path)
+
+    def save(self, game: Game, *, automatic: bool = False) -> None:
         if game.scene not in (Scene.FIELD, Scene.PAUSE):
             raise StorageError("フィールドまたはメニューから保存してください。")
         x, y = game.player.position
@@ -134,31 +148,34 @@ class Storage:
             "player": {"x": x, "y": y, "hp": game.player.hp, "mp": game.player.mp},
             "met_npc": game.met_npc, "won_battle": game.won_battle,
             "learning": game.learning.to_json(),
+            "adventure": game.adventure.to_json(),
         }
-        _validate_save(data, game.world)
+        _validate_save(data, game)
+        primary, backup = self.save_files(automatic)
         try:
-            previous, raw = _read(self.save_path)
-            _validate_save(previous, game.world)
+            previous, raw = _read(primary)
+            _validate_save(previous, game)
         except NewerVersion:
             raise
         except (FileNotFoundError, StorageError):
             # 破損した本体で正常なバックアップを上書きしない。
             pass
         else:
-            _atomic_write(self.backup_path, raw)
-        _atomic_write(self.save_path, _encode(data))
+            _atomic_write(backup, raw)
+        _atomic_write(primary, _encode(data))
 
-    def load(self, game: Game) -> bool:
+    def load(self, game: Game, *, automatic: bool = False) -> bool:
         """保存を復元し、バックアップから復元した場合は True を返す。"""
+        primary, backup = self.save_files(automatic)
         try:
-            data, _ = _read(self.save_path)
-            state = _validate_save(data, game.world)
+            data, _ = _read(primary)
+            state = _validate_save(data, game)
         except NewerVersion:
             raise
         except (OSError, StorageError):
             try:
-                data, _ = _read(self.backup_path)
-                state = _validate_save(data, game.world)
+                data, _ = _read(backup)
+                state = _validate_save(data, game)
             except (OSError, StorageError) as error:
                 raise StorageError("復元できる旅の記録がありません。") from error
             game.resume(*state)
@@ -206,23 +223,25 @@ class Storage:
                 if not isinstance(item, dict):
                     raise StorageError("保存した魔法の内容に不正な値があります。")
                 source, damage, mp = item.get("source"), item.get("damage"), item.get("mp")
+                element = item.get("element", FIRE_NAME)
                 if (
                     not isinstance(source, str) or len(source) > SOURCE_LIMIT
                     or type(damage) is not int or not 1 <= damage <= MAX_POWER
                     or type(mp) is not int or not 1 <= mp <= MAX_MP
+                    or element not in ELEMENTS
                 ):
                     raise StorageError("保存した魔法の内容に不正な値があります。")
                 try:
                     read_source(source)
                 except Rejected as error:
                     raise StorageError("保存したコードの形式を確認できません。") from error
-                records.append(SavedSpell(source, damage, mp))
+                records.append(SavedSpell(source, damage, mp, element))
             result.append(records)
         return result
 
     def save_spell(self, slot: int, source: str, spell: Spell) -> None:
         slots = self.load_spells()
-        record = SavedSpell(source, spell.damage, spell.mp)
+        record = SavedSpell(source, spell.damage, spell.mp, spell.element)
         if not slots[slot] or slots[slot][0] != record:
             slots[slot] = [record, *slots[slot][:SPELL_HISTORY - 1]]
             _atomic_write(self.spells_path, _encode({

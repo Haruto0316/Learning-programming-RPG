@@ -67,7 +67,20 @@ class CodeBuffer:
         start, end = self.current_line()
         row = self.text[start:end]
         indent = min(len(row) - len(row.lstrip(" ")), self.caret - start)
+        statement = self.text[start:self.caret].strip()
+        if statement.endswith(":") and statement.startswith(("if ", "elif ", "else:")):
+            indent += 4
         return self.replace("\n" + " " * indent)
+
+    def unindent(self) -> None:
+        start, end = self.current_line()
+        row = self.text[start:end]
+        amount = min(4, len(row) - len(row.lstrip(" ")))
+        if amount:
+            position = max(start, self.caret - amount)
+            self.anchor, self.caret = start, start + amount
+            self.replace("")
+            self.seek(position)
 
     def delete(self, backwards: bool) -> None:
         if self.caret == self.anchor:

@@ -24,11 +24,12 @@ class Task:
     output: str | None
     power: int | None
     hints: list[str]
+    match_weakness: bool = False
 
     def accepts(self, result: Outcome) -> bool:
         return result.error is None and self.mismatch(result) is None
 
-    def mismatch(self, result: Outcome) -> str | None:
+    def mismatch(self, result: Outcome, enemy_element: str = "ice") -> str | None:
         """実行できたコードが満たさなかった課題条件を返す。"""
         if self.output is not None:
             actual = result.output
@@ -45,6 +46,14 @@ class Task:
             if actual.casefold() == self.output.casefold():
                 return "出力の大文字と小文字が違います。問題文と同じにしましょう。"
             return "出力された文字が違います。つづりを問題文と見比べましょう。"
+        if self.match_weakness:
+            expected = "fire" if enemy_element == "ice" else "wind"
+            opponent = "氷" if enemy_element == "ice" else "火"
+            if result.spell is None or result.spell.element != expected:
+                return f"相手が{opponent}のときは {expected} を選びましょう。"
+            if result.spell.damage != self.power:
+                return f"相手が{opponent}のときの威力は{self.power}にしましょう。"
+            return None
         if result.spell is None or result.spell_level != 2:
             return "この課題ではcast()で火の魔法を組み立てましょう。"
         if result.spell.damage != self.power:
@@ -52,6 +61,12 @@ class Task:
         if not result.variable_power:
             return "威力の計算に変数が使われていません。cast()の第2引数で変数の値を使いましょう。"
         return None
+
+
+@dataclass(frozen=True)
+class CodeReference:
+    code: str
+    description: str
 
 
 @dataclass(frozen=True)
@@ -69,6 +84,8 @@ class Lesson:
     questions: tuple[Question, ...]
     exam: Task
     review: Task
+    sample_enemy: str = "neutral"
+    references: tuple[CodeReference, ...] = ()
 
 
 def load_lessons(path: Path) -> tuple[Lesson, ...]:
@@ -76,6 +93,7 @@ def load_lessons(path: Path) -> tuple[Lesson, ...]:
     return tuple(Lesson(**{
         **row,
         "questions": tuple(Question(**question) for question in row["questions"]),
+        "references": tuple(CodeReference(**reference) for reference in row.get("references", [])),
         "exam": Task(**row["exam"]),
         "review": Task(**row["review"]),
     }) for row in rows)

@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
-from magic.spells import FIRE_NAME, SPARK, Spell, fire
+from magic.spells import ELEMENTS, FIRE_NAME, GUST, SPARK, WIND_NAME, Spell, elemental_spell
 
 SOURCE_LIMIT = 8192
 OUTPUT_LIMIT = 512
@@ -22,7 +22,9 @@ BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
 }
-type Value = int | float | str | None
+COMPARISONS = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
+               ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
+type Value = int | float | str | bool | None
 
 
 @dataclass(frozen=True)
@@ -65,11 +67,13 @@ def read_source(source: str) -> bytes:
 
 
 class Evaluator:
-    def __init__(self, level: int = 2) -> None:
+    def __init__(self, level: int = 2, enemy_element: str = "neutral") -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
         self.spell: Spell | None = None
         self.level = level
+        self.enemy_element = enemy_element
+        self.used_branch = False
         self.variable_reads = 0
         self.variable_power = False
         self.steps = 0
@@ -99,28 +103,39 @@ class Evaluator:
     def run(self, source: str) -> Outcome:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
-        for statement in tree.body:
+        self.statements(tree.body)
+        printed_spells = {FIRE_NAME: SPARK, WIND_NAME: GUST} if self.level >= 3 else {FIRE_NAME: SPARK}
+        output_spells = [printed_spells[line] for line in self.output.casefold().split("\n") if line in printed_spells]
+        if len(output_spells) + int(self.spell is not None) > 1:
+            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "魔法名の出力または cast() を1回にしてください。")
+        spell = output_spells[0] if output_spells else self.spell
+        if spell and (self.used_branch or spell.element == WIND_NAME):
+            level = 3
+        else:
+            level = 1 if output_spells else 2 if spell else 0
+        return Outcome(self.output, spell, spell_level=level, variable_power=self.variable_power)
+
+    def statements(self, statements: list[ast.stmt]) -> None:
+        for statement in statements:
             self.tick(statement)
             match statement:
                 case ast.Assign(targets=[ast.Name(id=name)], value=expression):
                     self.require(2, statement)
-                    if name in APIS or name.startswith("_"):
+                    if name in APIS or name == "enemy" or name.startswith("_"):
                         fail("使用できない名前", statement, "その名前は変数に使用できません。", "power などの名前を使ってください。")
                     self.values[name] = self.value(expression)
                 case ast.Expr(value=expression):
                     self.value(expression)
+                case ast.If(test=test, body=body, orelse=otherwise):
+                    self.require(3, statement)
+                    self.used_branch = True
+                    self.statements(body if self.value(test) else otherwise)
                 case _:
                     self.unsupported(statement)
-        printed_fire = sum(line.casefold() == FIRE_NAME for line in self.output.split("\n"))
-        if printed_fire + int(self.spell is not None) > 1:
-            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "fire の出力か cast() を1回にしてください。")
-        spell = SPARK if printed_fire else self.spell
-        return Outcome(self.output, spell, spell_level=1 if printed_fire else 2 if spell else 0,
-                       variable_power=self.variable_power)
 
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
-            lesson = "はじめての火花" if level == 1 else "威力を変える"
+            lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[level - 1]
             fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "Gキーで魔導書を開き、レッスンを確認します。")
 
     def value(self, node: ast.expr) -> Value:
@@ -128,6 +143,37 @@ class Evaluator:
         match node:
             case ast.Constant(value=value) if type(value) in (int, float, str):
                 return self.checked(value, node)
+            case ast.Constant(value=value) if type(value) is bool:
+                self.require(3, node)
+                return value
+            case ast.Attribute(value=ast.Name(id="enemy"), attr="element"):
+                self.require(3, node)
+                return self.enemy_element
+            case ast.Compare(left=left, ops=ops, comparators=right):
+                self.require(3, node)
+                first = self.value(left)
+                for op, expression in zip(ops, right):
+                    compare = COMPARISONS.get(type(op))
+                    if compare is None:
+                        self.unsupported(node)
+                    second = self.value(expression)
+                    try:
+                        if not compare(first, second):
+                            return False
+                    except TypeError:
+                        fail("TypeError", node, "この値の組み合わせは大小を比べられません。", "数値どうし、文字列どうしを比べましょう。")
+                    first = second
+                return True
+            case ast.BoolOp(op=op, values=expressions):
+                self.require(3, node)
+                for expression in expressions[:-1]:
+                    value = self.value(expression)
+                    if bool(value) == isinstance(op, ast.Or):
+                        return value
+                return self.value(expressions[-1])
+            case ast.UnaryOp(op=ast.Not(), operand=operand):
+                self.require(3, node)
+                return not self.value(operand)
             case ast.Name(id=name):
                 if name not in self.values:
                     hint = ("変数は値を代入してから使い、文字列は引用符で囲みましょう。" if self.level >= 2
@@ -177,12 +223,15 @@ class Evaluator:
             self.output += line
             return None
         if name == "cast":
-            if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() != FIRE_NAME:
-                fail("ValueError", node, "cast() には fire と威力を渡します。", 'cast("fire", power) の形で書きます。')
+            if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() not in ELEMENTS:
+                fail("ValueError", node, "cast() のかっこには魔法名と威力を書きます。", 'cast("fire", power) の形で書きます。')
+            element = args[0].casefold()
+            if element != FIRE_NAME:
+                self.require(3, node)
             if self.spell is not None:
                 fail("発動回数の上限", node, "1ターンに発動できる魔法は1回です。", "cast() を1回にしてください。")
             try:
-                self.spell = fire(args[1])
+                self.spell = elemental_spell(element, args[1])
             except ValueError as error:
                 fail("ValueError", node, str(error), "威力を入れた変数、または 1〜30 の整数を使えます。")
             return None
@@ -210,8 +259,8 @@ class Evaluator:
         fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
 
 
-def evaluate(source: str, level: int = 2) -> Outcome:
-    evaluator = Evaluator(level)
+def evaluate(source: str, level: int = 2, enemy_element: str = "neutral") -> Outcome:
+    evaluator = Evaluator(level, enemy_element)
     try:
         read_source(source)
         return evaluator.run(source)
