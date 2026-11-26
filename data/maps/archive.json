@@ -45,7 +45,7 @@
     "name": "書庫の石番",
     "hp": 42,
     "hit": 7,
-    "element": "stone",
+    "element": "rock",
     "reward": 18
   },
   "exits": [

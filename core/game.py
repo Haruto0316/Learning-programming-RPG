@@ -4,8 +4,9 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from core.adventure import Adventure
+from learning.lessons import COMPLETED_STEP
 from learning.progress import LearningProgress
-from magic.spells import Spell
+from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
 from world.map_data import Enemy, Position, World
 
 MAX_HP = 36
@@ -28,6 +29,7 @@ class Scene(Enum):
     INVENTORY = auto()
     SKILLS = auto()
     QUESTS = auto()
+    DEVELOPER = auto()
 
 
 class Action(Enum):
@@ -72,9 +74,12 @@ class Game:
         self.dialogue_index = 0
         self.result = ""
         self.result_won = False
+        self.result_unlocks: tuple[str, ...] = ()
+        self.result_quest = ""
         self.field_message = ""
         self.learning = LearningProgress()
         self.adventure = Adventure()
+        self.debug_elements = False
         self.practice_stats: tuple[int, int] | None = None
 
     def new_game(self) -> None:
@@ -88,6 +93,7 @@ class Game:
         self.won_battle = won_battle
         self.learning = learning if learning is not None else LearningProgress()
         self.adventure = adventure if adventure is not None else Adventure()
+        self.debug_elements = False
         self.field_message = ""
         self.practice_stats = None
         self.battle = None
@@ -100,6 +106,36 @@ class Game:
     @property
     def finished(self) -> bool:
         return "frost" in self.adventure.defeated
+
+    @property
+    def unlocked_elements(self) -> tuple[str, ...]:
+        if self.debug_elements:
+            return ELEMENTS
+        clears = (self.won_battle, "archive" in self.adventure.defeated, self.finished)
+        return (FIRE_NAME, *(element for cleared, reward in zip(clears, CHAPTER_REWARDS) if cleared for element in reward))
+
+    def objective(self) -> str:
+        if self.battle is not None and self.scene != Scene.RESULT:
+            return f"{self.battle.enemy.name}を倒す" if self.practice_stats is None else "詠唱を練習する"
+        if not self.met_npc:
+            return "村で記録係ミラに話しかける"
+        if not self.learning.level:
+            return "魔導書の「はじめての火花」に合格する"
+        if not self.won_battle:
+            return "東の結界で結界スライムを倒す"
+        if self.finished:
+            return "第2章クリア。サブクエや復習に挑戦できる"
+        if self.learning.level < 2:
+            return "魔導書の「威力を変える」に合格する"
+        if "archive" not in self.adventure.defeated:
+            return "封印書庫の石番を倒す" if self.world.id == "archive" else "村の東の出口から封印書庫へ進む"
+        if self.learning.level < 3:
+            return "魔導書の「相手に合わせて選ぶ」に合格する"
+        if self.world.id == "frost":
+            return "氷環の守護者を倒す"
+        if self.world == self.home:
+            return "村の東の出口から封印書庫へ進む"
+        return "封印書庫の東の出口から氷の回廊へ進む"
 
     @property
     def chapter(self) -> str:
@@ -182,6 +218,9 @@ class Game:
         if isinstance(action, Spell) and self.player.mp < self.spell_cost(action):
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
+        if isinstance(action, Spell) and action.element not in self.unlocked_elements:
+            battle.messages = [element_unlock_hint(action.element) if action.element in ELEMENTS else "この属性は使えません。"]
+            return False
 
         damage = action.damage if isinstance(action, Spell) else 0
         if action == Action.ATTACK:
@@ -201,23 +240,31 @@ class Game:
         else:
             if isinstance(action, Spell):
                 self.player.mp -= self.spell_cost(action)
-                if (action.element, battle.element) in (("fire", "ice"), ("wind", "fire")):
-                    damage += damage // 2
-                    battle.messages.append("弱点に命中！")
-                elif action.element == battle.element:
-                    damage = max(1, damage // 2)
+                factor = damage_factor(action.element, battle.element)
+                damage = damage * factor // 2
+                if factor != 2:
+                    battle.messages.append("有利な属性（1.5倍）" if factor == 3 else "不利な属性（0.5倍）")
             battle.enemy_hp = max(0, battle.enemy_hp - damage)
             attack = action.name if isinstance(action, Spell) else "杖"
             battle.messages.append(f"{attack}で {damage} ダメージ！")
 
         if battle.enemy_hp == 0:
+            self.result_quest = ""
+            self.result_unlocks = ()
             if self.practice_stats is None:
+                before = self.unlocked_elements
                 if self.world == self.home:
                     self.won_battle = True
                 else:
                     self.adventure.defeated.add(self.world.id)
-                self.adventure.gold += battle.enemy.reward
-            self.result = "第2章クリア！ 回廊に静けさが戻った。" if self.world.id == "frost" and self.finished else f"{battle.enemy.name}を倒した！"
+                self.adventure.gold = min(10000, self.adventure.gold + battle.enemy.reward)
+                self.result_quest = f"メインクエ達成  {battle.enemy.name}の討伐"
+                self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
+            if self.practice_stats is not None:
+                self.result = "詠唱の練習に勝利！"
+            else:
+                chapter = {self.home.id: "序章", "archive": "第1章", "frost": "第2章"}[self.world.id]
+                self.result = f"{chapter}クリア！"
             self.result_won = True
             self.scene = Scene.RESULT
             return True
@@ -230,6 +277,8 @@ class Game:
         battle.messages.append(f"{battle.enemy.name}の反撃。{damage} ダメージを受けた。")
         if self.player.hp == 0:
             self.result_won = False
+            self.result_quest = ""
+            self.result_unlocks = ()
             self.result = "詠唱の練習を終えた。" if self.practice_stats else "力尽きた。村の入口で手当てを受けた。"
             self.scene = Scene.RESULT
         else:
@@ -260,9 +309,21 @@ class Game:
         if not self.adventure.charm_equipped:
             return "護りの護符を買い、道具袋から装備しましょう。"
         self.adventure.side_reward = True
-        self.adventure.gold += 8
+        self.adventure.gold = min(10000, self.adventure.gold + 8)
         self.adventure.herbs = min(99, self.adventure.herbs + 1)
         return "準備完了。お礼に8Gと薬草を受け取りました。"
+
+    def prepare_developer_stage(self, world_id: str) -> None:
+        area = self.worlds[world_id]
+        chapter = {self.home.id: 0, "archive": 1, "frost": 2}[world_id]
+        learning = LearningProgress()
+        if chapter:
+            for name in ("intro", "power"):
+                learning.topics[name].step = COMPLETED_STEP
+        if chapter == 2:
+            learning.topics["branch"].step = COMPLETED_STEP
+        adventure = Adventure(defeated={"archive"} if chapter == 2 else set())
+        self.resume(Player(area.start), chapter > 0, chapter > 0, learning, world_id, adventure)
 
     def leave_result(self) -> None:
         if self.practice_stats is not None:

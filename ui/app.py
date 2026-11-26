@@ -7,7 +7,7 @@ import pygame
 
 from audio.music import Music, track_for
 from core.game import MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
-from learning.lessons import load_lessons
+from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.journal import Journal, Page
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
@@ -28,11 +28,15 @@ ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
 
 
 class App:
-    def __init__(self, storage: Storage | None = None) -> None:
+    def __init__(self, storage: Storage | None = None, *, dev_mode: bool = False) -> None:
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption("Code Grimoire ― コードの魔導書 ―")
-        self.storage = storage if storage is not None else Storage(user_data_path())
+        self.dev_mode = dev_mode
+        if storage is None:
+            directory = user_data_path()
+            storage = Storage(directory / "developer" if dev_mode else directory)
+        self.storage = storage
         self.editor = SpellInput(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
@@ -59,6 +63,7 @@ class App:
         self.moving_key: int | None = None
         self.repeat_ms = 0
         self.settings_parent = Scene.TITLE
+        self.developer_parent = Scene.FIELD
         self.confirmation = ""
         self.journal_parent = Scene.FIELD
         self.journal_selection = 0
@@ -338,7 +343,7 @@ class App:
             if key in CONFIRM_KEYS:
                 if self.confirmation == "quit":
                     self.running = False
-                else:
+                elif self.confirmation == "title":
                     self.switch(Scene.TITLE)
                 self.confirmation = ""
             elif key == pygame.K_ESCAPE:
@@ -346,7 +351,10 @@ class App:
             return
 
         scene = self.game.scene
-        if scene == Scene.LEARNING:
+        if self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
+            self.developer_parent = scene
+            self.switch(Scene.DEVELOPER)
+        elif scene == Scene.LEARNING:
             self.journal_key(key)
         elif key == pygame.K_g and scene in (Scene.FIELD, Scene.BATTLE):
             self.open_journal()
@@ -392,7 +400,11 @@ class App:
         if scene == Scene.TITLE:
             return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
         if scene == Scene.PAUSE:
-            return ("旅を続ける", "セーブ", "設定", "タイトルへ", "クエスト", "道具袋・装備", "スキルツリー", "商店（村）")
+            options = ("旅を続ける", "セーブ", "設定", "タイトルへ", "クエスト", "道具袋・装備", "スキルツリー", "商店（村）")
+            return (*options, "開発者メニュー") if self.dev_mode else options
+        if scene == Scene.DEVELOPER:
+            return ("序章へ移動", "第1章へ移動", "第2章へ移動", "全属性と構文を解放",
+                    "HPとMPを全回復", "所持金と薬草を追加", "戻る")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
             return ("薬草を買う（6G）", "護りの護符を買う（12G）", "休む（無料）", "戻る")
@@ -456,6 +468,8 @@ class App:
                 self.switch(self.settings_parent, 2)
             elif scene == Scene.PAUSE:
                 self.switch(Scene.FIELD)
+            elif scene == Scene.DEVELOPER:
+                self.switch(self.developer_parent)
             elif scene == Scene.TITLE:
                 self.confirmation = "quit"
             elif scene in ADVENTURE_MENUS:
@@ -470,6 +484,8 @@ class App:
                 self.pause_action()
             elif scene == Scene.BATTLE:
                 self.battle_action()
+            elif scene == Scene.DEVELOPER and self.dev_mode:
+                self.developer_action()
             elif scene in ADVENTURE_MENUS:
                 self.adventure_action(scene)
 
@@ -517,6 +533,34 @@ class App:
                     self.notice = "村でミラのそばに立つと商店を利用できます。"
                 else:
                     self.switch(target)
+            case 8 if self.dev_mode:
+                self.key(pygame.K_F12)
+
+    def developer_action(self) -> None:
+        game = self.game
+        match self.selection:
+            case 0 | 1 | 2:
+                game.prepare_developer_stage((game.home.id, "archive", "frost")[self.selection])
+                self.journal.reset()
+                self.switch(Scene.FIELD)
+                self.notice = f"{game.chapter}の開始地点に移動しました。"
+            case 3:
+                game.met_npc = True
+                for topic in game.learning.topics.values():
+                    topic.step = COMPLETED_STEP
+                game.debug_elements = True
+                self.notice = "開発者モードで全属性と構文を解放しました。"
+            case 4:
+                game.player.hp, game.player.mp = MAX_HP, MAX_MP
+                self.notice = "HPとMPが全回復しました。"
+            case 5:
+                game.adventure.gold = min(10000, game.adventure.gold + 100)
+                game.adventure.herbs = min(99, game.adventure.herbs + 5)
+                self.notice = "所持金と薬草を追加しました。"
+            case 6:
+                self.switch(self.developer_parent)
+                return
+        self.last_checkpoint = None
 
     def adventure_action(self, scene: Scene) -> None:
         game = self.game
@@ -534,7 +578,15 @@ class App:
         elif scene == Scene.SKILLS:
             self.notice = game.adventure.learn_skill(("focus", "guard")[self.selection], game.won_battle)
         elif scene == Scene.QUESTS:
-            self.notice = game.chapter if self.selection == 0 else game.claim_side_quest()
+            if self.selection == 0:
+                self.notice = game.objective()
+            else:
+                claimed = game.adventure.side_reward
+                self.notice = game.claim_side_quest()
+                if not claimed and game.adventure.side_reward:
+                    self.notice = ""
+                    self.last_checkpoint = None
+                    self.confirmation = "quest_reward"
 
     def apply_setting(self, offset: int, confirm: bool) -> None:
         self.notice = ""

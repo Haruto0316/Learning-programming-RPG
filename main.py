@@ -8,6 +8,7 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(description="Code Grimoire")
     parser.add_argument("--smoke-test", action="store_true", help="タイトル画面を1フレーム描画して終了")
+    parser.add_argument("--dev-mode", action="store_true", help="開発者用のセーブデータで起動")
     args = parser.parse_args()
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
@@ -17,7 +18,7 @@ if __name__ == "__main__":
     from interpreter.worker import execute
     from ui.app import App
 
-    app = App()
+    app = App(dev_mode=args.dev_mode)
     if args.smoke_test:
         try:
             app.frame(0)

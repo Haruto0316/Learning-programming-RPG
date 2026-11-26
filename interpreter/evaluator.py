@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
-from magic.spells import ELEMENTS, FIRE_NAME, GUST, SPARK, WIND_NAME, Spell, elemental_spell
+from magic.spells import BASIC_SPELLS, ELEMENTS, FIRE_NAME, Spell, element_unlock_hint, elemental_spell
 
 SOURCE_LIMIT = 8192
 OUTPUT_LIMIT = 512
@@ -67,12 +67,13 @@ def read_source(source: str) -> bytes:
 
 
 class Evaluator:
-    def __init__(self, level: int = 2, enemy_element: str = "neutral") -> None:
+    def __init__(self, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
         self.spell: Spell | None = None
         self.level = level
         self.enemy_element = enemy_element
+        self.elements = elements if elements is not None else ELEMENTS if level >= 3 else (FIRE_NAME,)
         self.used_branch = False
         self.variable_reads = 0
         self.variable_power = False
@@ -104,12 +105,11 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        printed_spells = {FIRE_NAME: SPARK, WIND_NAME: GUST} if self.level >= 3 else {FIRE_NAME: SPARK}
-        output_spells = [printed_spells[line] for line in self.output.casefold().split("\n") if line in printed_spells]
+        output_spells = [BASIC_SPELLS[line] for line in self.output.casefold().split("\n") if line in self.elements]
         if len(output_spells) + int(self.spell is not None) > 1:
             fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "魔法名の出力または cast() を1回にしてください。")
         spell = output_spells[0] if output_spells else self.spell
-        if spell and (self.used_branch or spell.element == WIND_NAME):
+        if spell and self.level >= 3 and (self.used_branch or spell.element != FIRE_NAME):
             level = 3
         else:
             level = 1 if output_spells else 2 if spell else 0
@@ -224,10 +224,10 @@ class Evaluator:
             return None
         if name == "cast":
             if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() not in ELEMENTS:
-                fail("ValueError", node, "cast() のかっこには魔法名と威力を書きます。", 'cast("fire", power) の形で書きます。')
+                fail("ValueError", node, "cast() のかっこには8属性の魔法名と威力を書きます。", 'cast("fire", power) の形で書きます。')
             element = args[0].casefold()
-            if element != FIRE_NAME:
-                self.require(3, node)
+            if element not in self.elements:
+                fail("未解放の属性", node, element_unlock_hint(element), "クエストの画面で章の目的を確認できます。")
             if self.spell is not None:
                 fail("発動回数の上限", node, "1ターンに発動できる魔法は1回です。", "cast() を1回にしてください。")
             try:
@@ -259,8 +259,8 @@ class Evaluator:
         fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
 
 
-def evaluate(source: str, level: int = 2, enemy_element: str = "neutral") -> Outcome:
-    evaluator = Evaluator(level, enemy_element)
+def evaluate(source: str, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> Outcome:
+    evaluator = Evaluator(level, enemy_element, elements)
     try:
         read_source(source)
         return evaluator.run(source)

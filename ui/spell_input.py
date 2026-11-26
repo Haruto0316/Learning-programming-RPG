@@ -8,7 +8,7 @@ from core.game import Game
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
-from magic.spells import WIND_NAME
+from magic.spells import ELEMENTS, element_unlock_hint
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -132,16 +132,13 @@ class SpellInput:
             self.slots = [[] for _ in range(SPELL_SLOTS)]
             self.message = "保存した魔法を読み込めませんでした。"
 
-    def evaluate(self, level: int, enemy_element: str = "neutral") -> Outcome:
-        outcome = execute(self.code.text, level, enemy_element)
+    def evaluate(self, game: Game) -> Outcome:
+        elements = game.unlocked_elements
+        outcome = execute(self.code.text, game.learning.level, game.battle.element if game.battle else "neutral", elements)
         self.show_result(outcome)
         if not outcome.error and outcome.spell is None:
-            if level < 3 and WIND_NAME in outcome.output.casefold().splitlines():
-                self.message = "風の魔法は「相手に合わせて選ぶ」に合格すると使えます。"
-            elif level >= 3:
-                self.message = '火は print("fire")、風は print("wind") で発動します。'
-            else:
-                self.message = '魔法が発動しません。print("fire") を試しましょう。'
+            locked = next((line for line in outcome.output.casefold().splitlines() if line in ELEMENTS and line not in elements), None)
+            self.message = element_unlock_hint(locked) if locked else '解放済みの魔法名を表示しましょう。例 print("fire")'
         return outcome
 
     def shortcut(self, key: int, game: Game) -> None:
@@ -160,7 +157,7 @@ class SpellInput:
             self.message = "魔法を呼び出しました。F5で詠唱できます。"
         else:
             self.preview = False
-            outcome = self.evaluate(game.learning.level, game.battle.element if game.battle else "neutral")
+            outcome = self.evaluate(game)
             if outcome.spell is None:
                 return
             if key == pygame.K_F5:

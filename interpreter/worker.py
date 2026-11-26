@@ -14,18 +14,18 @@ WORKER_TIMEOUT = 1.5
 REPLY_LIMIT = 8192
 
 
-def _worker(source: bytes, level: int, enemy_element: str, outbound: Connection) -> None:
+def _worker(source: bytes, level: int, enemy_element: str, elements: tuple[str, ...] | None, outbound: Connection) -> None:
     with outbound:
         try:
             apply_memory_limit()
         except (OSError, ValueError):
             result = Outcome(error=Diagnostic("実行環境エラー", None, "メモリ上限を設定できません。", "ゲームを起動し直してください。"))
         else:
-            result = evaluate(source.decode("utf-8"), level, enemy_element)
+            result = evaluate(source.decode("utf-8"), level, enemy_element, elements)
         outbound.send_bytes(json.dumps(asdict(result)).encode("ascii"))
 
 
-def execute(source: str, level: int = 2, enemy_element: str = "neutral") -> Outcome:
+def execute(source: str, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> Outcome:
     try:
         raw = read_source(source)
     except Rejected as error:
@@ -33,7 +33,7 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral") -> Outc
 
     context = multiprocessing.get_context("spawn")
     inbound, outbound = context.Pipe(duplex=False)
-    process = context.Process(target=_worker, args=(raw, level, enemy_element, outbound), daemon=True)
+    process = context.Process(target=_worker, args=(raw, level, enemy_element, elements, outbound), daemon=True)
     deadline = time.monotonic() + WORKER_TIMEOUT
     try:
         with inbound, outbound:

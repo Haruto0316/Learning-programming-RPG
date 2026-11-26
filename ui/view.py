@@ -13,6 +13,7 @@ import pygame
 from core.game import MAX_HP, MAX_MP, Scene
 from editor.buffer import CodeBuffer
 from learning.lessons import Lesson
+from magic.spells import ADVANTAGE, CHAPTER_REWARDS, ELEMENT_NAMES
 from ui.journal import Page
 from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, result_rows
 from world.map_data import World
@@ -103,7 +104,7 @@ CRYSTAL = (
     "..ogwgoggo..", ".oggggggggo.", "ogogwgggoggo", ".oogggggooo.",
     "..oggggggo..", "...oggggo...", "....oooo....",
 )
-ELEMENT_NAMES = {"neutral": "無属性", "stone": "岩", "ice": "氷", "fire": "火", "wind": "風"}
+ENEMY_ELEMENTS = {"neutral": "無属性", **ELEMENT_NAMES}
 
 
 def japanese_font() -> str | None:
@@ -149,7 +150,7 @@ class View:
         self.hero = pygame.transform.scale_by(player, 11)
         self.slime = pygame.transform.scale_by(slime, 13)
         self.boss_sprites = {
-            "stone": pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12),
+            "rock": pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12),
             "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
             "fire": pygame.transform.scale_by(sprite(CRYSTAL, "#e58e74"), 12),
         }
@@ -220,12 +221,19 @@ class View:
         self.text(subtitle, 895, 32, 20, MUTED)
         pygame.draw.line(self.surface, LINE, (112, 67), (1168, 67))
 
+    def objective(self, app: "App") -> None:
+        self.panel((112, 55, 1056, 32), "#19343c")
+        self.text("目的", 124, 59, 20, GOLD)
+        self.text(app.game.objective(), 186, 59, 20, INK)
+
     def title(self, app: "App") -> None:
         self.text("CODE GRIMOIRE", 112, 137, 67, GOLD)
         self.text("コードの魔導書", 116, 216, 35)
         pygame.draw.line(self.surface, LINE, (116, 284), (540, 284))
         self.menu(app.options(Scene.TITLE), app.selection, 112, 318, 412)
         self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, 610, 18, MUTED)
+        if app.dev_mode:
+            self.text("開発者モード", 112, 82, 24, GOLD)
 
         art = (878, 340)
         for radius in (136, 187, 224):
@@ -266,6 +274,7 @@ class View:
             self.map_surface = self.build_map(game.world)
             self.map_world_id = game.world.id
         self.heading(game.world.name, f"HP {game.player.hp}/{MAX_HP}    MP {game.player.mp}/{MAX_MP}")
+        self.objective(app)
         self.surface.blit(self.map_surface, ORIGIN)
 
         tx, ty = game.world.encounter
@@ -319,20 +328,9 @@ class View:
             self.click_targets.append(ClickTarget(npc_box.union(tag), pygame.K_e))
         elif game.world.near_campfire(game.player.position):
             self.button((112, 672, 195, 34), "C 焚火で休む", pygame.K_c, primary=True)
-        elif game.met_npc and game.learning.level == 0:
-            self.text("魔導書を開いて「はじめての火花」に挑戦しよう。", 112, 678, 20, GOLD)
-        elif game.finished:
-            self.text("第2章クリア。クエストや復習に戻れます。", 112, 678, 20, TEAL)
-        elif game.world != game.home:
-            message = "先へ進む出口を探そう。" if game.area_cleared else f"「！」にいる{game.world.enemy.name}に挑もう。"
-            self.text(message, 112, 678, 20, TEAL)
-        elif game.won_battle:
-            self.text("魔導書で威力を学び、東の出口から封印書庫へ。", 112, 678, 20, TEAL)
-        elif game.met_npc:
-            self.text("東の結界（！）へ向かおう。", 112, 678, 20, MUTED)
-        else:
-            self.text("記録係のミラに話しかけよう。", 112, 678, 20, MUTED)
-        self.text("矢印 / WASD 移動", 736, 678, 18, MUTED)
+        self.text("矢印 / WASD 移動", 544 if app.dev_mode else 736, 678, 18, MUTED)
+        if app.dev_mode:
+            self.button((715, 672, 182, 34), "F12 開発者モード", pygame.K_F12)
         self.button((905, 672, 117, 34), "G 魔導書", pygame.K_g)
         self.button((1030, 672, 138, 34), "Esc メニュー", pygame.K_ESCAPE)
 
@@ -354,6 +352,7 @@ class View:
         battle = game.battle
         assert battle is not None
         self.heading("東の結界" if game.world == game.home else game.world.name, f"ターン {battle.turn}")
+        self.objective(app)
         if app.editor.active and game.scene == Scene.BATTLE:
             self.spell_editor(app)
             return
@@ -363,7 +362,7 @@ class View:
         self.bar("HP", game.player.hp, MAX_HP, 156, 164, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 156, 222, "#83bbb6")
         self.bar("HP", battle.enemy_hp, battle.enemy.hp, 872, 164, "#d5b477")
-        self.text(f"属性  {ELEMENT_NAMES[battle.element]}", 872, 224, 18, MUTED)
+        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 872, 224, 18, MUTED)
         pygame.draw.ellipse(self.surface, "#27494a", (286, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (748, 372, 233, 35))
         self.surface.blit(self.hero, self.hero.get_rect(midbottom=(402, 387)))
@@ -378,7 +377,11 @@ class View:
         self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
         self.button((1030, 672, 138, 34), "G 魔導書", pygame.K_g)
         if game.scene == Scene.RESULT:
-            self.modal(game.result, "フィールドへ")
+            details = [game.result_quest] if game.result_quest else []
+            if game.result_unlocks:
+                unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
+                details.extend(("新しい属性を解放しました！", unlocked))
+            self.modal(game.result, "フィールドへ", details=tuple(details))
 
     def spell_editor(self, app: "App") -> None:
         game = app.game
@@ -391,23 +394,26 @@ class View:
         self.bar("MP", game.player.mp, MAX_MP, 133, 195, "#83bbb6")
         self.text(battle.enemy.name, 133, 251, 22)
         self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286, "#d5b477")
-        self.text(f"属性  {ELEMENT_NAMES[battle.element]}", 133, 334, 17, MUTED)
+        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334, 17, MUTED)
         pygame.draw.line(self.surface, LINE, (133, 358), (415, 358))
-        self.code_text('print("fire")', 133, 370, 21, TEAL)
-        if game.learning.level >= 3:
-            self.code_text('print("wind")', 133, 402, 21, TEAL)
-            self.text("火は氷に、風は火に有効です。", 133, 432, 17, MUTED)
+        self.text("使える魔法属性", 133, 370, 18, GOLD)
+        for index, element in enumerate(game.unlocked_elements):
+            x, y = 133 + index % 2 * 143, 398 + index // 2 * 23
+            self.text(ELEMENT_NAMES[element], x, y, 17)
+            self.code_text(element, x + 28, y, 17, TEAL)
+        if battle.element in ADVANTAGE:
+            strong = next(attack for attack, defender in ADVANTAGE.items() if defender == battle.element)
+            weak = ADVANTAGE[battle.element]
+            self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500, 16, GOLD)
         else:
-            self.text("fire と出力すると火花が発動。", 133, 407, 17, MUTED)
-            self.text("Python の print() は値を表示します。", 133, 430, 16, MUTED)
-        self.code_text("power = 10", 133, 470, 20, TEAL)
-        example = 'cast("wind", power)' if game.learning.level >= 3 and battle.element == "fire" else 'cast("fire", power)'
-        self.code_text(example, 133, 495, 20, TEAL)
-        self.text("cast() はゲーム専用の関数です。", 133, 526, 17, MUTED)
-        if game.learning.level < 2:
-            self.text("F1  魔導書で解放条件を確認", 133, 551, 16, GOLD)
+            self.text("無属性の敵にはすべて等倍です。", 133, 500, 16, MUTED)
+        self.code_text('print("fire")', 133, 530, 17, TEAL)
+        self.text("基本の魔法", 290, 530, 16, MUTED)
+        if game.learning.level >= 2:
+            self.code_text('cast("fire", 10)', 133, 552, 17, TEAL)
+            self.text("威力を指定", 290, 552, 16, MUTED)
         for index, message in enumerate(battle.messages):
-            self.text(message, 133, 574 + index * 31, 15)
+            self.text(message, 133, 585 + index * 23, 15)
 
         self.panel((455, 90, 713, 579))
         self.text("詠唱コード", 478, 110, 25, GOLD)
@@ -585,6 +591,7 @@ class View:
         lesson = journal.lesson
         topic = game.learning.topics[lesson.id]
         self.heading("魔導書", "学習と復習")
+        self.objective(app)
         self.panel((112, 90, 326, 579))
         self.panel((455, 90, 713, 579))
 
@@ -685,7 +692,7 @@ class View:
         for index, line in enumerate(lesson.sample_output.splitlines()):
             self.code_text(line, 884, y + 33 + index * 22, 17)
         if lesson.sample_enemy != "neutral":
-            self.text(f"この例の相手  {ELEMENT_NAMES[lesson.sample_enemy]}", 884, y + height - 30, 15, MUTED)
+            self.text(f"この例の相手  {ENEMY_ELEMENTS[lesson.sample_enemy]}", 884, y + height - 30, 15, MUTED)
 
     def journal_index(self, app: "App") -> None:
         journal = app.journal
@@ -747,16 +754,20 @@ class View:
         if topic.learned:
             self.button((1007, 619, 138, 35), "R 復習課題", pygame.K_r)
 
-    def modal(self, title: str, confirm: str, *, cancel: bool = False) -> None:
+    def modal(self, title: str, confirm: str, *, cancel: bool = False, details: tuple[str, ...] = ()) -> None:
         self.click_targets.clear()
         veil = pygame.Surface(LOGICAL_SIZE, pygame.SRCALPHA)
         veil.fill((7, 16, 24, 174))
         self.surface.blit(veil, (0, 0))
-        self.panel((275, 255, 730, 201), "#162b36")
-        self.text(title, 306, 297, 30, GOLD)
-        self.button((306, 370, 215, 45), f"Enter {confirm}", pygame.K_RETURN, primary=True)
+        extra = 38 * len(details)
+        self.panel((275, 255 - extra // 2, 730, 201 + extra), "#162b36")
+        self.text(title, 306, 297 - extra // 2, 30, GOLD)
+        for index, detail in enumerate(details):
+            self.text(detail, 306, 346 - extra // 2 + index * 38, 22, TEAL)
+        button_y = 370 + extra // 2
+        self.button((306, button_y, 215, 45), f"Enter {confirm}", pygame.K_RETURN, primary=True)
         if cancel:
-            self.button((536, 370, 215, 45), "Esc キャンセル", pygame.K_ESCAPE)
+            self.button((536, button_y, 215, 45), "Esc キャンセル", pygame.K_ESCAPE)
 
     def adventure_status(self, app: "App") -> None:
         game = app.game
@@ -776,18 +787,26 @@ class View:
             guard = "習得済み" if "guard" in adventure.skills else "未習得"
             details = (f"集中  {focus}。魔法のMPを1減らします。", f"護身  {guard}。防御時の被害を1減らします。",
                        "護身の解放条件  集中を習得する。", "章の番人を倒すとスキル点を得ます。")
+        elif game.scene == Scene.DEVELOPER:
+            title = "開発者用セーブ"
+            details = ("章を移動すると、その章の開始状態で冒険を作り直します。",
+                       "全属性の解放はこのプレイ中だけ有効です。",
+                       "開発者用のセーブと設定を使用しています。")
         else:
             title = "メインクエ"
-            goal = ("北の回廊を解放しました。" if game.finished else
-                    "条件分岐を学び、氷環の守護者を倒しましょう。" if "archive" in adventure.defeated else
-                    "威力を学び、村の東から封印書庫へ向かいましょう。" if game.won_battle else
-                    "ミラと話し、東の結界のスライムを倒しましょう。")
-            details = (game.chapter, goal, "サブクエ  旅支度（任意）", "商店で護符を買い、道具袋から装備すると報酬を受け取れます。",
-                       "報酬受け取り済み" if adventure.side_reward else "報酬  8Gと薬草1個")
+            side_status = ("達成済み・報酬受け取り済み" if adventure.side_reward else
+                           "条件達成・報酬を受け取れます" if adventure.charm_equipped else "報酬  8Gと薬草1個")
+            details = (game.chapter, "サブクエ  旅支度（任意）", "商店で護符を買い、道具袋から装備しましょう。", side_status)
         self.text(title, 773, 156, 24, GOLD)
         y = 211
         for detail in details:
             y = self.paragraph(detail, 773, y, 20, 17) + 12
+        if game.scene == Scene.QUESTS:
+            self.text("章クリアで解放される属性", 773, y + 4, 20, GOLD)
+            for index, (chapter, elements) in enumerate(zip(("序章", "第1章", "第2章"), CHAPTER_REWARDS)):
+                names = "・".join(ELEMENT_NAMES[element] for element in elements)
+                status = "解放済み" if all(element in game.unlocked_elements for element in elements) else "未解放"
+                self.text(f"{chapter}   {names}   {status}", 773, y + 36 + index * 25, 17, INK)
 
     def draw(self, app: "App") -> pygame.Surface:
         self.surface.fill(BG)
@@ -807,8 +826,11 @@ class View:
         else:
             is_settings = scene == Scene.SETTINGS
             title = {Scene.SETTINGS: "設定", Scene.PAUSE: "旅のメニュー", Scene.QUESTS: "クエスト",
-                     Scene.INVENTORY: "道具袋・装備", Scene.SKILLS: "スキルツリー", Scene.SHOP: "村の商店"}[scene]
+                     Scene.INVENTORY: "道具袋・装備", Scene.SKILLS: "スキルツリー", Scene.SHOP: "村の商店",
+                     Scene.DEVELOPER: "開発者モード"}[scene]
             self.heading(title, app.game.chapter if scene != Scene.SETTINGS else "Code Grimoire")
+            if not is_settings:
+                self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
             self.menu(app.options(scene), app.selection, 112, top, 594)
             footer = top + len(app.options(scene)) * 55 + 17
@@ -819,6 +841,8 @@ class View:
                     self.button((603, y, 41, 34), "−", pygame.K_LEFT, index=index)
                     self.button((651, y, 41, 34), "＋", pygame.K_RIGHT, index=index)
                 self.text("← → / A D で選択中の項目を変更", 112, 464, 20, MUTED)
+            elif scene == Scene.PAUSE and app.dev_mode:
+                self.button((750, 104, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
             else:
                 self.button((112, footer + 31, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
                 if scene != Scene.PAUSE:
@@ -826,7 +850,9 @@ class View:
         if app.notice:
             self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
             self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation:
+        if app.confirmation == "quest_reward":
+            self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8Gと薬草1個",))
+        elif app.confirmation:
             title = "ゲームを終了しますか？" if app.confirmation == "quit" else "タイトルに戻りますか？"
             self.modal(title, "決定", cancel=True)
         return self.surface

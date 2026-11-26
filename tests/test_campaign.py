@@ -4,7 +4,8 @@ import pytest
 
 from core.game import MAX_HP, MAX_MP, Action, Scene
 from interpreter.evaluator import evaluate
-from learning.lessons import EXAM_STEP
+from learning.lessons import COMPLETED_STEP, EXAM_STEP
+from magic.spells import ELEMENTS, damage_factor
 from persistence.storage import Storage
 from ui.app import App
 from ui.journal import Page
@@ -50,7 +51,7 @@ def walk_to(app, target):
 
 def cast(app, source):
     game = app.game
-    result = evaluate(source, game.learning.level, game.battle.element)
+    result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements)
     assert result.error is None and result.spell is not None
     if game.player.mp < game.spell_cost(result.spell):
         assert game.act(Action.GUARD)
@@ -65,6 +66,7 @@ def clear(app, source, attempts):
         if app.game.scene == Scene.RESULT:
             break
     assert app.game.scene == Scene.RESULT and app.game.result_won
+    app.view.draw(app)
     app.key(pygame.K_RETURN)
     assert app.game.scene == Scene.FIELD
     app.frame(0)
@@ -72,6 +74,8 @@ def clear(app, source, attempts):
 
 def test_prologue_to_chapter_two_and_separate_autosave(app):
     game = app.game
+    assert game.unlocked_elements == ("fire",)
+    assert "ミラ" in game.objective()
     for world in game.worlds.values():
         assert len(world.tiles) == 13 and all(len(row) == 24 for row in world.tiles)
         for link in world.exits:
@@ -88,6 +92,9 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     game.learning.topics["intro"].step = 4
     walk_to(app, game.world.encounter)
     clear(app, 'print("fire")', 3)
+    assert game.result_unlocks == ("ice", "wind")
+    assert game.result_quest.startswith("メインクエ達成")
+    assert "威力を変える" in game.objective()
 
     walk_to(app, (22, 6))
     assert game.world == game.home and "威力を変える" in app.notice
@@ -119,6 +126,10 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     app.selection = 1
     app.key(pygame.K_RETURN)
     assert game.adventure.side_reward
+    assert app.confirmation == "quest_reward"
+    app.frame(0)
+    click_key(app, pygame.K_RETURN)
+    assert not app.confirmation and game.scene == Scene.QUESTS
     app.key(pygame.K_ESCAPE)
     app.key(pygame.K_ESCAPE)
 
@@ -129,6 +140,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     walk_to(app, game.world.encounter)
     assert game.battle.enemy.name == "書庫の石番"
     clear(app, 'cast("fire", 30)', 2)
+    assert game.result_unlocks == ("lightning", "rock", "water")
     walk_to(app, (22, 6))
     assert game.world.id == "frost"
     walk_to(app, game.world.encounter)
@@ -149,6 +161,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert game.battle.element == "ice"
     clear(app, BRANCH_SOURCE, 15)
     assert game.finished and game.chapter == "第2章クリア"
+    assert game.result_unlocks == ("light", "dark")
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
@@ -156,6 +169,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert game.world.id == "frost" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
     assert game.learning.level == 3 and game.learning.topics["branch"].applied
+    assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
 def test_conditions_change_spell_without_exposing_host_objects():
@@ -243,3 +257,78 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 18
     assert game.learning.topics["branch"].applied
+
+
+def test_element_matchups_are_balanced_and_reciprocal():
+    assert len(ELEMENTS) == 8
+    for attack in ELEMENTS:
+        assert sorted(damage_factor(attack, defend) for defend in ELEMENTS) == [1, 2, 2, 2, 2, 2, 2, 3]
+        assert damage_factor(attack, attack) == damage_factor(attack, "neutral") == 2
+        for defend in ELEMENTS:
+            assert damage_factor(attack, defend) + damage_factor(defend, attack) == 4
+
+
+def test_chapter_lock_and_disadvantage_in_combat(app):
+    game = app.game
+    game.prepare_developer_stage("archive")
+    walk_to(app, game.world.encounter)
+    app.editor.start()
+    app.editor.insert('cast("lightning", 15)')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.error.kind == "未解放の属性" and "第1章" in app.editor.error.message
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (42, 1, MAX_MP)
+    app.editor.code.anchor = 0
+    app.editor.insert('print("lightning")')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.output == "lightning\n"
+    assert "第1章" in app.editor.message and game.battle.turn == 1
+    app.editor.code.anchor = 0
+    app.editor.insert('print("ice")')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 21
+
+    game.prepare_developer_stage("frost")
+    walk_to(app, game.world.encounter)
+    app.editor.start()
+    app.editor.insert('cast("rock", 15)')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 49
+    assert "不利な属性（0.5倍）" in game.battle.messages
+
+
+def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    normal = App()
+    try:
+        normal.key(pygame.K_RETURN)
+        normal.key(pygame.K_F12)
+        assert normal.game.scene == Scene.FIELD
+        normal.save()
+        original = normal.storage.save_path.read_bytes()
+
+        developer = App(dev_mode=True)
+        assert developer.storage.save_path.parent == normal.storage.save_path.parent / "developer"
+        developer.key(pygame.K_RETURN)
+        developer.frame(0)
+        click_key(developer, pygame.K_F12)
+        assert developer.game.scene == Scene.DEVELOPER
+        developer.selection = 2
+        developer.key(pygame.K_RETURN)
+        assert developer.game.world.id == "frost" and developer.game.scene == Scene.FIELD
+        developer.key(pygame.K_F12)
+        developer.selection = 3
+        developer.key(pygame.K_RETURN)
+        assert set(developer.game.unlocked_elements) == set(ELEMENTS)
+        assert all(topic.step == COMPLETED_STEP for topic in developer.game.learning.topics.values())
+        developer.key(pygame.K_ESCAPE)
+        developer.frame(0)
+        developer.save()
+        assert normal.storage.save_path.read_bytes() == original
+        developer.storage.load(developer.game)
+        assert developer.game.world.id == "frost"
+        assert not developer.game.debug_elements
+        assert "dark" not in developer.game.unlocked_elements
+    finally:
+        pygame.quit()
