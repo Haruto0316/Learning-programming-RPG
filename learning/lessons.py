@@ -26,14 +26,32 @@ class Task:
     hints: list[str]
 
     def accepts(self, result: Outcome) -> bool:
-        if result.error:
-            return False
+        return result.error is None and self.mismatch(result) is None
+
+    def mismatch(self, result: Outcome) -> str | None:
+        """実行できたコードが満たさなかった課題条件を返す。"""
         if self.output is not None:
-            return result.output == self.output
-        return (
-            result.spell is not None and result.spell.damage == self.power
-            and result.spell_level == 2 and result.variable_power
-        )
+            actual = result.output
+            if actual == self.output:
+                return None
+            if not actual:
+                return "出力がありません。print()で指定された文字を表示しましょう。"
+            actual_lines = len(actual.removesuffix("\n").split("\n"))
+            expected_lines = len(self.output.removesuffix("\n").split("\n"))
+            if actual_lines != expected_lines:
+                return f"出力は{actual_lines}行でした。指定された{expected_lines}行だけを出力しましょう。"
+            if actual.strip() == self.output.strip():
+                return "出力の前後に余分な空白があります。引用符の内側を確認しましょう。"
+            if actual.casefold() == self.output.casefold():
+                return "出力の大文字と小文字が違います。問題文と同じにしましょう。"
+            return "出力された文字が違います。つづりを問題文と見比べましょう。"
+        if result.spell is None or result.spell_level != 2:
+            return "この課題ではcast()で火の魔法を組み立てましょう。"
+        if result.spell.damage != self.power:
+            return f"魔法の威力は{result.spell.damage}でした。指定された威力は{self.power}です。"
+        if not result.variable_power:
+            return "威力の計算に変数が使われていません。cast()の第2引数で変数の値を使いましょう。"
+        return None
 
 
 @dataclass(frozen=True)
@@ -47,6 +65,7 @@ class Lesson:
     level: int
     notes: list[str]
     sample: str
+    sample_output: str
     questions: tuple[Question, ...]
     exam: Task
     review: Task

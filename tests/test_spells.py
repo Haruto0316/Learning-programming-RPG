@@ -5,11 +5,11 @@ from interpreter.worker import execute
 from magic.spells import SPARK, fire
 
 
-@pytest.mark.parametrize("source", ['print("Fire")', "print('Fi' + 're')", 'name = "Fire"\nprint(name)'])
+@pytest.mark.parametrize("source", ['print("fire")', "print('fi' + 're')", 'name = "fire"\nprint(name)'])
 def test_fire_is_triggered_by_result(source):
     result = evaluate(source)
     assert result.spell == SPARK
-    assert result.output == "Fire\n"
+    assert result.output == "fire\n"
     assert result.error is None
 
 
@@ -49,6 +49,22 @@ def test_diagnostics_discard_effects(source, kind, line):
 
 def test_worker_can_return_effects_and_errors():
     assert execute('print("Fire")').spell == SPARK
-    response = execute("print(1 / 0)")
+    response = execute('print("Fire")\nprint(1 / 0)')
+    assert response.output == "Fire\n"
     assert response.error.kind == "ZeroDivisionError"
     assert response.spell is None
+
+
+def test_legacy_magic_name_casing_still_works():
+    assert evaluate('print("Fire")', 1).spell == SPARK
+    assert evaluate('cast("FIRE", 14)').spell == SPARK
+    multiple = evaluate('print("Fire")\nprint("fire")', 1)
+    assert multiple.error.kind == "発動回数の上限"
+    assert multiple.spell is None
+
+
+def test_syntax_error_explains_the_missing_delimiter():
+    response = evaluate('print("First")\nprint("Fire"')
+    assert response.error.kind == "SyntaxError" and response.error.line == 2
+    assert "閉じる括弧" in response.error.message
+    assert response.output == ""

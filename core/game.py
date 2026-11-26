@@ -10,6 +10,8 @@ from world.map_data import Position, World
 MAX_HP = 36
 MAX_MP = 12
 ENEMY_MAX_HP = 30
+STAFF_DAMAGE = 5
+MAX_STAFF_ATTACKS = 3
 
 
 class Scene(Enum):
@@ -26,6 +28,7 @@ class Scene(Enum):
 class Action(Enum):
     ATTACK = "杖で攻撃"
     GUARD = "防御（MP +2）"
+    FLEE = "逃げる"
 
 
 @dataclass
@@ -41,6 +44,8 @@ class Battle:
     enemy_hp: int = ENEMY_MAX_HP
     turn: int = 1
     messages: list[str] = field(default_factory=list)
+    retreat_position: Position | None = None
+    staff_attacks: int = 0
 
 
 class Game:
@@ -78,7 +83,7 @@ class Game:
         if self.world.walkable(target):
             self.player.position = target
             if target == self.world.encounter and not self.won_battle:
-                self.battle = Battle(messages=["結界スライムが現れた！"])
+                self.battle = Battle(messages=["結界スライムが現れた！"], retreat_position=(x, y))
                 self.scene = Scene.BATTLE
 
     def begin_practice(self) -> bool:
@@ -106,18 +111,35 @@ class Game:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
+        if action == Action.FLEE:
+            if battle.retreat_position is not None:
+                x, y = self.player.position
+                previous_x, previous_y = battle.retreat_position
+                self.player.position = battle.retreat_position
+                self.player.facing = (previous_x - x, previous_y - y)
+            self.leave_result()
+            return True
         if isinstance(action, Spell) and self.player.mp < action.mp:
             battle.messages = ["MPが足りない。攻撃するか、防御で回復しよう。"]
             return False
+
+        damage = action.damage if isinstance(action, Spell) else 0
+        if action == Action.ATTACK:
+            if battle.staff_attacks >= MAX_STAFF_ATTACKS:
+                battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
+                return False
+            damage = min(STAFF_DAMAGE, battle.enemy_hp - (ENEMY_MAX_HP + 1) // 2)
+            if damage <= 0:
+                battle.messages = ["杖で削れるのは敵HPの半分まで。魔法で攻撃しよう。"]
+                return False
+            battle.staff_attacks += 1
 
         battle.messages = []
         if action == Action.GUARD:
             self.player.mp = min(MAX_MP, self.player.mp + 2)
             battle.messages.append("身を守り、魔力を整えた。")
         else:
-            damage = 8
             if isinstance(action, Spell):
-                damage = action.damage
                 self.player.mp -= action.mp
             battle.enemy_hp = max(0, battle.enemy_hp - damage)
             battle.messages.append(f"結界スライムに {damage} ダメージ！")

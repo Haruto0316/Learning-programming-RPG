@@ -2,11 +2,12 @@ import pygame
 import pytest
 
 from core.game import Scene
+from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import App
 from ui.journal import Page
-from ui.view import CODE_ROW_HEIGHT, CODE_X, CODE_Y, LOGICAL_SIZE
+from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
 
 
 @pytest.mark.parametrize(
@@ -67,7 +68,7 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert app.journal.hint_level == 1
         tap(down, enter, down, down, enter)
         assert app.journal.page == Page.CODE
-        type_code("print('Fire')")
+        type_code("print('fire')")
         tap(pygame.K_F5)
         assert app.game.learning.level == 1
         tap(enter, pygame.K_r, pygame.K_F1, pygame.K_F1)
@@ -164,6 +165,146 @@ def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_ap
     app.frame(0)
     assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, 8)
     assert app.game.learning.topics["intro"].applied
+
+
+def test_practical_exam_shows_incorrect_and_partial_output(editing_app):
+    app = editing_app
+    app.game.met_npc = True
+    app.game.learning.topics["intro"].step = EXAM_STEP
+    app.open_journal()
+    app.journal.open_lesson(app.game)
+    editor = app.journal.editor
+    editor.insert('print("Fire")')
+    app.frame(0)
+
+    viewport = app.viewport()
+    x = CODE_X + app.view.code_width('print("')
+    y = EXAM_CODE_AREA.top + CODE_TOP_INSET + 5
+    point = (
+        viewport.x + (x * viewport.width + LOGICAL_SIZE[0] - 1) // LOGICAL_SIZE[0],
+        viewport.y + (y * viewport.height + LOGICAL_SIZE[1] - 1) // LOGICAL_SIZE[1],
+    )
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=point))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
+    app.frame(0)
+    assert editor.code.caret == len('print("')
+    assert editor.output == "Fire\n"
+    assert "大文字と小文字" in editor.message
+    assert editor.error is None
+    assert app.journal.page == Page.CODE and app.game.learning.level == 0
+
+    editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
+    editor.insert('print("fire")\nprint(missing)')
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
+    app.frame(0)
+    assert editor.output == "fire\n"
+    assert editor.error.kind == "NameError" and editor.error.line == 2
+    assert "定義されていない名前" in editor.error.message
+    assert app.journal.page == Page.CODE and app.game.learning.level == 0
+
+
+def test_mouse_clicks_battle_actions_at_scaled_resolution(editing_app):
+    app = editing_app
+    app.editor.close()
+    app.frame(0)
+    retreat = app.game.battle.retreat_position
+
+    def click(selection: int) -> None:
+        x, y = menu_row(*BATTLE_MENU, selection).center
+        viewport = app.viewport()
+        position = (
+            viewport.x + x * viewport.width // LOGICAL_SIZE[0],
+            viewport.y + y * viewport.height // LOGICAL_SIZE[1],
+        )
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=position))
+        app.frame(0)
+
+    click(2)
+    assert app.game.player.hp == 34
+    click(0)
+    assert app.game.battle.enemy_hp == 25
+    click(1)
+    assert app.editor.active
+    app.editor.close()
+    app.frame(0)
+    click(3)
+    assert app.game.scene == Scene.FIELD and app.game.battle is None
+    assert app.game.player.position == retreat
+    assert (app.game.player.hp, app.game.player.mp) == (28, 12)
+    app.storage.save(app.game)
+    app.move(pygame.K_DOWN)
+    assert app.game.scene == Scene.BATTLE
+    assert app.game.battle.enemy_hp == 30 and app.game.battle.turn == 1
+
+
+def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
+    app = editing_app
+    app.editor.close()
+    app.switch(Scene.TITLE)
+    app.frame(0)
+
+    def click(key: int = pygame.K_RETURN, index: int | None = None) -> None:
+        target = next(item for item in app.view.click_targets if item.key == key and item.index == index)
+        x, y = target.rect.center
+        viewport = app.viewport()
+        point = (viewport.x + x * viewport.width // LOGICAL_SIZE[0],
+                 viewport.y + y * viewport.height // LOGICAL_SIZE[1])
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+        app.frame(0)
+
+    click(index=2)
+    assert app.game.scene == Scene.SETTINGS
+    click(pygame.K_LEFT, 2)
+    click(pygame.K_RIGHT, 1)
+    assert (app.settings.bgm_volume, app.settings.resolution) == (50, 1)
+    click(index=3)
+    click(index=0)
+    click(pygame.K_ESCAPE)
+    assert app.game.scene == Scene.PAUSE
+    click(index=1)
+    assert app.storage.has_save()
+    click(index=0)
+    x, y = app.game.world.npc.position
+    app.game.player.position = (x, y + 1)
+    app.frame(0)
+    click(pygame.K_e)
+    assert app.game.scene == Scene.DIALOGUE
+    click()
+    click()
+    assert app.game.scene == Scene.LEARNING
+    click(pygame.K_f)
+    click(pygame.K_TAB)
+    click(pygame.K_SLASH)
+    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="print"))
+    app.frame(0)
+    click(index=0)
+    assert app.journal.page == Page.SAMPLE
+    click(pygame.K_F5)
+    click(pygame.K_F1)
+    assert app.journal.hint_level == 1
+    click(index=1)
+    click(index=2)
+    assert app.journal.page == Page.CODE
+    app.journal.editor.insert('print("fire")')
+    click(pygame.K_F5)
+    assert app.journal.page == Page.SUCCESS
+    click()
+    click(pygame.K_r)
+    assert app.journal.page == Page.CODE and app.journal.review
+    click(pygame.K_ESCAPE)
+    click(pygame.K_ESCAPE)
+    assert app.game.scene == Scene.FIELD
+    click(pygame.K_ESCAPE)
+    click(index=3)
+    assert app.confirmation == "title"
+    click(pygame.K_ESCAPE)
+    assert app.game.scene == Scene.PAUSE
+    click(index=3)
+    click()
+    assert app.game.scene == Scene.TITLE
+    click(index=1)
+    assert app.game.scene == Scene.FIELD
 
 
 def test_preview_browses_saved_source_before_loading(editing_app):

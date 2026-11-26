@@ -118,9 +118,7 @@ class Journal:
     def open_code(self) -> None:
         self.page = Page.CODE
         self.editor.code = self.drafts.setdefault((self.lesson.id, self.review), CodeBuffer())
-        self.editor.error = None
-        self.editor.output = ""
-        self.editor.message = ""
+        self.editor.clear_result()
         self.editor.start(load_saved=False)
 
     def hint(self, game: Game) -> None:
@@ -162,13 +160,13 @@ class Journal:
 
     def submit(self, game: Game) -> None:
         result = execute(self.editor.code.text, self.lesson.level)
-        self.editor.error = result.error
-        self.editor.output = result.output
+        self.editor.show_result(result)
         topic = game.learning.topics[self.lesson.id]
         passed = self.task.accepts(result)
         topic.record(passed, result.error.kind if result.error else "")
         if not passed:
-            self.editor.message = "課題で指定された結果をもう一度確認しましょう。"
+            if result.error is None:
+                self.editor.message = self.task.mismatch(result) or ""
             return
         if self.review:
             topic.reviewed = True

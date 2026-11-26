@@ -18,6 +18,8 @@ BUTTONS = (
 )
 PREVIEW_AREA = pygame.Rect(478, 418, 667, 189)
 PREVIEW_LINES = 6
+OUTPUT_AREA = pygame.Rect(842, 418, 303, 189)
+OUTPUT_LINES = 6
 BACKSPACE_DELAY = 350
 BACKSPACE_INTERVAL = 45
 
@@ -31,6 +33,19 @@ def saved_code_rows(source: str) -> tuple[tuple[str, str], ...]:
     return tuple(rows)
 
 
+@lru_cache(maxsize=8)
+def result_rows(output: str) -> tuple[str, ...]:
+    if not output:
+        return ()
+    rows = []
+    for line in output.removesuffix("\n").split("\n"):
+        printable = "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii") for char in line)
+        rows.extend(printable[start:start + 17] for start in range(0, len(printable), 17))
+        if not printable:
+            rows.append("")
+    return tuple(rows)
+
+
 class SpellInput:
     def __init__(self, storage: Storage) -> None:
         self.storage = storage
@@ -41,6 +56,8 @@ class SpellInput:
         self.message = ""
         self.error: Diagnostic | None = None
         self.output = ""
+        self.output_offset = 0
+        self.last_run_source: str | None = None
         self.composition = ""
         self.preview = False
         self.preview_offset = 0
@@ -88,9 +105,24 @@ class SpellInput:
     def reset(self) -> None:
         self.close()
         self.code = CodeBuffer()
+        self.clear_result()
+
+    def clear_result(self) -> None:
         self.message = ""
         self.output = ""
         self.error = None
+        self.output_offset = 0
+        self.last_run_source = None
+
+    def show_result(self, outcome: Outcome) -> None:
+        self.clear_result()
+        self.error = outcome.error
+        self.output = outcome.output
+        self.last_run_source = self.code.text
+
+    def scroll_output(self, offset: int) -> None:
+        last = max(0, len(result_rows(self.output)) - OUTPUT_LINES)
+        self.output_offset = max(0, min(last, self.output_offset + offset))
 
     def refresh_spells(self) -> None:
         try:
@@ -100,14 +132,10 @@ class SpellInput:
             self.message = "保存した魔法を読み込めませんでした。"
 
     def evaluate(self, level: int) -> Outcome:
-        self.error = None
-        self.output = ""
-        self.message = ""
         outcome = execute(self.code.text, level)
-        self.error = outcome.error
-        self.output = outcome.output
+        self.show_result(outcome)
         if not outcome.error and outcome.spell is None:
-            self.message = '魔法が発動しません。print("Fire") を試しましょう。'
+            self.message = '魔法が発動しません。print("fire") を試しましょう。'
         return outcome
 
     def shortcut(self, key: int, game: Game) -> None:
@@ -117,13 +145,12 @@ class SpellInput:
             self.preview_offset = 0
         elif key == pygame.K_F8:
             self.preview = False
-            self.error = None
+            self.clear_result()
             if self.saved is None:
                 self.message = "この枠には魔法がありません。"
                 return
             self.code.anchor, self.code.caret = 0, len(self.code.text)
             self.insert(self.saved.source)
-            self.output = ""
             self.message = "魔法を呼び出しました。F5で詠唱できます。"
         else:
             self.preview = False
@@ -146,9 +173,7 @@ class SpellInput:
                     self.message = f"魔法を保存枠 {self.slot + 1} に記録しました。"
 
     def insert(self, value: str) -> None:
-        if self.code.replace(value):
-            self.error = None
-        else:
+        if not self.code.replace(value):
             self.message = "コードは UTF-8 で 8 KiB まで入力できます。"
 
     def key(self, key: int, modifiers: int, game: Game) -> None:
@@ -157,8 +182,12 @@ class SpellInput:
         elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8):
             if not self.composition:
                 self.shortcut(key, game)
-        elif self.preview and key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and not self.composition:
-            self.scroll_preview(-PREVIEW_LINES if key == pygame.K_PAGEUP else PREVIEW_LINES)
+        elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and not self.composition:
+            direction = -1 if key == pygame.K_PAGEUP else 1
+            if self.preview:
+                self.scroll_preview(direction * PREVIEW_LINES)
+            else:
+                self.scroll_output(direction * OUTPUT_LINES)
         elif modifiers & (pygame.KMOD_CTRL | pygame.KMOD_GUI):
             self.clipboard_key(key, modifiers)
         elif not self.composition:
@@ -188,7 +217,6 @@ class SpellInput:
                 self.message = "クリップボードから読み込めませんでした。"
         elif key in (pygame.K_z, pygame.K_y):
             code.history(redo=key == pygame.K_y or bool(modifiers & pygame.KMOD_SHIFT))
-            self.error = None
 
     def edit_key(self, key: int, selecting: bool) -> None:
         code = self.code
@@ -206,11 +234,8 @@ class SpellInput:
             code.seek(start if key == pygame.K_HOME else end, selecting)
         elif key in (pygame.K_BACKSPACE, pygame.K_DELETE):
             code.delete(key == pygame.K_BACKSPACE)
-            self.error = None
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             if not code.newline():
                 self.message = "コードは UTF-8 で 8 KiB まで入力できます。"
-            else:
-                self.error = None
         elif key == pygame.K_TAB:
             self.insert("    ")

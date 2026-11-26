@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
-from magic.spells import SPARK, Spell, fire
+from magic.spells import FIRE_NAME, SPARK, Spell, fire
 
 SOURCE_LIMIT = 8192
 OUTPUT_LIMIT = 512
@@ -111,9 +111,9 @@ class Evaluator:
                     self.value(expression)
                 case _:
                     self.unsupported(statement)
-        printed_fire = self.output.split("\n").count("Fire")
+        printed_fire = sum(line.casefold() == FIRE_NAME for line in self.output.split("\n"))
         if printed_fire + int(self.spell is not None) > 1:
-            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "Fire の出力か cast() を1回にしてください。")
+            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "fire の出力か cast() を1回にしてください。")
         spell = SPARK if printed_fire else self.spell
         return Outcome(self.output, spell, spell_level=1 if printed_fire else 2 if spell else 0,
                        variable_power=self.variable_power)
@@ -130,7 +130,9 @@ class Evaluator:
                 return self.checked(value, node)
             case ast.Name(id=name):
                 if name not in self.values:
-                    fail("NameError", node, "定義されていない名前です。", "変数に値を代入してから使い、文字は引用符で囲みましょう。")
+                    hint = ("変数は値を代入してから使い、文字列は引用符で囲みましょう。" if self.level >= 2
+                            else "文字をそのまま表示するときは、半角の引用符で囲みましょう。")
+                    fail("NameError", node, "定義されていない名前です。", hint)
                 self.variable_reads += 1
                 return self.values[name]
             case ast.UnaryOp(op=(ast.UAdd() | ast.USub()) as op, operand=operand):
@@ -175,7 +177,7 @@ class Evaluator:
             self.output += line
             return None
         if name == "cast":
-            if len(args) != 2 or args[0] != "fire":
+            if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() != FIRE_NAME:
                 fail("ValueError", node, "cast() には fire と威力を渡します。", 'cast("fire", power) の形で書きます。')
             if self.spell is not None:
                 fail("発動回数の上限", node, "1ターンに発動できる魔法は1回です。", "cast() を1回にしてください。")
@@ -209,14 +211,32 @@ class Evaluator:
 
 
 def evaluate(source: str, level: int = 2) -> Outcome:
+    evaluator = Evaluator(level)
     try:
         read_source(source)
-        return Evaluator(level).run(source)
+        return evaluator.run(source)
     except Rejected as error:
-        return Outcome(error=error.diagnostic)
+        # エラーまでに表示した文字は返す。途中で組み立てた魔法は適用しない。
+        return Outcome(output=evaluator.output, error=error.diagnostic)
     except SyntaxError as error:
-        kind = "IndentationError" if isinstance(error, IndentationError) else "SyntaxError"
-        hint = "行頭の空白やインデントを見直しましょう。" if isinstance(error, IndentationError) else "括弧、引用符、句読点が対になっているか確認しましょう。"
-        return Outcome(error=Diagnostic(kind, error.lineno, "Python の書き方に誤りがあります。", hint))
+        return Outcome(error=syntax_diagnostic(error))
     except (MemoryError, RecursionError):
-        return Outcome(error=Diagnostic("実行制限", None, "コードの処理が上限を超えました。", "式や文を短くしてください。"))
+        return Outcome(output=evaluator.output, error=Diagnostic("実行制限", None, "コードの処理が上限を超えました。", "式や文を短くしてください。"))
+
+
+def syntax_diagnostic(error: SyntaxError) -> Diagnostic:
+    if isinstance(error, IndentationError):
+        return Diagnostic("IndentationError", error.lineno, "行頭の字下げの位置が正しくありません。", "まず行の先頭に余分な空白やタブがないか確認しましょう。")
+    if "was never closed" in error.msg or "unmatched" in error.msg:
+        message = "開く括弧と閉じる括弧の組み合わせが合っていません。"
+        hint = "print() のように、開いた括弧に対応する閉じ括弧を置きましょう。"
+    elif "unterminated string literal" in error.msg:
+        message = "文字列を閉じる引用符がありません。"
+        hint = "文字列の前後を、同じ種類の半角の引用符で囲みましょう。"
+    elif "invalid character" in error.msg:
+        message = "Pythonの書き方に使えない文字が含まれています。"
+        hint = "括弧、記号、引用符は半角で入力しましょう。"
+    else:
+        message = "Pythonがこの行の書き方を読み取れません。"
+        hint = "括弧、引用符、値を区切るカンマを確認しましょう。"
+    return Diagnostic("SyntaxError", error.lineno, message, hint)

@@ -10,6 +10,7 @@ class Spell:
 
 
 SPARK = Spell(14, 4)
+FIRE_NAME = "fire"
 MAX_POWER = 30
 
 

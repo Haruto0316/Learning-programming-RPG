@@ -7,6 +7,13 @@ from learning.progress import LearningProgress
 LESSONS = load_lessons(Path(__file__).resolve().parents[1] / "data" / "lessons" / "prologue.json")
 
 
+def test_lesson_examples_match_the_output_shown_in_the_book():
+    for lesson in LESSONS:
+        result = evaluate(lesson.sample, lesson.level)
+        assert result.error is None
+        assert result.output == lesson.sample_output
+
+
 def test_variable_exam_accepts_computed_values_but_requires_variable_use():
     task = LESSONS[1].exam
     assert task.accepts(evaluate('amount = 6 * 3\ncast("fire", amount)'))
@@ -21,6 +28,17 @@ def test_unlock_rejects_advanced_capabilities_before_lesson_completion():
     assert evaluate('print("Fire")', 1).spell_level == 1
     for source in ('strength = 12', 'print(3 + 4)', 'cast("fire", 10)', 'print(int("4"))'):
         assert evaluate(source, 1).error.kind == "未習得"
+
+
+def test_practical_feedback_identifies_the_failed_condition():
+    intro, power = (lesson.exam for lesson in LESSONS)
+    assert "出力がありません" in intro.mismatch(evaluate("# comment", 1))
+    assert "2行" in intro.mismatch(evaluate('print("fire")\nprint(3)', 1))
+    assert "余分な空白" in intro.mismatch(evaluate('print("fire ")', 1))
+    assert "大文字と小文字" in intro.mismatch(evaluate('print("Fire")', 1))
+    assert "つづり" in intro.mismatch(evaluate('print("fier")', 1))
+    assert "指定された威力は18" in power.mismatch(evaluate('cast("fire", 12)'))
+    assert "変数が使われていません" in power.mismatch(evaluate('cast("fire", 18)'))
 
 
 def test_learning_milestones_depend_on_application_and_review():

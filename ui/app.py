@@ -6,12 +6,12 @@ from pathlib import Path
 import pygame
 
 from audio.music import Music, track_for
-from core.game import Action, Game, Scene
+from core.game import MAX_STAFF_ATTACKS, Action, Game, Scene
 from learning.lessons import load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.journal import Journal, Page
-from ui.spell_input import BUTTONS, PREVIEW_AREA, SpellInput
-from ui.view import CODE_AREA, LEARNING_BUTTONS, LOGICAL_SIZE, View
+from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
+from ui.view import LOGICAL_SIZE, View, editor_bounds
 from world.map_data import World
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -22,7 +22,8 @@ DIRECTION = {
     pygame.K_a: (-1, 0), pygame.K_d: (1, 0),
 }
 CONFIRM_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
-BATTLE_OPTIONS = (Action.ATTACK.value, "コードで詠唱", Action.GUARD.value)
+BATTLE_ACTIONS = (Action.ATTACK, None, Action.GUARD, Action.FLEE)
+BATTLE_OPTIONS = tuple(action.value if action is not None else "コードで詠唱" for action in BATTLE_ACTIONS)
 
 
 class App:
@@ -105,6 +106,8 @@ class App:
                 self.active_editor.release_input()
             elif self.active_editor.active and not self.confirmation:
                 self.editor_event(event)
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                self.click(self.logical_point(event.pos))
             elif (self.game.scene == Scene.LEARNING and self.journal.searching
                   and not self.confirmation and event.type == pygame.TEXTINPUT):
                 self.journal.query = (self.journal.query + event.text)[:32]
@@ -150,17 +153,7 @@ class App:
     def editor_event(self, event: pygame.event.Event) -> None:
         editor = self.active_editor
         if event.type == pygame.KEYDOWN:
-            if self.game.scene == Scene.LEARNING and event.key in (
-                pygame.K_ESCAPE, pygame.K_F1, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
-            ):
-                if event.key == pygame.K_ESCAPE:
-                    self.journal.index_page()
-                elif not editor.composition:
-                    self.editor_shortcut(event.key)
-            elif self.game.scene == Scene.BATTLE and event.key == pygame.K_F1 and not editor.composition:
-                self.open_journal()
-            else:
-                editor.key(event.key, getattr(event, "mod", 0), self.game)
+            self.editor_key(event.key, getattr(event, "mod", 0))
         elif event.type == pygame.KEYUP and event.key == pygame.K_BACKSPACE:
             editor.backspace_ms = None
         elif event.type == pygame.TEXTINPUT:
@@ -175,6 +168,20 @@ class App:
         if self.game.scene == Scene.RESULT:
             self.editor.close()
 
+    def editor_key(self, key: int, modifiers: int) -> None:
+        editor = self.active_editor
+        if self.game.scene == Scene.LEARNING and key in (
+            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
+        ):
+            if key == pygame.K_ESCAPE:
+                self.journal.index_page()
+            elif not editor.composition:
+                self.editor_shortcut(key)
+        elif self.game.scene == Scene.BATTLE and key == pygame.K_F1 and not editor.composition:
+            self.open_journal()
+        else:
+            editor.key(key, modifiers, self.game)
+
     def logical_point(self, position: tuple[int, int]) -> tuple[int, int]:
         viewport = self.viewport()
         return (
@@ -184,26 +191,26 @@ class App:
 
     def editor_pointer(self, event: pygame.event.Event) -> None:
         editor = self.active_editor
-        if event.type == pygame.MOUSEWHEEL and editor.preview:
-            if PREVIEW_AREA.collidepoint(self.logical_point(pygame.mouse.get_pos())):
+        bounds = editor_bounds(self.game.scene)
+        if event.type == pygame.MOUSEWHEEL:
+            point = self.logical_point(pygame.mouse.get_pos())
+            if editor.preview and PREVIEW_AREA.collidepoint(point):
                 editor.scroll_preview(-event.y * 3)
+            elif not editor.preview and OUTPUT_AREA.collidepoint(point):
+                editor.scroll_output(-event.y * 3)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             point = self.logical_point(event.pos)
-            if CODE_AREA.collidepoint(point):
+            if bounds.collidepoint(point):
                 editor.dragging = True
-                position = self.view.code_position(editor.code, point, dragging=False)
+                position = self.view.code_position(editor.code, point, dragging=False, bounds=bounds)
                 editor.code.seek(position, selecting=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 return
-            buttons = LEARNING_BUTTONS if self.game.scene == Scene.LEARNING else BUTTONS
-            for x, y, width, height, key, _ in buttons:
-                if pygame.Rect(x, y, width, height).collidepoint(point):
-                    self.editor_shortcut(key)
-                    break
+            self.click(point)
         elif editor.dragging and (event.type == pygame.MOUSEMOTION or (
             event.type == pygame.MOUSEBUTTONUP and event.button == 1
         )):
             point = self.logical_point(event.pos)
-            position = self.view.code_position(editor.code, point, dragging=True)
+            position = self.view.code_position(editor.code, point, dragging=True, bounds=bounds)
             editor.code.seek(position, selecting=True)
             if event.type == pygame.MOUSEBUTTONUP:
                 editor.dragging = False
@@ -349,7 +356,43 @@ class App:
             mode = "フルスクリーン" if self.settings.fullscreen else "ウィンドウ"
             volume = f"{self.settings.bgm_volume}%" if self.settings.bgm_volume else "オフ"
             return (f"画面モード   {mode}", f"ウィンドウサイズ   {width} × {height}", f"BGM音量   {volume}", "戻る")
+        battle = self.game.battle
+        if battle is not None:
+            remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
+            return (f"杖で攻撃（残り{remaining}回）", *BATTLE_OPTIONS[1:])
         return BATTLE_OPTIONS
+
+    def click(self, point: tuple[int, int]) -> None:
+        target = self.view.hit_target(self, point)
+        if target is None:
+            return
+        if self.confirmation:
+            self.key(target.key)
+            return
+
+        if self.game.scene == Scene.LEARNING:
+            if self.journal.searching and (target.index is not None or target.key not in (pygame.K_RETURN, pygame.K_ESCAPE)):
+                self.journal_key(pygame.K_RETURN)
+            if target.index is not None:
+                if self.journal.page == Page.INDEX:
+                    self.journal.index = target.index
+                else:
+                    self.journal.choice = target.index
+        elif target.index is not None:
+            self.selection = target.index
+
+        if self.active_editor.active:
+            self.editor_key(target.key, 0)
+        else:
+            self.key(target.key)
+
+    def battle_action(self) -> None:
+        action = BATTLE_ACTIONS[self.selection]
+        if action is None:
+            self.editor.start()
+        elif self.game.act(action) and action == Action.FLEE:
+            self.switch(Scene.FIELD)
+            self.notice = "戦闘から逃げました。"
 
     def menu_key(self, scene: Scene, key: int) -> None:
         horizontal, vertical = DIRECTION.get(key, (0, 0))
@@ -372,10 +415,7 @@ class App:
             elif scene == Scene.PAUSE:
                 self.pause_action()
             elif scene == Scene.BATTLE:
-                if self.selection == 1:
-                    self.editor.start()
-                else:
-                    self.game.act(Action.ATTACK if self.selection == 0 else Action.GUARD)
+                self.battle_action()
 
     def title_action(self) -> None:
         self.notice = ""

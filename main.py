@@ -25,7 +25,7 @@ if __name__ == "__main__":
                 app.music.update(track, 200)
                 if app.music.track != track:
                     raise RuntimeError(f"BGM could not be played: {track.value}")
-            outcome = execute('print("Fire")')
+            outcome = execute('print("fire")')
             if outcome.spell is None:
                 raise RuntimeError(outcome.error)
         finally:

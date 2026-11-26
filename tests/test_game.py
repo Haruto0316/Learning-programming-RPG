@@ -78,10 +78,38 @@ def test_victory_skips_counterattack_and_disables_reencounter(game: Game) -> Non
     enter_battle(game)
     game.act(SPARK)
     game.act(SPARK)
-    game.act(Action.ATTACK)
+    game.act(SPARK)
     assert game.scene == Scene.RESULT
     assert game.won_battle and game.player.hp == MAX_HP - 12
     game.leave_result()
     game.move(0, -1)
     game.move(0, 1)
     assert game.scene == Scene.FIELD
+
+
+def test_staff_uses_at_most_three_attacks_and_new_battle_restores_uses(game: Game) -> None:
+    enter_battle(game)
+    battle = game.battle
+    for hp in (25, 20, 15):
+        assert game.act(Action.ATTACK)
+        assert battle.enemy_hp == hp
+    assert battle.staff_attacks == 3
+    assert not game.act(Action.ATTACK)
+    assert (battle.turn, battle.enemy_hp, game.player.hp, game.player.mp) == (4, 15, 18, 12)
+    game.act(Action.FLEE)
+    enter_battle(game)
+    assert game.battle.staff_attacks == 0
+
+
+def test_staff_stops_at_half_hp_even_with_attacks_left(game: Game) -> None:
+    enter_battle(game)
+    battle = game.battle
+    game.act(SPARK)
+    assert game.act(Action.ATTACK)
+    assert battle.enemy_hp == 15
+    assert not game.act(Action.ATTACK)
+    assert (battle.staff_attacks, battle.turn) == (1, 3)
+    assert game.act(SPARK)
+    assert battle.enemy_hp == 1
+    assert not game.act(Action.ATTACK)
+    assert game.act(SPARK) and game.won_battle
