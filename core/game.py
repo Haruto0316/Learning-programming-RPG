@@ -30,12 +30,14 @@ class Scene(Enum):
     SKILLS = auto()
     QUESTS = auto()
     DEVELOPER = auto()
+    CODE_EDITOR = auto()
 
 
 class Action(Enum):
     ATTACK = "杖で攻撃"
     GUARD = "防御（MP +2）"
     FLEE = "逃げる"
+    HERB = "薬草を使う"
 
 
 @dataclass
@@ -234,7 +236,12 @@ class Game:
             battle.staff_attacks += 1
 
         battle.messages = []
-        if action == Action.GUARD:
+        if action == Action.HERB:
+            hp_before = self.player.hp
+            battle.messages.append(self.use_herb())
+            if self.player.hp == hp_before:
+                return False
+        elif action == Action.GUARD:
             self.player.mp = min(MAX_MP, self.player.mp + 2)
             battle.messages.append("身を守り、魔力を整えた。")
         else:
@@ -293,9 +300,10 @@ class Game:
             return "薬草を持っていません。"
         if self.player.hp == MAX_HP:
             return "HPはすでに満タンです。"
+        hp_before = self.player.hp
         self.adventure.herbs -= 1
         self.player.hp = min(MAX_HP, self.player.hp + 18)
-        return "薬草でHPを回復しました。"
+        return f"薬草でHPが{self.player.hp - hp_before}回復しました。"
 
     def equip_charm(self) -> str:
         if not self.adventure.charm_owned:

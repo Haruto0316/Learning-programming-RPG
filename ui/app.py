@@ -25,6 +25,12 @@ CONFIRM_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
 BATTLE_ACTIONS = (Action.ATTACK, None, Action.GUARD, Action.FLEE)
 BATTLE_OPTIONS = tuple(action.value if action is not None else "コードで詠唱" for action in BATTLE_ACTIONS)
 ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
+PAUSE_PRIMARY = (
+    (Scene.FIELD, "旅を続ける"), (Scene.QUESTS, "クエスト"),
+    (Scene.INVENTORY, "道具袋・装備"), (Scene.SKILLS, "スキルツリー"),
+    (Scene.SHOP, "商店（村）"), (Scene.CODE_EDITOR, "コードを書く"),
+)
+PAUSE_SYSTEM = ((Scene.SETTINGS, "設定"), (None, "セーブ"), (Scene.TITLE, "タイトルへ"))
 
 
 class App:
@@ -38,6 +44,7 @@ class App:
             storage = Storage(directory / "developer" if dev_mode else directory)
         self.storage = storage
         self.editor = SpellInput(self.storage)
+        self.menu_editor = SpellInput(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
         pygame.key.stop_text_input()
@@ -72,7 +79,11 @@ class App:
 
     @property
     def active_editor(self) -> SpellInput:
-        return self.journal.editor if self.game.scene == Scene.LEARNING else self.editor
+        if self.game.scene == Scene.LEARNING:
+            return self.journal.editor
+        if self.game.scene == Scene.CODE_EDITOR:
+            return self.menu_editor
+        return self.editor
 
     def set_display(self) -> None:
         size = (0, 0) if self.settings.fullscreen else RESOLUTIONS[self.settings.resolution]
@@ -120,6 +131,7 @@ class App:
             elif (self.game.scene == Scene.LEARNING and self.journal.searching
                   and not self.confirmation and event.type == pygame.TEXTINPUT):
                 self.journal.query = (self.journal.query + event.text)[:32]
+                self.journal.search_started_at = pygame.time.get_ticks()
                 self.journal.move_index(self.game, 0)
             elif event.type == pygame.KEYUP and event.key == self.moving_key:
                 self.moving_key = None
@@ -143,7 +155,7 @@ class App:
         logical = self.view.draw(self)
         window = pygame.display.get_surface()
         viewport = self.viewport()
-        if self.active_editor.active:
+        if self.active_editor.active or (self.game.scene == Scene.LEARNING and self.journal.searching):
             x, y = self.view.editor_caret
             pygame.key.set_text_input_rect(pygame.Rect(
                 viewport.x + x * viewport.width // LOGICAL_SIZE[0],
@@ -181,7 +193,12 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if self.game.scene == Scene.LEARNING and key in (
+        if self.game.scene == Scene.CODE_EDITOR and key == pygame.K_ESCAPE:
+            editor.close()
+            self.switch(Scene.PAUSE, self.pause_index(Scene.CODE_EDITOR))
+        elif self.game.scene == Scene.BATTLE and key == pygame.K_F4 and not editor.composition:
+            self.open_matchups()
+        elif self.game.scene == Scene.LEARNING and key in (
             pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
         ):
             if key == pygame.K_ESCAPE:
@@ -257,6 +274,7 @@ class App:
         if journal.searching:
             if key == pygame.K_BACKSPACE:
                 journal.query = journal.query[:-1]
+                journal.search_started_at = pygame.time.get_ticks()
                 journal.move_index(self.game, 0)
             elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE):
                 journal.searching = False
@@ -276,6 +294,7 @@ class App:
                 journal.open_lesson(self.game, review=key == pygame.K_r)
             elif key == pygame.K_SLASH:
                 journal.searching = True
+                journal.search_started_at = pygame.time.get_ticks()
                 journal.query = ""
                 journal.move_index(self.game, 0)
                 pygame.key.start_text_input()
@@ -346,7 +365,7 @@ class App:
                 elif self.confirmation == "title":
                     self.switch(Scene.TITLE)
                 self.confirmation = ""
-            elif key == pygame.K_ESCAPE:
+            elif key == pygame.K_ESCAPE or (self.confirmation == "matchups" and key == pygame.K_F4):
                 self.confirmation = ""
             return
 
@@ -358,6 +377,10 @@ class App:
             self.journal_key(key)
         elif key == pygame.K_g and scene in (Scene.FIELD, Scene.BATTLE):
             self.open_journal()
+        elif scene == Scene.BATTLE and key == pygame.K_F4:
+            self.open_matchups()
+        elif scene == Scene.BATTLE and key == pygame.K_h:
+            self.game.act(Action.HERB)
         elif scene == Scene.FIELD:
             if key in DIRECTION:
                 self.move(key)
@@ -400,8 +423,7 @@ class App:
         if scene == Scene.TITLE:
             return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
         if scene == Scene.PAUSE:
-            options = ("旅を続ける", "セーブ", "設定", "タイトルへ", "クエスト", "道具袋・装備", "スキルツリー", "商店（村）")
-            return (*options, "開発者メニュー") if self.dev_mode else options
+            return tuple(label for _, label in self.pause_entries())
         if scene == Scene.DEVELOPER:
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "全属性と構文を解放",
                     "HPとMPを全回復", "所持金と薬草を追加", "戻る")
@@ -458,6 +480,17 @@ class App:
             self.switch(Scene.FIELD)
             self.notice = "戦闘から逃げました。"
 
+    def open_matchups(self) -> None:
+        self.editor.release_input()
+        self.confirmation = "matchups"
+
+    def pause_entries(self) -> tuple[tuple[Scene | None, str], ...]:
+        developer = ((Scene.DEVELOPER, "開発者メニュー"),) if self.dev_mode else ()
+        return (*PAUSE_PRIMARY, *developer, *PAUSE_SYSTEM)
+
+    def pause_index(self, target: Scene | None) -> int:
+        return next(index for index, (scene, _) in enumerate(self.pause_entries()) if scene == target)
+
     def menu_key(self, scene: Scene, key: int) -> None:
         horizontal, vertical = DIRECTION.get(key, (0, 0))
         if vertical:
@@ -465,15 +498,16 @@ class App:
             return
         if key == pygame.K_ESCAPE:
             if scene == Scene.SETTINGS:
-                self.switch(self.settings_parent, 2)
+                index = self.pause_index(Scene.SETTINGS) if self.settings_parent == Scene.PAUSE else 2
+                self.switch(self.settings_parent, index)
             elif scene == Scene.PAUSE:
                 self.switch(Scene.FIELD)
             elif scene == Scene.DEVELOPER:
-                self.switch(self.developer_parent)
+                self.close_developer()
             elif scene == Scene.TITLE:
                 self.confirmation = "quit"
             elif scene in ADVENTURE_MENUS:
-                self.switch(Scene.PAUSE, ADVENTURE_MENUS.index(scene) + 4)
+                self.switch(Scene.PAUSE, self.pause_index(scene))
             return
         if scene == Scene.SETTINGS and (horizontal or key in CONFIRM_KEYS):
             self.apply_setting(horizontal or 1, key in CONFIRM_KEYS)
@@ -517,24 +551,25 @@ class App:
                 self.confirmation = "quit"
 
     def pause_action(self) -> None:
-        match self.selection:
-            case 0:
-                self.switch(Scene.FIELD)
-            case 1:
-                self.save()
-            case 2:
+        target, _ = self.pause_entries()[self.selection]
+        if target is None:
+            self.save()
+        elif target == Scene.TITLE:
+            self.confirmation = "title"
+        elif target == Scene.DEVELOPER:
+            self.key(pygame.K_F12)
+        elif target == Scene.SHOP and (self.game.world != self.game.home or not self.game.world.near_npc(self.game.player.position)):
+            self.notice = "村でミラのそばに立つと商店を利用できます。"
+        else:
+            if target == Scene.SETTINGS:
                 self.settings_parent = Scene.PAUSE
-                self.switch(Scene.SETTINGS)
-            case 3:
-                self.confirmation = "title"
-            case 4 | 5 | 6 | 7:
-                target = ADVENTURE_MENUS[self.selection - 4]
-                if target == Scene.SHOP and (self.game.world != self.game.home or not self.game.world.near_npc(self.game.player.position)):
-                    self.notice = "村でミラのそばに立つと商店を利用できます。"
-                else:
-                    self.switch(target)
-            case 8 if self.dev_mode:
-                self.key(pygame.K_F12)
+            elif target == Scene.CODE_EDITOR:
+                self.menu_editor.start()
+            self.switch(target)
+
+    def close_developer(self) -> None:
+        index = self.pause_index(Scene.DEVELOPER) if self.developer_parent == Scene.PAUSE else 0
+        self.switch(self.developer_parent, index)
 
     def developer_action(self) -> None:
         game = self.game
@@ -558,14 +593,14 @@ class App:
                 game.adventure.herbs = min(99, game.adventure.herbs + 5)
                 self.notice = "所持金と薬草を追加しました。"
             case 6:
-                self.switch(self.developer_parent)
+                self.close_developer()
                 return
         self.last_checkpoint = None
 
     def adventure_action(self, scene: Scene) -> None:
         game = self.game
         if self.selection == len(self.options(scene)) - 1:
-            self.switch(Scene.PAUSE, ADVENTURE_MENUS.index(scene) + 4)
+            self.switch(Scene.PAUSE, self.pause_index(scene))
         elif scene == Scene.SHOP:
             if self.selection == 2:
                 game.player.hp, game.player.mp = MAX_HP, MAX_MP

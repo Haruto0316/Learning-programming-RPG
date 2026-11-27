@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import pygame
 
-from core.game import Game
+from core.game import Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
@@ -12,10 +12,11 @@ from magic.spells import ELEMENTS, element_unlock_hint
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
-    (478, 625, 135, 44, pygame.K_F5, "F5 実行"),
-    (622, 625, 135, 44, pygame.K_F6, "F6 保存"),
-    (766, 625, 135, 44, pygame.K_F7, "F7 枠を選ぶ"),
-    (910, 625, 135, 44, pygame.K_F8, "F8 呼び出す"),
+    (478, 625, 119, 44, pygame.K_F5, "F5 実行"),
+    (606, 625, 119, 44, pygame.K_F6, "F6 保存"),
+    (734, 625, 119, 44, pygame.K_F7, "F7 枠を選ぶ"),
+    (862, 625, 119, 44, pygame.K_F8, "F8 呼び出す"),
+    (990, 625, 155, 44, pygame.K_F9, "F9 リセット"),
 )
 PREVIEW_AREA = pygame.Rect(478, 418, 667, 189)
 PREVIEW_LINES = 6
@@ -166,25 +167,43 @@ class SpellInput:
             self.code.anchor, self.code.caret = 0, len(self.code.text)
             self.insert(self.saved.source)
             self.message = "魔法を呼び出しました。F5で詠唱できます。"
-        else:
+        elif key == pygame.K_F9:
+            self.release_input()
+            self.preview = False
+            self.clear_result()
+            self.code.anchor, self.code.caret = 0, len(self.code.text)
+            self.insert("")
+            self.message = "編集中のコードをリセットしました。Ctrl+Z で戻せます。"
+        elif key == pygame.K_F6:
+            self.save_code(game)
+        elif key == pygame.K_F5 and game.scene == Scene.BATTLE:
             self.preview = False
             outcome = self.evaluate(game)
             if outcome.spell is None:
                 return
-            if key == pygame.K_F5:
-                if game.act(outcome.spell):
-                    game.learning.apply_spell(outcome.spell_level)
-                    self.message = f"{outcome.spell.name}が発動。威力 {outcome.spell.damage} / MP {game.spell_cost(outcome.spell)}"
-                else:
-                    self.message = f"MP不足です。必要なMPは {game.spell_cost(outcome.spell)} です。"
+            if game.act(outcome.spell):
+                game.learning.apply_spell(outcome.spell_level)
+                self.message = f"{outcome.spell.name}が発動。威力 {outcome.spell.damage} / MP {game.spell_cost(outcome.spell)}"
             else:
-                try:
-                    self.storage.save_spell(self.slot, self.code.text, outcome.spell)
-                except (OSError, StorageError):
-                    self.message = "魔法を保存できませんでした。"
-                else:
-                    self.refresh_spells()
-                    self.message = f"魔法を保存枠 {self.slot + 1} に記録しました。"
+                self.message = f"MP不足です。必要なMPは {game.spell_cost(outcome.spell)} です。"
+
+    def save_code(self, game: Game) -> None:
+        self.preview = False
+        self.clear_result()
+        source = self.code.text
+        if not source.strip():
+            self.message = "保存するコードを入力してください。"
+            return
+        spell = None
+        if game.scene == Scene.BATTLE and game.battle is not None:
+            spell = execute(source, game.learning.level, game.battle.element, game.unlocked_elements).spell
+        try:
+            self.storage.save_spell(self.slot, source, spell)
+        except (OSError, StorageError):
+            self.message = "コードを保存できませんでした。"
+        else:
+            self.refresh_spells()
+            self.message = f"コードを保存枠 {self.slot + 1} に保存しました。"
 
     def insert(self, value: str) -> None:
         if not self.code.replace(value):
@@ -194,7 +213,7 @@ class SpellInput:
         self.modifiers = modifiers
         if key == pygame.K_ESCAPE:
             self.close()
-        elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8):
+        elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F9):
             if not self.composition:
                 self.shortcut(key, game)
         elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and not self.composition:

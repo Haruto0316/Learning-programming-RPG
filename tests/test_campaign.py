@@ -100,7 +100,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert game.world == game.home and "威力を変える" in app.notice
     game.learning.topics["power"].step = 4
     walk_to(app, (7, 9))
-    app.switch(Scene.PAUSE, 7)
+    app.switch(Scene.PAUSE, app.pause_index(Scene.SHOP))
     app.key(pygame.K_RETURN)
     assert game.scene == Scene.SHOP
     app.selection = 1
@@ -110,18 +110,18 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     app.key(pygame.K_RETURN)
     assert (game.player.hp, game.player.mp) == (MAX_HP, MAX_MP)
     app.key(pygame.K_ESCAPE)
-    app.selection = 5
+    app.selection = app.pause_index(Scene.INVENTORY)
     app.key(pygame.K_RETURN)
     app.selection = 1
     app.key(pygame.K_RETURN)
     assert game.adventure.charm_equipped
     app.key(pygame.K_ESCAPE)
-    app.selection = 6
+    app.selection = app.pause_index(Scene.SKILLS)
     app.key(pygame.K_RETURN)
     app.key(pygame.K_RETURN)
     assert game.adventure.skills == {"focus"}
     app.key(pygame.K_ESCAPE)
-    app.selection = 4
+    app.selection = app.pause_index(Scene.QUESTS)
     app.key(pygame.K_RETURN)
     app.selection = 1
     app.key(pygame.K_RETURN)

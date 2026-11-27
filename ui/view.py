@@ -45,6 +45,7 @@ LEARNING_BUTTONS = (
     (478, 625, 135, 44, pygame.K_F5, "F5 判定"),
     (622, 625, 148, 44, pygame.K_F1, "F1 次のヒント"),
     (779, 625, 148, 44, pygame.K_F2, "F2 前のヒント"),
+    (936, 625, 145, 44, pygame.K_F9, "F9 リセット"),
 )
 
 
@@ -336,10 +337,12 @@ class View:
 
     def dialogue(self, app: "App") -> None:
         game = app.game
-        self.panel((112, 488, 1056, 164), "#162b36")
+        box = pygame.Rect(112, 488, 1056, 164)
+        self.panel(box, "#162b36")
+        self.click_targets.append(ClickTarget(box, pygame.K_RETURN))
         self.text(game.world.npc.name, 139, 510, 23, GOLD)
         self.text(game.dialogue[game.dialogue_index], 139, 555, 25)
-        self.button((971, 603, 168, 35), "Enter / E 次へ", pygame.K_RETURN, primary=True)
+        self.button((913, 603, 226, 35), "クリック / Enter 次へ", pygame.K_RETURN, primary=True)
 
     def bar(self, label: str, value: int, limit: int, x: int, y: int, color: str) -> None:
         self.text(f"{label}  {value} / {limit}", x, y, 20)
@@ -374,7 +377,9 @@ class View:
         for index, message in enumerate(battle.messages):
             self.text(message, 495, 475 + index * 39, 22)
         self.text("杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。", 495, 618, 17, MUTED)
-        self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
+        self.text("↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
+        self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
+        self.button((704, 672, 161, 34), "F4 属性相性表", pygame.K_F4)
         self.button((1030, 672, 138, 34), "G 魔導書", pygame.K_g)
         if game.scene == Scene.RESULT:
             details = [game.result_quest] if game.result_quest else []
@@ -383,11 +388,10 @@ class View:
                 details.extend(("新しい属性を解放しました！", unlocked))
             self.modal(game.result, "フィールドへ", details=tuple(details))
 
-    def spell_editor(self, app: "App") -> None:
+    def battle_spell_sidebar(self, app: "App") -> None:
         game = app.game
         battle = game.battle
         assert battle is not None
-        editor = app.editor
         self.panel((112, 90, 326, 579))
         self.text("見習い魔法使い", 133, 111, 22, GOLD)
         self.bar("HP", game.player.hp, MAX_HP, 133, 147, "#9dc581")
@@ -415,11 +419,26 @@ class View:
         for index, message in enumerate(battle.messages):
             self.text(message, 133, 585 + index * 23, 15)
 
+    def spell_editor(self, app: "App") -> None:
+        editor = app.active_editor
+        in_battle = app.game.scene == Scene.BATTLE
+        if in_battle:
+            self.battle_spell_sidebar(app)
+        else:
+            self.panel((112, 90, 326, 579))
+            self.text("保存枠は戦闘と共通", 134, 117, 21, GOLD)
+            for index, detail in enumerate(("F6  選択中の枠に保存", "F7  枠を切り替えて中身を確認", "F8  保存したコードを呼び出す")):
+                self.text(detail, 134, 161 + index * 38, 17)
+            self.text("書きかけのコードも保存できます。", 134, 301, 17, MUTED)
+            self.text("詠唱は戦闘で行います。", 134, 330, 17, MUTED)
+
         self.panel((455, 90, 713, 579))
-        self.text("詠唱コード", 478, 110, 25, GOLD)
+        self.text("詠唱コード" if in_battle else "コードエディター", 478, 110, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
         self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146, 18, MUTED)
-        self.button((908, 104, 112, 33), "F1 魔導書", pygame.K_F1)
+        if in_battle:
+            self.button((740, 104, 156, 33), "F4 属性相性表", pygame.K_F4)
+            self.button((908, 104, 112, 33), "F1 魔導書", pygame.K_F1)
         self.button((1032, 104, 113, 33), "Esc 戻る", pygame.K_ESCAPE)
         self.code_area(app)
 
@@ -429,11 +448,14 @@ class View:
             self.spell_status(app)
 
         for x, y, width, height, key, text in BUTTONS:
-            self.button((x, y, width, height), text, key, primary=key == pygame.K_F5)
+            if in_battle or key != pygame.K_F5:
+                left = x if in_battle else x - 128
+                primary = key == (pygame.K_F5 if in_battle else pygame.K_F6)
+                self.button((left, y, width, height), text, key, primary=primary)
 
     def saved_preview(self, app: "App") -> None:
         self.panel(PREVIEW_AREA, "#122531")
-        editor = app.editor
+        editor = app.active_editor
         self.text(f"保存枠 {editor.slot + 1} のコード", 493, 429, 18, GOLD)
         rows = editor.preview_rows()
         if not rows:
@@ -455,7 +477,8 @@ class View:
         editor = app.active_editor
         self.panel(PREVIEW_AREA, "#122531")
         if editor.last_run_source is None:
-            self.text(editor.message or "コードを入力して F5 を押します。", 493, 432, 18)
+            prompt = "コードを入力して F6 で保存します。" if app.game.scene == Scene.CODE_EDITOR else "コードを入力して F5 を押します。"
+            self.text(editor.message or prompt, 493, 432, 18)
             if not editor.message:
                 self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
             return
@@ -719,10 +742,19 @@ class View:
         self.button((131, 611, 136, 34), "/ 検索", pygame.K_SLASH)
         self.button((278, 611, 140, 34), "Esc 戻る", pygame.K_ESCAPE)
         if journal.searching or journal.query:
-            query = journal.query or "入力してください"
             self.panel((478, 101, 667, 42), "#101e2b")
-            self.text(f"検索  {query}" + (" ▏" if journal.searching else ""), 490, 111, 16, TEAL)
+            self.text("検索", 490, 111, 16, TEAL)
+            bounds = pygame.Rect(544, 105, (1023 if journal.searching else 1137) - 544, 33)
+            query = self.label(journal.query or "関数名を入力してください", 16, INK if journal.query else MUTED)
+            x = min(bounds.left, bounds.right - query.get_width() - 4)
+            self.surface.set_clip(bounds)
+            self.surface.blit(query, (x, 111))
+            self.surface.set_clip(None)
             if journal.searching:
+                caret = x + query.get_width() if journal.query else bounds.left
+                self.editor_caret = (caret, 112)
+                if (pygame.time.get_ticks() - journal.search_started_at) % 1000 < 500:
+                    pygame.draw.line(self.surface, GOLD, (caret, 110), (caret, 131), 2)
                 self.button((1033, 105, 106, 33), "検索を確定", pygame.K_RETURN)
         if not entries:
             self.text("条件に合う項目がありません。", 478, 170, 22, MUTED)
@@ -754,11 +786,34 @@ class View:
         if topic.learned:
             self.button((1007, 619, 138, 35), "R 復習課題", pygame.K_r)
 
-    def modal(self, title: str, confirm: str, *, cancel: bool = False, details: tuple[str, ...] = ()) -> None:
+    def veil(self) -> None:
         self.click_targets.clear()
         veil = pygame.Surface(LOGICAL_SIZE, pygame.SRCALPHA)
         veil.fill((7, 16, 24, 174))
         self.surface.blit(veil, (0, 0))
+
+    def matchups(self, app: "App") -> None:
+        self.veil()
+        self.panel((250, 102, 780, 510), "#162b36")
+        self.text("属性相性表", 279, 125, 30, GOLD)
+        assert app.game.battle is not None
+        enemy = app.game.battle.element
+        self.text(f"現在の敵の属性  {ENEMY_ELEMENTS[enemy]}", 279, 171, 19)
+        for x, label in ((279, "使う魔法"), (531, "有利な相手  ×1.5"), (763, "不利な相手  ×0.5")):
+            self.text(label, x, 208, 18, MUTED)
+        for index, (attack, strong_against) in enumerate(ADVANTAGE.items()):
+            weak_against = next(element for element, target in ADVANTAGE.items() if target == attack)
+            y = 238 + index * 34
+            if enemy in (strong_against, weak_against):
+                self.panel((269, y - 3, 744, 31), "#254844")
+            self.text(f"{ELEMENT_NAMES[attack]}   {attack}", 279, y, 18)
+            self.text(ELEMENT_NAMES[strong_against], 531, y, 18, TEAL)
+            self.text(ELEMENT_NAMES[weak_against], 763, y, 18, "#f0ad92")
+        self.text("同じ属性・無属性を含むその他の組み合わせは等倍です。", 279, 526, 17, MUTED)
+        self.button((803, 559, 194, 36), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
+
+    def modal(self, title: str, confirm: str, *, cancel: bool = False, details: tuple[str, ...] = ()) -> None:
+        self.veil()
         extra = 38 * len(details)
         self.panel((275, 255 - extra // 2, 730, 201 + extra), "#162b36")
         self.text(title, 306, 297 - extra // 2, 30, GOLD)
@@ -823,6 +878,10 @@ class View:
             self.battle(app)
         elif scene == Scene.LEARNING:
             self.journal(app)
+        elif scene == Scene.CODE_EDITOR:
+            self.heading("コードを書く", app.game.chapter)
+            self.objective(app)
+            self.spell_editor(app)
         else:
             is_settings = scene == Scene.SETTINGS
             title = {Scene.SETTINGS: "設定", Scene.PAUSE: "旅のメニュー", Scene.QUESTS: "クエスト",
@@ -834,23 +893,30 @@ class View:
             top = 104 if scene == Scene.PAUSE else 134
             self.menu(app.options(scene), app.selection, 112, top, 594)
             footer = top + len(app.options(scene)) * 55 + 17
-            self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, footer, 18, MUTED)
+            if scene == Scene.PAUSE:
+                self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 750, 117, 18, MUTED)
+                self.button((750, 158, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
+            else:
+                self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, footer, 18, MUTED)
             if is_settings:
                 for index in (1, 2):
                     y = menu_row(112, 134, 594, index).y + 6
                     self.button((603, y, 41, 34), "−", pygame.K_LEFT, index=index)
                     self.button((651, y, 41, 34), "＋", pygame.K_RIGHT, index=index)
                 self.text("← → / A D で選択中の項目を変更", 112, 464, 20, MUTED)
-            elif scene == Scene.PAUSE and app.dev_mode:
-                self.button((750, 104, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
-            else:
+            elif scene != Scene.PAUSE:
                 self.button((112, footer + 31, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
-                if scene != Scene.PAUSE:
-                    self.adventure_status(app)
+                self.adventure_status(app)
         if app.notice:
-            self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
-            self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation == "quest_reward":
+            if scene == Scene.PAUSE:
+                self.panel((735, 214, 433, 82), "#162b36")
+                self.paragraph(app.notice, 751, 228, 22, 19, GOLD)
+            else:
+                self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
+                self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
+        if app.confirmation == "matchups":
+            self.matchups(app)
+        elif app.confirmation == "quest_reward":
             self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8Gと薬草1個",))
         elif app.confirmation:
             title = "ゲームを終了しますか？" if app.confirmation == "quit" else "タイトルに戻りますか？"

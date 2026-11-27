@@ -1,7 +1,7 @@
 import pygame
 import pytest
 
-from core.game import Scene
+from core.game import Action, Scene
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
@@ -45,9 +45,9 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         tap(up, enter)
         assert app.game.scene == Scene.FIELD
 
-        tap(escape, down, enter)
+        tap(escape, up, up, enter)
         assert storage.has_save()
-        tap(down, enter, down, right)
+        tap(up, enter, down, right)
         assert app.game.scene == Scene.SETTINGS
         assert storage.load_settings() == Settings(False, 2)
         tap(left)
@@ -104,9 +104,9 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         tap(pygame.K_F5)
         assert app.game.scene == Scene.RESULT and app.game.won_battle
         assert not app.editor.active
-        tap(enter, escape, down, enter)
+        tap(enter, escape, up, up, enter)
         player = app.game.player
-        tap(down, down, enter, enter)
+        tap(down, enter, enter)
         assert app.game.scene == Scene.TITLE
         pygame.quit()
 
@@ -262,7 +262,7 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
     click(index=0)
     click(pygame.K_ESCAPE)
     assert app.game.scene == Scene.PAUSE
-    click(index=1)
+    click(index=app.pause_index(None))
     assert app.storage.has_save()
     click(index=0)
     x, y = app.game.world.npc.position
@@ -270,8 +270,13 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
     app.frame(0)
     click(pygame.K_e)
     assert app.game.scene == Scene.DIALOGUE
-    click()
-    click()
+    for _ in range(2):
+        x, y = app.view.click_targets[0].rect.topleft
+        viewport = app.viewport()
+        point = (viewport.x + (x + 60) * viewport.width // LOGICAL_SIZE[0],
+                 viewport.y + (y + 60) * viewport.height // LOGICAL_SIZE[1])
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+        app.frame(0)
     assert app.game.scene == Scene.LEARNING
     click(pygame.K_f)
     click(pygame.K_TAB)
@@ -296,11 +301,11 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
     click(pygame.K_ESCAPE)
     assert app.game.scene == Scene.FIELD
     click(pygame.K_ESCAPE)
-    click(index=3)
+    click(index=app.pause_index(Scene.TITLE))
     assert app.confirmation == "title"
     click(pygame.K_ESCAPE)
     assert app.game.scene == Scene.PAUSE
-    click(index=3)
+    click(index=app.pause_index(Scene.TITLE))
     click()
     assert app.game.scene == Scene.TITLE
     click(index=1)
@@ -426,3 +431,95 @@ def test_held_arrow_extends_selection_and_stops_on_focus_loss(editing_app):
     pygame.event.post(pygame.event.Event(pygame.WINDOWFOCUSLOST))
     app.frame(350)
     assert editor.code.selection == (7, 7)
+
+
+def test_menu_and_battle_share_draft_slots_and_reset_only_the_editor(editing_app):
+    app = editing_app
+    app.editor.close()
+    assert app.game.act(Action.FLEE)
+    app.key(pygame.K_ESCAPE)
+    assert app.options(Scene.PAUSE)[-3:] == ("設定", "セーブ", "タイトルへ")
+    app.selection = app.pause_index(Scene.CODE_EDITOR)
+    app.key(pygame.K_RETURN)
+    assert app.game.scene == Scene.CODE_EDITOR and app.menu_editor.active
+    source = 'cast("fire",'
+    app.menu_editor.insert(source)
+    app.frame(0)
+
+    def click(key: int) -> None:
+        point = next(target.rect.center for target in app.view.click_targets if target.key == key)
+        app.click(point)
+        app.frame(0)
+
+    click(pygame.K_F6)
+    assert app.storage.load_spells()[0][0].source == source
+    click(pygame.K_F9)
+    assert not app.menu_editor.code.text
+    app.editor_key(pygame.K_z, pygame.KMOD_CTRL)
+    assert app.menu_editor.code.text == source
+    click(pygame.K_ESCAPE)
+    app.key(pygame.K_ESCAPE)
+    x, y = app.game.world.encounter
+    app.game.player.position = (x, y - 1)
+    app.move(pygame.K_DOWN)
+    app.key(pygame.K_s)
+    app.key(pygame.K_RETURN)
+    app.frame(0)
+    click(pygame.K_F8)
+    assert app.editor.code.text == source
+    app.editor.insert(" 12")
+    click(pygame.K_F6)
+    first, previous = app.storage.load_spells()[0]
+    assert (first.source, previous.source) == (source + " 12", source)
+    assert app.game.battle.turn == 1 and app.game.player.mp == 12
+    click(pygame.K_F9)
+    assert not app.editor.code.text
+    click(pygame.K_F8)
+    assert app.editor.code.text == first.source
+
+
+def test_battle_herb_and_matchup_click_targets(editing_app):
+    app = editing_app
+    game = app.game
+    app.editor.close()
+    app.frame(0)
+
+    def click(key: int) -> None:
+        point = next(target.rect.center for target in app.view.click_targets if target.key == key)
+        app.click(point)
+        app.frame(0)
+
+    click(pygame.K_h)
+    assert (game.adventure.herbs, game.battle.turn) == (1, 1)
+    game.player.hp = 15
+    click(pygame.K_F4)
+    assert app.confirmation == "matchups" and game.battle.turn == 1
+    click(pygame.K_ESCAPE)
+    click(pygame.K_h)
+    assert (game.player.hp, game.adventure.herbs, game.battle.turn) == (27, 0, 2)
+    click(pygame.K_h)
+    assert (game.player.hp, game.battle.turn) == (27, 2)
+    app.editor.start()
+    app.editor.insert('print("fire")')
+    app.frame(0)
+    click(pygame.K_F4)
+    click(pygame.K_ESCAPE)
+    assert app.editor.active and app.editor.code.text == 'print("fire")'
+    assert game.battle.turn == 2
+
+
+def test_function_search_caret_blinks_from_activation(editing_app, monkeypatch):
+    app = editing_app
+    app.open_journal()
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 100)
+    app.journal_key(pygame.K_SLASH)
+    frame = app.view.draw(app)
+    point = app.view.editor_caret
+    visible = frame.get_at(point)
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 600)
+    assert app.view.draw(app).get_at(point) != visible
+    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="cast"))
+    app.frame(0)
+    assert app.journal.entries(app.game) == (1, 2)
+    assert app.view.editor_caret[0] > point[0]
+    assert app.view.surface.get_at(app.view.editor_caret) == visible

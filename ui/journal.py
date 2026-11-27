@@ -32,6 +32,7 @@ class Journal:
         self.sample_output = ""
         self.query = ""
         self.searching = False
+        self.search_started_at = 0
         self.favorites_only = False
         self.drafts: dict[tuple[str, bool], CodeBuffer] = {}
 
@@ -64,7 +65,8 @@ class Journal:
         query = self.query.casefold().strip()
         return tuple(
             index for index, lesson in enumerate(self.lessons)
-            if query in f"{lesson.title} {lesson.category} {lesson.goal}".casefold()
+            if (query in f"{lesson.title} {lesson.category} {lesson.goal}".casefold()
+                or any(query in reference.code.casefold() for reference in lesson.references))
             and (not self.favorites_only or game.learning.topics[lesson.id].favorite)
         )
 
