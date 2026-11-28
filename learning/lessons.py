@@ -59,7 +59,7 @@ class Task:
         if result.spell.damage != self.power:
             return f"魔法の威力は{result.spell.damage}でした。指定された威力は{self.power}です。"
         if not result.variable_power:
-            return "威力の計算に変数が使われていません。cast()の第2引数で変数の値を使いましょう。"
+            return "変数が使われていません。cast() のかっこの右側に、威力を覚えさせた名前を書きましょう。"
         return None
 
 

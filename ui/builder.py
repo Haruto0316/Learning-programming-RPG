@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from builder.engine import Report, verify
-from builder.missions import FALLBACKS, MISSIONS
+from builder.missions import FALLBACKS, LEARNING_STEPS, MISSIONS
 from builder.project import Projects
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Outcome
@@ -43,7 +43,7 @@ class Builder:
         if level >= MISSIONS[index].level:
             self.editor.start(load_saved=False)
         else:
-            self.editor.message = "魔導書で対応するレッスンに合格すると解放されます。"
+            self.editor.message = "左の案内にあるレッスンに、魔導書で合格しましょう。"
         return True
 
     def finish_edit(self) -> bool:
@@ -80,7 +80,7 @@ class Builder:
     def test(self, level: int) -> None:
         sources = list(self.sources(level))
         sources[self.index] = self.editor.code.text
-        reports = verify(tuple(enumerate(sources)), preview=True)
+        reports = verify(tuple(enumerate(sources)), preview=True, level=level, draft_index=self.index)
         failure = next((report for report in reports if not report.passed), None)
         if self.persist(passed=failure is None):
             self.show(failure if failure is not None else reports[self.index])
@@ -94,7 +94,7 @@ class Builder:
             self.editor.message = "3つの制作ミッションに合格すると書き出せます。"
             return None
         sources = self.sources(level)
-        reports = verify(tuple(enumerate(sources)), preview=True)
+        reports = verify(tuple(enumerate(sources)), preview=True, level=len(LEARNING_STEPS))
         if len(reports) != len(MISSIONS) + 1 or not reports[-1].passed:
             self.show(next(report for report in reports if not report.passed))
             return None

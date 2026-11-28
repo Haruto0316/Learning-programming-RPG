@@ -28,12 +28,20 @@ BATTLE_ACTIONS = (Action.ATTACK, None, Action.GUARD, Action.FLEE)
 BATTLE_OPTIONS = tuple(action.value if action is not None else "コードで詠唱" for action in BATTLE_ACTIONS)
 ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
 PAUSE_PRIMARY = (
-    (Scene.FIELD, "旅を続ける"), (Scene.QUESTS, "クエスト"),
-    (Scene.INVENTORY, "道具袋・装備"), (Scene.SKILLS, "スキルツリー"),
-    (Scene.SHOP, "商店（村）"), (Scene.CODE_EDITOR, "コードを書く"),
-    (Scene.BUILDER, "RPG制作"),
+    (Scene.FIELD, "旅を続ける", "メニューを閉じて、今いる場所に戻ります。"),
+    (Scene.QUESTS, "クエスト", "今の目的や、終わったおつかいを確認できます。"),
+    (Scene.INVENTORY, "道具袋・装備", "薬草で体力を回復したり、護符を身につけたりできます。"),
+    (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
+    (Scene.SHOP, "商店（村）", "村のミラのそばで、薬草や護符を買ったり、休んだりできます。"),
+    (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
+    (Scene.BUILDER, "RPG制作", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
 )
-PAUSE_SYSTEM = ((Scene.SETTINGS, "設定"), (None, "セーブ"), (Scene.TITLE, "タイトルへ"))
+PAUSE_SYSTEM = (
+    (Scene.SETTINGS, "設定", "画面の大きさや、音楽の音量を変えます。"),
+    (None, "セーブ", "今いる場所や、旅とレッスンの進み具合を保存します。"),
+    (Scene.TITLE, "タイトルへ", "最初の画面に戻ります。残したい旅の記録は先にセーブしてください。"),
+)
+PAUSE_DOUBLE_CLICK_MS = 450
 
 
 class App:
@@ -76,6 +84,7 @@ class App:
         self.settings_parent = Scene.TITLE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
+        self.pause_click: tuple[int, int] | None = None
         self.journal_parent = Scene.FIELD
         self.journal_selection = 0
         self.journal_return_to_editor = False
@@ -128,6 +137,7 @@ class App:
                 self.active_editor.release_input()
             elif event.type == pygame.WINDOWFOCUSLOST:
                 self.moving_key = None
+                self.pause_click = None
                 self.active_editor.composition = ""
                 self.active_editor.release_input()
             elif self.active_editor.active and not self.confirmation:
@@ -200,7 +210,7 @@ class App:
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
         if self.game.scene == Scene.BUILDER and key in (
-            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F5,
+            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F4, pygame.K_F5,
             pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F10,
         ):
             if not editor.composition or key == pygame.K_ESCAPE:
@@ -332,6 +342,7 @@ class App:
 
     def switch(self, scene: Scene, selection: int = 0) -> None:
         self.game.scene = scene
+        self.pause_click = None
         self.selection = selection
         self.notice = ""
         self.moving_key = None
@@ -378,7 +389,7 @@ class App:
                 elif self.confirmation == "title":
                     self.switch(Scene.TITLE)
                 self.confirmation = ""
-            elif key == pygame.K_ESCAPE or (self.confirmation == "matchups" and key == pygame.K_F4):
+            elif key == pygame.K_ESCAPE or (self.confirmation in ("matchups", "builder_guide") and key == pygame.K_F4):
                 self.confirmation = ""
             return
 
@@ -438,7 +449,7 @@ class App:
         if scene == Scene.TITLE:
             return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
         if scene == Scene.PAUSE:
-            return tuple(label for _, label in self.pause_entries())
+            return tuple(label for _, label, _ in self.pause_entries())
         if scene == Scene.DEVELOPER:
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "全属性と構文を解放",
                     "HPとMPを全回復", "所持金と薬草を追加", "戻る")
@@ -465,6 +476,17 @@ class App:
 
     def click(self, point: tuple[int, int]) -> None:
         target = self.view.hit_target(self, point)
+        if self.game.scene == Scene.PAUSE and not self.confirmation:
+            previous = self.pause_click
+            self.pause_click = None
+            if target is not None and target.index is not None:
+                now = pygame.time.get_ticks()
+                self.selection = target.index
+                if previous is not None and previous[0] == target.index and now - previous[1] <= PAUSE_DOUBLE_CLICK_MS:
+                    self.pause_action()
+                else:
+                    self.pause_click = (target.index, now)
+                return
         if target is None:
             return
         if self.confirmation:
@@ -502,14 +524,15 @@ class App:
         self.editor.release_input()
         self.confirmation = "matchups"
 
-    def pause_entries(self) -> tuple[tuple[Scene | None, str], ...]:
-        developer = ((Scene.DEVELOPER, "開発者メニュー"),) if self.dev_mode else ()
+    def pause_entries(self) -> tuple[tuple[Scene | None, str, str], ...]:
+        developer = ((Scene.DEVELOPER, "開発者メニュー", "章を移動したり、力をすべて覚えたりして、動作を確認できます。"),) if self.dev_mode else ()
         return (*PAUSE_PRIMARY, *developer, *PAUSE_SYSTEM)
 
     def pause_index(self, target: Scene | None) -> int:
-        return next(index for index, (scene, _) in enumerate(self.pause_entries()) if scene == target)
+        return next(index for index, (scene, _, _) in enumerate(self.pause_entries()) if scene == target)
 
     def menu_key(self, scene: Scene, key: int) -> None:
+        self.pause_click = None
         horizontal, vertical = DIRECTION.get(key, (0, 0))
         if vertical:
             self.selection = (self.selection + vertical) % len(self.options(scene))
@@ -569,7 +592,7 @@ class App:
                 self.confirmation = "quit"
 
     def pause_action(self) -> None:
-        target, _ = self.pause_entries()[self.selection]
+        target, _, _ = self.pause_entries()[self.selection]
         if target is None:
             self.save()
         elif target == Scene.TITLE:
@@ -593,6 +616,9 @@ class App:
         if key == pygame.K_ESCAPE:
             if builder.finish_edit():
                 self.switch(Scene.PAUSE, self.pause_index(Scene.BUILDER))
+        elif key == pygame.K_F4 and builder.project is not None:
+            builder.editor.release_input()
+            self.confirmation = "builder_guide"
         elif key in (pygame.K_F2, pygame.K_F3):
             offset = 1 if key == pygame.K_F3 else -1
             builder.select((builder.index + offset) % len(MISSIONS), level)

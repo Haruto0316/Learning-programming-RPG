@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"))
+
 
 @dataclass(frozen=True)
 class Mission:
@@ -10,32 +12,50 @@ class Mission:
     function: str
     parameters: tuple[str, ...]
     level: int
-    task: str
+    task: tuple[str, ...]
     starter: str
     hints: tuple[str, ...]
+    writing: str
     cases: tuple[tuple[tuple[int, ...], int | str], ...] = ()
 
     @property
     def signature(self) -> str:
         return f"{self.function}({', '.join(self.parameters)})"
 
+    @property
+    def recommendation(self) -> str:
+        return LEARNING_STEPS[self.level - 1][0]
+
+    @property
+    def lesson(self) -> str:
+        return LEARNING_STEPS[self.level - 1][1]
+
 
 MISSIONS = (
     Mission("presentation.py", "タイトルを決める", "title", (), 1,
-            "ゲームの名前を1〜24文字で返します。遊ぶ人が最初に見る名前です。",
+            ("ゲームの名前を1〜24文字で決めます。",
+             "return の後ろに書くと、",
+             "その名前が最初の画面に出ます。"),
             'def title():\n    return ""\n',
-            ('return の後ろに、ゲームの名前を書きます。', '例  return "星の森"')),
+            ('return の後ろの " " の間に名前を書きます。', '"星の森" と書くと、星の森 と表示されます。'),
+            'def / return / "文字"'),
     Mission("combat.py", "ダメージを計算する", "damage", ("hp", "amount"), 2,
-            "HPからダメージを引いた値を返します。ダメージが負なら0として扱い、残りHPも0を下回らないようにします。",
+            ("体力（hp）からダメージ（amount）",
+             "を引きます。ダメージも残りの体力も、",
+             "0より小さければ0にします。"),
             "def damage(hp, amount):\n    return hp\n",
-            ("max(0, amount) は、0とダメージのうち大きい方を返します。",
-             "引き算の答えも max(0, 残りHP) に渡すと、0を下回りません。"),
+            ("max(0, amount) は0とダメージを比べ、大きい方を選びます。",
+             "引き算の答えも max(0, 残りの体力) で0より小さくならないようにします。"),
+            "def / return / - / max()",
             (((10, 3), 7), ((5, 20), 0), ((6, -2), 6), ((0, 1), 0), ((-1, 0), 0), ((7, 0), 7))),
     Mission("outcome.py", "勝敗を判定する", "battle_result", ("hero_hp", "enemy_hp"), 3,
-            "自分のHPが0以下なら「defeat」、そうでなく相手が0以下なら「victory」、その他は「ongoing」を返します。",
+            ("自分の体力が0以下なら敗北 defeat。",
+             "相手だけ0以下なら勝利 victory。",
+             "両方に体力があれば続行 ongoing。"),
             'def battle_result(hero_hp, enemy_hp):\n    return "ongoing"\n',
-            ("if で自分のHPが0以下かを確認します。",
-             "自分が負けていなければ、次に相手のHPが0以下かを確認します。"),
+            ("hero_hp は自分の体力です。if と <= で0以下かを調べます。",
+             "enemy_hp は相手の体力です。自分が負けていなければ次に調べます。"),
+            "def / return / if / <= / \"文字\"",
             (((10, 3), "ongoing"), ((10, 0), "victory"), ((10, -2), "victory"),
              ((0, 3), "defeat"), ((-1, 10), "defeat"), ((0, 0), "defeat"))),
 )

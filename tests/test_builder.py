@@ -15,6 +15,8 @@ from ui.app import App
 
 TITLE = 'def title():\n    return "星の塔"\n'
 DAMAGE = "def damage(hp, amount):\n    reduced = hp - max(amount, 0)\n    return max(reduced, 0)\n"
+DAMAGE_WITH_IF = ("def damage(hp, amount):\n    if amount < 0:\n        amount = 0\n"
+                  "    remaining = hp - amount\n    if remaining < 0:\n        return 0\n    return remaining\n")
 RESULT = ('def battle_result(hero_hp, enemy_hp):\n    if hero_hp > 0 and enemy_hp <= 0:\n'
           '        return "victory"\n    if hero_hp <= 0:\n        return "defeat"\n    return "ongoing"\n')
 
@@ -29,6 +31,8 @@ def test_builder_validates_full_tree_and_integration():
     assert rejected.error.kind == "使用不可"
     rejected = verify(((1, "def damage(hp, amount):\n    return hp - amount\n"),))[0]
     assert rejected.error.kind == "テスト不合格" and "期待" in rejected.output
+    locked = verify(((1, DAMAGE_WITH_IF),), level=2)[0]
+    assert locked.error.kind == "未習得" and "相手に合わせて選ぶ" in locked.error.hint
 
 
 def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, tmp_path):
@@ -55,11 +59,20 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE, RESULT)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
             edit(source)
+            if index == 1:
+                app.frame(0)
+                guide = next(target for target in app.view.click_targets if target.key == pygame.K_F4)
+                app.click(guide.rect.center)
+                assert app.confirmation == "builder_guide"
+                assert app.active_editor.code.text == source
+                app.frame(0)
+                app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_ESCAPE))
+                assert not app.confirmation and app.active_editor.active
             app.editor_key(pygame.K_F5, 0)
             assert app.builder.project.modules[index].accepted == source
         edit("def battle_result(hero_hp, enemy_hp):\n    return")
@@ -80,6 +93,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
     extracted = tmp_path / "standalone"
     with ZipFile(path) as archive:
         assert archive.read("presentation.py").decode("utf-8") == TITLE
+        assert archive.read("combat.py").decode("utf-8") == DAMAGE_WITH_IF
         assert archive.read("outcome.py").decode("utf-8") == RESULT
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,

@@ -250,8 +250,10 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
         viewport = app.viewport()
         point = (viewport.x + x * viewport.width // LOGICAL_SIZE[0],
                  viewport.y + y * viewport.height // LOGICAL_SIZE[1])
-        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
-        app.frame(0)
+        clicks = 2 if app.game.scene == Scene.PAUSE and index is not None else 1
+        for _ in range(clicks):
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+            app.frame(0)
 
     click(index=2)
     assert app.game.scene == Scene.SETTINGS
@@ -523,3 +525,32 @@ def test_function_search_caret_blinks_from_activation(editing_app, monkeypatch):
     assert app.journal.entries(app.game) == (1, 2)
     assert app.view.editor_caret[0] > point[0]
     assert app.view.surface.get_at(app.view.editor_caret) == visible
+
+
+def test_pause_menu_requires_two_quick_clicks_on_the_same_row(editing_app, monkeypatch):
+    app = editing_app
+    app.editor.close()
+    assert app.game.act(Action.FLEE)
+    app.switch(Scene.PAUSE)
+    app.frame(0)
+    now = 0
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: now)
+    save_index = app.pause_index(None)
+    settings_index = app.pause_index(Scene.SETTINGS)
+    save = next(target.rect.center for target in app.view.click_targets if target.index == save_index)
+    settings = next(target.rect.center for target in app.view.click_targets if target.index == settings_index)
+    app.click(settings)
+    now = 100
+    app.click(save)
+    assert app.selection == save_index and not app.storage.has_save()
+    now = 700
+    app.click(save)
+    assert not app.storage.has_save()
+    now = 800
+    app.click(save)
+    assert app.storage.has_save()
+
+    app.click(settings)
+    assert app.game.scene == Scene.PAUSE and app.selection == settings_index
+    app.key(pygame.K_RETURN)
+    assert app.game.scene == Scene.SETTINGS

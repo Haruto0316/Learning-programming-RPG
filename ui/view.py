@@ -497,22 +497,27 @@ class View:
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
             self.code_text(mission.filename, 149, box.top + 9, 17, GOLD if current else INK)
-            status = "未解放" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"{mission.label}  ／  {status}", 149, box.top + 32, 15, MUTED)
+            status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 32, 15, MUTED)
 
         mission = MISSIONS[builder.index]
-        self.text("このファイルの課題", 134, 392, 18, GOLD)
-        y = self.paragraph(mission.task, 134, 420, 16, 17)
+        self.text(mission.label, 134, 386, 20, GOLD)
+        self.text(f"おすすめの進み具合  {mission.recommendation}", 134, 417, 16, TEAL)
+        self.text(f"先に「{mission.lesson}」に合格", 134, 442, 15, MUTED)
+        y = 475
+        for line in mission.task:
+            self.text(line, 134, y, 16)
+            y += 24
         if builder.hint:
-            self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 19, 16, 16, TEAL)
+            self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 9, 16, 15, TEAL)
         self.text(mission.filename, 478, 111, 24, GOLD)
         self.code_text(mission.signature, 478, 146, 17, TEAL)
+        self.button((847, 104, 173, 33), "F4 書き方・魔法", pygame.K_F4)
         if builder.editor.active:
             self.code_area(app)
         else:
             self.panel(CODE_AREA, "#101e2b")
-            lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[mission.level - 1]
-            self.text(f"解放条件  「{lesson}」に合格", 501, 209, 19, MUTED)
+            self.text(f"魔導書の「{mission.lesson}」に合格すると書けます。", 501, 209, 19, MUTED)
 
         self.spell_status(app)
         controls = ((pygame.K_F1, "F1 ヒント", 105), (pygame.K_F5, "F5 テスト", 100),
@@ -524,6 +529,42 @@ class View:
                 self.button((x, 625, width, 44), label, key, primary=key == pygame.K_F5)
                 x += width + 6
 
+    def builder_guide(self, app: "App") -> None:
+        self.veil()
+        self.panel((174, 94, 932, 526), "#162b36")
+        mission = MISSIONS[app.builder.index]
+        level = app.game.learning.level
+        self.text("書き方・魔法", 203, 115, 27, GOLD)
+        self.text("最初から入っているコード（ひな形）", 203, 164, 19, GOLD)
+        self.paragraph("ひな形は、課題を始めやすいように用意した書きかけのコードです。1行目の名前とかっこを残して、その下を自分で書きます。", 203, 197, 22, 17)
+        self.text("この課題で使う書き方", 203, 309, 19, GOLD)
+        self.code_text(mission.writing, 203, 341, 16, TEAL)
+        if app.builder.index == 1:
+            self.paragraph("第1章では max() で解けます。第2章のレッスンに合格すると、if でも解けます。", 203, 372, 22, 17)
+        self.text("戦闘で使える魔法", 203, 457, 19, GOLD)
+        if not level:
+            self.text("「はじめての火花」に合格すると使えます。", 203, 490, 16, MUTED)
+        else:
+            for index, element in enumerate(app.game.unlocked_elements):
+                x, y = 203 + (index % 2) * 183, 490 + (index // 2) * 25
+                self.text(ELEMENT_NAMES[element], x, y, 16)
+                self.code_text(element, x + 28, y, 16, TEAL)
+
+        self.text("RPG制作で使える書き方", 622, 164, 20, GOLD)
+        self.code_text("def / return / # / ( ) / \"文字\" / 数", 622, 202, 16, TEAL if level else MUTED)
+        self.text("名前を付ける・答えを返す・メモを書く", 622, 229, 16, INK)
+        self.code_text("+ - * // %   名前 = 値   min() / max()", 622, 272, 16, TEAL if level >= 2 else MUTED)
+        self.text("計算する・値に名前を付ける・小さい方や大きい方を選ぶ", 622, 299, 15)
+        if level < 2:
+            self.text("「威力を変える」に合格すると使えます。", 622, 324, 15, MUTED)
+        self.code_text("if / elif / else    == != < <= > >=", 622, 372, 16, TEAL if level >= 3 else MUTED)
+        self.text("もし〜なら・次の条件・どれにも当てはまらないとき", 622, 399, 15)
+        self.code_text("and / or / not     True / False", 622, 437, 16, TEAL if level >= 3 else MUTED)
+        self.text("両方・どちらか・反対   当てはまる・当てはまらない", 622, 464, 15)
+        if level < 3:
+            self.text("「相手に合わせて選ぶ」に合格すると使えます。", 622, 489, 15, MUTED)
+        self.button((893, 550, 185, 40), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
+
     def spell_status(self, app: "App") -> None:
         editor = app.active_editor
         self.panel(PREVIEW_AREA, "#122531")
@@ -533,7 +574,11 @@ class View:
                           app.game.scene, "コードを入力して F5 を押します。")
             self.text(editor.message or prompt, 493, 432, 18)
             if not editor.message:
-                self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
+                if app.game.scene == Scene.BUILDER:
+                    self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
+                    self.text("1行目はそのままにして、その下を書き換えましょう。", 493, 483, 17, MUTED)
+                else:
+                    self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
             return
 
         pygame.draw.line(self.surface, LINE, (OUTPUT_AREA.left, 430), (OUTPUT_AREA.left, 594))
@@ -949,8 +994,13 @@ class View:
             self.menu(app.options(scene), app.selection, 112, top, 594)
             footer = top + len(app.options(scene)) * 55 + 17
             if scene == Scene.PAUSE:
-                self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 750, 117, 18, MUTED)
-                self.button((750, 158, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
+                _, label, description = app.pause_entries()[app.selection]
+                self.text("1クリックで説明  ／  ダブルクリックで決定", 750, 117, 18, MUTED)
+                self.text("↑ ↓ / W S で選ぶ  ／  Enter で決定", 750, 145, 17, MUTED)
+                self.panel((735, 185, 433, 162))
+                self.text(label, 755, 205, 25, GOLD)
+                self.paragraph(description, 755, 253, 20, 18, INK)
+                self.button((750, 367, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
             else:
                 self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, footer, 18, MUTED)
             if is_settings:
@@ -964,13 +1014,15 @@ class View:
                 self.adventure_status(app)
         if app.notice:
             if scene == Scene.PAUSE:
-                self.panel((735, 214, 433, 82), "#162b36")
-                self.paragraph(app.notice, 751, 228, 22, 19, GOLD)
+                self.panel((735, 420, 433, 82), "#162b36")
+                self.paragraph(app.notice, 751, 434, 22, 19, GOLD)
             else:
                 self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
                 self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
         if app.confirmation == "matchups":
             self.matchups(app)
+        elif app.confirmation == "builder_guide":
+            self.builder_guide(app)
         elif app.confirmation == "quest_reward":
             self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8Gと薬草1個",))
         elif app.confirmation:

@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
-from builder.missions import MISSIONS, Mission
+from builder.missions import LEARNING_STEPS, MISSIONS, Mission
 from builder.runtime import ENEMY_HP, HERO_HP, advance
 from interpreter.evaluator import Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
@@ -21,8 +21,9 @@ FUNCTIONS = {"min": min, "max": max}
 
 
 class ProjectEvaluator(Evaluator):
-    def __init__(self, tree: ast.Module, mission: Mission) -> None:
-        super().__init__(mission.level)
+    def __init__(self, tree: ast.Module, mission: Mission, level: int) -> None:
+        # 未解放のファイルに使うお手本も、その課題に必要な書き方で動かす。
+        super().__init__(max(mission.level, level))
         self.validate_tree(tree)
         if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
             fail("関数の書き方", tree, f"def {mission.signature}: で始めます。", "このファイルには課題の関数を1つ書きます。")
@@ -32,7 +33,7 @@ class ProjectEvaluator(Evaluator):
                 or args.posonlyargs or args.kwonlyargs or args.defaults or args.vararg or args.kwarg
                 or function.decorator_list or function.returns or function.type_params
                 or any(arg.annotation for arg in args.args)):
-            fail("関数の書き方", function, f"1行目を def {mission.signature}: にします。", "ひな形の関数名とかっこの中身を使います。")
+            fail("関数の書き方", function, f"1行目を def {mission.signature}: にします。", "最初から入っていたコードと同じ名前・かっこにしましょう。")
         for node in ast.walk(tree):
             if not isinstance(node, ALLOWED):
                 self.unsupported(node)
@@ -43,6 +44,12 @@ class ProjectEvaluator(Evaluator):
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
                     isinstance(node.ctx, ast.Store) and node.id in FUNCTIONS):
                 self.unsupported(node)
+            if isinstance(node, (ast.If, ast.Compare, ast.BoolOp, ast.Not)) or (
+                isinstance(node, ast.Constant) and type(node.value) is bool
+            ):
+                self.require(3, node)
+            elif isinstance(node, (ast.Assign, ast.BinOp, ast.Call)):
+                self.require(2, node)
         self.function = function
         self.parameters = mission.parameters
 
@@ -50,7 +57,7 @@ class ProjectEvaluator(Evaluator):
         self.values = dict(zip(self.parameters, inputs))
         found, value = self.return_value(self.function.body)
         if not found:
-            fail("戻り値がありません", self.function, "すべての場合で return を使って答えを返してください。", "条件が成り立たない場合も確認します。")
+            fail("答えがありません", self.function, "return の後ろに答えを書きます。", "if の条件に合わないときも、答えが出るか確認しましょう。")
         return value
 
     def return_value(self, statements: list[ast.stmt]) -> tuple[bool, Value]:
@@ -59,7 +66,6 @@ class ProjectEvaluator(Evaluator):
             if isinstance(statement, ast.Return):
                 return True, self.value(statement.value) if statement.value is not None else None
             if isinstance(statement, ast.If):
-                self.require(3, statement)
                 found, value = self.return_value(statement.body if self.value(statement.test) else statement.orelse)
                 if found:
                     return True, value
@@ -70,9 +76,8 @@ class ProjectEvaluator(Evaluator):
     def value(self, node: ast.expr) -> Value:
         if isinstance(node, ast.Call):
             self.tick(node)
-            self.require(2, node)
             if len(node.args) != 2:
-                fail("引数の数", node, "min() と max() には数を2つ渡します。", "例  max(0, amount)")
+                fail("数が必要です", node, "min() と max() のかっこの中には数を2つ書きます。", "例  max(0, amount)")
             first, second = (self.value(arg) for arg in node.args)
             if type(first) is not int or type(second) is not int:
                 fail("値の種類", node, "min() と max() には整数を渡します。", "例  max(0, amount)")
@@ -81,7 +86,12 @@ class ProjectEvaluator(Evaluator):
 
     @staticmethod
     def unsupported(node: ast.AST) -> None:
-        fail("使用不可", node, "この構文は制作モードのプレビューで使えません。", "課題のひな形、計算、条件分岐、return を使います。")
+        fail("使用不可", node, "この書き方はRPG制作では使えません。", "F4の「書き方・魔法」で使える書き方を見られます。")
+
+    def require(self, level: int, node: ast.AST) -> None:
+        if self.level < level:
+            _, lesson = LEARNING_STEPS[level - 1]
+            fail("未習得", node, "この書き方はまだ使えません。", f"魔導書の「{lesson}」に合格しましょう。")
 
 
 @dataclass(frozen=True)
@@ -95,10 +105,10 @@ class Report:
         return self.error is None
 
 
-def _verify(index: int, source: bytes) -> Report:
+def _verify(index: int, source: bytes, level: int) -> Report:
     mission = MISSIONS[index]
     try:
-        evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission)
+        evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission, level)
         if index == 0:
             name = evaluator.invoke()
             if type(name) is not str or not name.strip() or len(name) > 24 or not name.isprintable():
@@ -120,10 +130,10 @@ def _verify(index: int, source: bytes) -> Report:
             "SyntaxError", error.lineno, "Pythonの書き方に誤りがあります。", "かっこ、引用符、コロン、字下げを確認します。"))
 
 
-def _preview(sources: tuple[tuple[int, bytes], ...]) -> Report:
+def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
     title, damage, outcome = tuple(
-        ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index]).invoke
-        for index, source in sources)
+        ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
+        for index, source, level in sources)
     try:
         hero, enemy = HERO_HP, ENEMY_HP
         lines = [title(), f"あなた HP {hero} ／ スライム HP {enemy}"]
@@ -141,18 +151,22 @@ def _preview(sources: tuple[tuple[int, bytes], ...]) -> Report:
         "統合テスト不合格", None, "防御と2回の攻撃で勝利する流れを確認できません。", "ダメージ計算と勝敗判定を確認してください。"))
 
 
-def _worker(sources: tuple[tuple[int, bytes], ...], preview: bool, outbound: Connection) -> None:
+def _worker(sources: tuple[tuple[int, bytes, int], ...], preview: bool, outbound: Connection) -> None:
     with outbound:
         apply_memory_limit()
-        reports = tuple(_verify(index, source) for index, source in sources)
+        reports = tuple(_verify(*row) for row in sources)
         if preview and all(report.passed for report in reports):
             reports = (*reports, _preview(sources))
         outbound.send_bytes(json.dumps({"reports": [asdict(report) for report in reports]}).encode("ascii"))
 
 
-def verify(sources: tuple[tuple[int, str], ...], *, preview: bool = False) -> tuple[Report, ...]:
+def verify(sources: tuple[tuple[int, str], ...], *, preview: bool = False,
+           level: int = 0, draft_index: int | None = None) -> tuple[Report, ...]:
     try:
-        data = bounded_request(_worker, (tuple((index, read_source(source)) for index, source in sources), preview))
+        # 保存済みの合格コードは、別の旅でレッスンの進み具合が戻っても動かせる。
+        rows = tuple((index, read_source(source), level if draft_index in (None, index) else len(LEARNING_STEPS))
+                     for index, source in sources)
+        data = bounded_request(_worker, (rows, preview))
     except Rejected as error:
         return (Report("コードを確認してください。", error=error.diagnostic),)
     except TimeoutError:

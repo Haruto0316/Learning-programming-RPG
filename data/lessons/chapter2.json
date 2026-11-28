@@ -9,7 +9,7 @@
     "level": 3,
     "sample_enemy": "ice",
     "notes": [
-      "if は、条件に合うときだけ、その下の字下げした行を実行します。",
+      "if は「もし〜なら」です。当てはまるときだけ、次の行に書いた命令を使います。その行は先頭に空白を入れて右にずらします。",
       "enemy.element で相手の属性を読みます。== は左右が同じかを調べます。",
       "次の条件を調べるときは elif、どの条件にも合わないときは else を使います。",
       "True は条件に合う、False は合わないという値です。and は両方、or はどちらか、not は反対を調べます。"
@@ -19,10 +19,10 @@
     "references": [
       {"code": "enemy.element", "description": "相手の属性。氷は ice、火は fire。"},
       {"code": "==", "description": "左と右が同じかを調べます。"},
-      {"code": "if / elif / else", "description": "if は最初の条件、elif は次、else はどれにも合わない場合。"},
-      {"code": ": と字下げ", "description": "条件行を : で終え、下の行を字下げ。"},
-      {"code": "cast(魔法名, 威力)", "description": "ゲーム専用の関数。火は fire、風は wind。"},
-      {"code": "cast() の引数", "description": "魔法名を引用符で囲み、次に威力の整数。"}
+      {"code": "if / elif / else", "description": "もし〜なら／次の条件／それ以外。"},
+      {"code": ": と字下げ", "description": ": の次の行を空白4つぶん右へ。"},
+      {"code": "cast(魔法名, 威力)", "description": "火は fire、風は wind と書きます。"},
+      {"code": "cast(\"fire\", 16)", "description": "火の魔法を威力16で使います。"}
     ],
     "questions": [
       {
