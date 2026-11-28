@@ -46,6 +46,10 @@ PAUSE_SYSTEM = (
 PAUSE_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
 INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.LEARNING, Scene.CODE_EDITOR, Scene.BUILDER)
+VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
+NAVIGATION_SCENES = (Scene.TITLE, Scene.PAUSE, Scene.SETTINGS, Scene.BATTLE, Scene.DEVELOPER, *ADVENTURE_MENUS)
+NAVIGATION_DELAY = 300
+NAVIGATION_INTERVAL = 90
 
 
 class App:
@@ -85,6 +89,9 @@ class App:
         self.selection = 0
         self.moving_key: int | None = None
         self.repeat_ms = 0
+        self.navigation_key: int | None = None
+        self.navigation_ms = 0
+        self.navigation_context: tuple | None = None
         self.settings_parent = Scene.TITLE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
@@ -143,6 +150,7 @@ class App:
                 self.active_editor.release_input()
             elif event.type == pygame.WINDOWFOCUSLOST:
                 self.moving_key = None
+                self.navigation_key = None
                 self.pause_click = None
                 self.active_editor.composition = ""
                 self.active_editor.release_input()
@@ -151,15 +159,26 @@ class App:
             elif self.active_editor.active and not self.confirmation:
                 self.editor_event(event)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                self.navigation_key = None
                 self.click(self.logical_point(event.pos))
             elif (self.game.scene == Scene.LEARNING and self.journal.searching
                   and not self.confirmation and event.type == pygame.TEXTINPUT):
                 self.journal.query = (self.journal.query + event.text)[:32]
                 self.journal.search_started_at = pygame.time.get_ticks()
                 self.journal.move_index(self.game, 0)
-            elif event.type == pygame.KEYUP and event.key == self.moving_key:
-                self.moving_key = None
+            elif event.type == pygame.KEYUP:
+                if event.key == self.moving_key:
+                    self.moving_key = None
+                if event.key == self.navigation_key:
+                    self.navigation_key = None
             elif event.type == pygame.KEYDOWN:
+                context = self.selection_context() if event.key in VERTICAL_KEYS else None
+                if context is not None:
+                    if event.key == self.navigation_key and context == self.navigation_context:
+                        continue
+                    self.navigation_key = event.key
+                    self.navigation_ms = NAVIGATION_DELAY
+                    self.navigation_context = context
                 self.key(event.key)
 
         if self.game.scene == Scene.FIELD and self.moving_key is not None and not self.confirmation:
@@ -168,6 +187,7 @@ class App:
                 self.move(self.moving_key)
                 self.repeat_ms = 115
 
+        self.update_navigation(elapsed_ms)
         if self.active_editor.active and not self.confirmation:
             self.active_editor.update(elapsed_ms)
         if self.game.scene == Scene.LEARNING and not self.confirmation:
@@ -189,6 +209,29 @@ class App:
         frame = logical if viewport.size == LOGICAL_SIZE else pygame.transform.scale(logical, viewport.size)
         window.blit(frame, viewport.topleft)
         pygame.display.flip()
+
+    def selection_context(self) -> tuple | None:
+        if self.confirmation == "code_index":
+            return ("code_index", self.index_section)
+        if self.confirmation or self.active_editor.active:
+            return None
+        scene = self.game.scene
+        if scene in NAVIGATION_SCENES:
+            return (scene,)
+        if scene == Scene.LEARNING and not self.journal.searching and self.journal.page in (Page.INDEX, Page.QUESTION):
+            return (scene, self.journal.page)
+        return None
+
+    def update_navigation(self, elapsed_ms: int) -> None:
+        if self.navigation_key is None:
+            return
+        if self.navigation_context != self.selection_context():
+            self.navigation_key = None
+            return
+        self.navigation_ms -= min(elapsed_ms, NAVIGATION_DELAY)
+        while self.navigation_ms <= 0:
+            self.key(self.navigation_key)
+            self.navigation_ms += NAVIGATION_INTERVAL
 
     def viewport(self) -> pygame.Rect:
         width, height = pygame.display.get_window_size()
@@ -352,6 +395,7 @@ class App:
 
     def switch(self, scene: Scene, selection: int = 0) -> None:
         self.game.scene = scene
+        self.navigation_key = None
         self.pause_click = None
         self.selection = selection
         self.notice = ""
@@ -545,11 +589,13 @@ class App:
     def open_code_index(self) -> None:
         self.active_editor.release_input()
         self.moving_key = None
+        self.navigation_key = None
         self.pause_click = None
         self.confirmation = "code_index"
 
     def code_index_key(self, key: int) -> None:
         if key in (pygame.K_ESCAPE, pygame.K_F11):
+            self.navigation_key = None
             self.confirmation = ""
         elif key in INDEX_TABS:
             self.index_section = INDEX_TABS.index(key)

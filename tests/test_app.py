@@ -5,7 +5,7 @@ from core.game import Action, Scene
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
-from ui.app import App
+from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, App
 from ui.journal import Page
 from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
 
@@ -578,3 +578,50 @@ def test_code_index_is_available_before_lessons_and_preserves_battle_draft(editi
     assert app.game.scene == Scene.BATTLE and app.game.battle.turn == 1
     assert app.editor.code.text == 'print("fire'
     assert app.options(Scene.PAUSE)[app.pause_index(Scene.INVENTORY)] == "アイテム一覧"
+
+
+@pytest.mark.parametrize("key", [pygame.K_DOWN, pygame.K_s, pygame.K_UP, pygame.K_w])
+@pytest.mark.parametrize("code_index", [False, True])
+def test_vertical_keys_repeat_in_pause_menu_and_code_index(editing_app, key, code_index):
+    app = editing_app
+    if code_index:
+        app.editor_key(pygame.K_F11, 0)
+        app.index_entry = 8
+    else:
+        app.editor.close()
+        app.switch(Scene.PAUSE, 5)
+
+    def selected() -> int:
+        return app.index_entry if code_index else app.selection
+
+    direction = 1 if key in (pygame.K_DOWN, pygame.K_s) else -1
+    start = selected()
+    app.frame(0)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key))
+    app.frame(0)
+    assert selected() == start + direction
+    app.frame(NAVIGATION_DELAY - 1)
+    assert selected() == start + direction
+    app.frame(NAVIGATION_INTERVAL + 1)
+    assert selected() == start + 3 * direction
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key))
+    app.frame(NAVIGATION_DELAY)
+    assert selected() == start + 3 * direction
+
+
+def test_code_index_repeat_stops_on_focus_loss_and_on_return_to_menu(editing_app):
+    app = editing_app
+    app.editor.close()
+    app.switch(Scene.PAUSE)
+    app.key(pygame.K_F11)
+    app.frame(0)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN))
+    app.frame(0)
+    assert app.index_entry == 1
+    pygame.event.post(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    app.frame(NAVIGATION_DELAY)
+    assert app.index_entry == 1
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    app.frame(NAVIGATION_DELAY)
+    assert not app.confirmation and app.selection == 0
