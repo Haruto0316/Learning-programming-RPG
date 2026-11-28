@@ -86,6 +86,10 @@ class Lesson:
     review: Task
     sample_enemy: str = "neutral"
     references: tuple[CodeReference, ...] = ()
+    detailed_notes: tuple[str, ...] = ()
+
+    def notes_for(self, detailed: bool) -> tuple[str, ...]:
+        return self.detailed_notes if detailed and self.detailed_notes else tuple(self.notes)
 
 
 def load_lessons(path: Path) -> tuple[Lesson, ...]:
@@ -94,6 +98,7 @@ def load_lessons(path: Path) -> tuple[Lesson, ...]:
         **row,
         "questions": tuple(Question(**question) for question in row["questions"]),
         "references": tuple(CodeReference(**reference) for reference in row.get("references", [])),
+        "detailed_notes": tuple(row.get("detailed_notes", [])),
         "exam": Task(**row["exam"]),
         "review": Task(**row["review"]),
     }) for row in rows)

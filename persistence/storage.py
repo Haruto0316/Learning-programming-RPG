@@ -35,6 +35,7 @@ class Settings:
     fullscreen: bool = False
     resolution: int = 1
     bgm_volume: int = DEFAULT_BGM_VOLUME
+    detailed_explanations: bool = False
 
 
 @dataclass(frozen=True)
@@ -196,7 +197,10 @@ class Storage:
         volume = data.get("bgm_volume", DEFAULT_BGM_VOLUME)
         if type(volume) is not int or not 0 <= volume <= 100:
             raise StorageError("BGM音量に不正な値があります。")
-        return Settings(fullscreen, resolution, volume)
+        detailed = data.get("detailed_explanations", False)
+        if type(detailed) is not bool:
+            raise StorageError("説明の詳しさの設定が正しくありません。")
+        return Settings(fullscreen, resolution, volume, detailed)
 
     def save_settings(self, settings: Settings) -> None:
         # 将来バージョンの設定は既定値で上書きしない。

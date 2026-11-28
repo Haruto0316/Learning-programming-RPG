@@ -14,6 +14,12 @@
       "次の条件を調べるときは elif、どの条件にも合わないときは else を使います。",
       "True は条件に合う、False は合わないという値です。and は両方、or はどちらか、not は反対を調べます。"
     ],
+    "detailed_notes": [
+      "if、elif の条件は上から調べます。最初に当てはまった条件の内側だけが動きます。else は残りの場合です。",
+      "行の先頭の空白をインデントと呼びます。空白4つを使って条件の内側と外側を分けます。",
+      "== は等しいかを比べます。比べた結果は bool 型の True または False です。",
+      "enemy.element は、このゲームが用意した相手の属性です。and、or、not で条件を組み合わせられます。"
+    ],
     "sample": "if enemy.element == \"ice\":\n    print(\"ice\")\nelse:\n    print(\"fire\")",
     "sample_output": "ice\n",
     "references": [

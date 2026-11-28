@@ -235,9 +235,11 @@ class View:
     def title(self, app: "App") -> None:
         self.text("CODE GRIMOIRE", 112, 137, 67, GOLD)
         self.text("コードの魔導書", 116, 216, 35)
-        pygame.draw.line(self.surface, LINE, (116, 284), (540, 284))
+        pygame.draw.line(self.surface, LINE, (116, 307), (540, 307))
         self.menu(app.options(Scene.TITLE), app.selection, 112, 318, 412)
         self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, 610, 18, MUTED)
+        detail = "くわしく" if app.settings.detailed_explanations else "やさしく"
+        self.button((112, 262, 285, 36), f"F2 説明の詳しさ  {detail}", pygame.K_F2)
         if app.dev_mode:
             self.text("開発者モード", 112, 82, 24, GOLD)
 
@@ -582,6 +584,8 @@ class View:
                 if app.game.scene == Scene.BUILDER:
                     self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
                     self.text("1行目はそのままにして、その下を書き換えましょう。", 493, 483, 17, MUTED)
+                    if app.settings.detailed_explanations:
+                        self.text("関数に渡す値が引数、return で返す値が戻り値です。", 493, 510, 17, TEAL)
                 else:
                     self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
             return
@@ -754,7 +758,7 @@ class View:
         elif journal.page == Page.SAMPLE:
             self.text("説明とサンプル", 478, 113, 25, GOLD)
             y = 163
-            for note in lesson.notes:
+            for note in lesson.notes_for(app.settings.detailed_explanations):
                 y = self.paragraph(note, 478, y, 38, 17) + 6
             self.lesson_example(lesson, max(385, y + 6))
             if journal.feedback:
@@ -871,7 +875,7 @@ class View:
         self.paragraph(f"解放条件  {lesson.requirements}", 478, y + 12, 35, 18, MUTED)
         if game.learning.available(lesson, game.met_npc):
             y = 277
-            for note in lesson.notes:
+            for note in lesson.notes_for(app.settings.detailed_explanations):
                 y = self.paragraph(note, 478, y, 38, 16) + 4
             self.lesson_example(lesson, max(456, y + 4))
         else:
@@ -895,6 +899,22 @@ class View:
         veil = pygame.Surface(LOGICAL_SIZE, pygame.SRCALPHA)
         veil.fill((7, 16, 24, 174))
         self.surface.blit(veil, (0, 0))
+
+    def explanations(self, app: "App") -> None:
+        self.veil()
+        self.panel((260, 203, 760, 314), "#162b36")
+        self.text("説明の詳しさ", 290, 230, 28, GOLD)
+        self.text("自分の読みやすい方を選べます。設定からいつでも変えられます。", 290, 279, 19)
+        for index, (name, detail) in enumerate((
+            ("やさしく", "はじめての人向け。見本とふだんの言葉で説明します。"),
+            ("くわしく", "引数や型など、Pythonで使う言葉も説明します。"),
+        )):
+            x = 290 + index * 354
+            self.button((x, 329, 331, 46), f"{index + 1}  {name}", pygame.K_1 + index,
+                        primary=index == app.explanation_choice)
+            self.paragraph(detail, x + 4, 391, 16, 17, MUTED)
+        self.text("← → で選ぶ   Enter で決定", 290, 469, 16, MUTED)
+        self.button((836, 455, 151, 38), "Esc 戻る", pygame.K_ESCAPE)
 
     def matchups(self, app: "App") -> None:
         self.veil()
@@ -1062,6 +1082,8 @@ class View:
                     self.button((603, y, 41, 34), "−", pygame.K_LEFT, index=index)
                     self.button((651, y, 41, 34), "＋", pygame.K_RIGHT, index=index)
                 self.text("← → / A D で選択中の項目を変更", 112, 464, 20, MUTED)
+                detail = "くわしく" if app.settings.detailed_explanations else "やさしく"
+                self.button((751, 134, 288, 39), f"F2 説明の詳しさ  {detail}", pygame.K_F2)
             elif scene != Scene.PAUSE:
                 self.button((112, footer + 31, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
                 self.adventure_status(app)
@@ -1072,7 +1094,9 @@ class View:
             else:
                 self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
                 self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation == "code_index":
+        if app.confirmation == "explanations":
+            self.explanations(app)
+        elif app.confirmation == "code_index":
             self.code_index(app)
         elif app.confirmation == "matchups":
             self.matchups(app)

@@ -79,7 +79,8 @@ class App:
         try:
             self.set_display()
         except pygame.error:
-            self.settings = Settings(bgm_volume=self.settings.bgm_volume)
+            self.settings = Settings(bgm_volume=self.settings.bgm_volume,
+                                     detailed_explanations=self.settings.detailed_explanations)
             self.set_display()
             self.notice = "保存されていた画面設定を適用できませんでした。"
         self.music = Music(self.settings.bgm_volume)
@@ -95,6 +96,7 @@ class App:
         self.settings_parent = Scene.TITLE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
+        self.explanation_choice = int(self.settings.detailed_explanations)
         self.index_section = 2
         self.index_entry = 0
         self.pause_click: tuple[int, int] | None = None
@@ -435,6 +437,9 @@ class App:
             self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を保存できませんでした。"
 
     def key(self, key: int) -> None:
+        if self.confirmation == "explanations":
+            self.explanation_key(key)
+            return
         if self.confirmation == "code_index":
             self.code_index_key(key)
             return
@@ -451,7 +456,12 @@ class App:
             return
 
         scene = self.game.scene
-        if key == pygame.K_F11 and scene in INDEX_SCENES:
+        if key == pygame.K_F2 and scene in (Scene.TITLE, Scene.SETTINGS):
+            self.navigation_key = None
+            self.notice = ""
+            self.explanation_choice = int(self.settings.detailed_explanations)
+            self.confirmation = "explanations"
+        elif key == pygame.K_F11 and scene in INDEX_SCENES:
             self.open_code_index()
         elif self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
             self.developer_parent = scene
@@ -624,8 +634,7 @@ class App:
             return
         if key == pygame.K_ESCAPE:
             if scene == Scene.SETTINGS:
-                index = self.pause_index(Scene.SETTINGS) if self.settings_parent == Scene.PAUSE else 2
-                self.switch(self.settings_parent, index)
+                self.close_settings()
             elif scene == Scene.PAUSE:
                 self.switch(Scene.FIELD)
             elif scene == Scene.DEVELOPER:
@@ -792,4 +801,18 @@ class App:
             if volume != self.settings.bgm_volume:
                 self.change_settings(replace(self.settings, bgm_volume=volume))
         elif confirm:
-            self.switch(self.settings_parent, 2)
+            self.close_settings()
+
+    def close_settings(self) -> None:
+        index = self.pause_index(Scene.SETTINGS) if self.settings_parent == Scene.PAUSE else 2
+        self.switch(self.settings_parent, index)
+
+    def explanation_key(self, key: int) -> None:
+        if key in (pygame.K_ESCAPE, pygame.K_F2):
+            self.confirmation = ""
+        elif key in DIRECTION:
+            self.explanation_choice = 1 - self.explanation_choice
+        elif key in (*CONFIRM_KEYS, pygame.K_1, pygame.K_2):
+            detailed = key == pygame.K_2 if key in (pygame.K_1, pygame.K_2) else bool(self.explanation_choice)
+            self.change_settings(replace(self.settings, detailed_explanations=detailed))
+            self.confirmation = ""

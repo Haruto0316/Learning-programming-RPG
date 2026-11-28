@@ -625,3 +625,29 @@ def test_code_index_repeat_stops_on_focus_loss_and_on_return_to_menu(editing_app
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     app.frame(NAVIGATION_DELAY)
     assert not app.confirmation and app.selection == 0
+
+
+def test_explanation_style_can_be_selected_from_title_and_persists(editing_app):
+    app = editing_app
+    app.editor.close()
+    app.switch(Scene.TITLE)
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_F2))
+    assert app.confirmation == "explanations"
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_2))
+    assert app.settings.detailed_explanations and not app.confirmation
+    restarted = App(app.storage)
+    assert restarted.settings.detailed_explanations
+    lesson = restarted.journal.lesson
+    assert "引数" in lesson.notes_for(True)[0]
+    assert "Hello" in lesson.notes_for(False)[0]
+
+    restarted.key(pygame.K_F2)
+    restarted.key(pygame.K_LEFT)
+    restarted.key(pygame.K_ESCAPE)
+    assert restarted.settings.detailed_explanations
+    restarted.key(pygame.K_F2)
+    restarted.key(pygame.K_LEFT)
+    restarted.key(pygame.K_RETURN)
+    assert not restarted.storage.load_settings().detailed_explanations
