@@ -13,6 +13,7 @@ import pygame
 from builder.missions import MISSIONS
 from core.game import MAX_HP, MAX_MP, Scene
 from editor.buffer import CodeBuffer
+from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, ELEMENT_NAMES
 from ui.journal import Page
@@ -72,8 +73,8 @@ def editor_bounds(scene: Scene) -> pygame.Rect:
     return EXAM_CODE_AREA if scene == Scene.LEARNING else CODE_AREA
 
 
-def menu_row(x: int, y: int, width: int, index: int) -> pygame.Rect:
-    return pygame.Rect(x, y + index * 55, width, 46)
+def menu_row(x: int, y: int, width: int, index: int, *, step: int = 55) -> pygame.Rect:
+    return pygame.Rect(x, y + index * step, width, step - 9)
 
 MAGE = (
     "....oo......", "...oggo.....", "...oggggo...", "..oggggggo..",
@@ -208,17 +209,18 @@ class View:
         caption = self.label(label, 17, GOLD if primary else INK)
         self.surface.blit(caption, caption.get_rect(center=rect.center))
 
-    def menu(self, options: tuple[str, ...], selected: int, x: int, y: int, width: int, *, code: bool = False) -> None:
+    def menu(self, options: tuple[str, ...], selected: int, x: int, y: int, width: int, *,
+             code: bool = False, step: int = 55) -> None:
         draw = self.code_text if code else self.text
         for index, label in enumerate(options):
-            row = menu_row(x, y, width, index)
+            row = menu_row(x, y, width, index, step=step)
             self.click_targets.append(ClickTarget(row, pygame.K_RETURN, index))
             row_y = row.y
             active = index == selected
             self.panel(row, "#254844" if active else PANEL)
             if active:
-                pygame.draw.rect(self.surface, GOLD, (x + 1, row_y + 8, 4, 30), border_radius=2)
-            draw(label, x + 20, row_y + 10, 23, GOLD if active else INK)
+                pygame.draw.rect(self.surface, GOLD, (x + 1, row_y + 8, 4, row.height - 16), border_radius=2)
+            draw(label, x + 20, row_y + (7 if step < 55 else 10), 22 if step < 55 else 23, GOLD if active else INK)
 
     def heading(self, title: str, subtitle: str) -> None:
         self.text(title, 112, 24, 30)
@@ -383,6 +385,7 @@ class View:
         self.text("↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
         self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
         self.button((704, 672, 161, 34), "F4 属性相性表", pygame.K_F4)
+        self.button((876, 672, 142, 34), "F11 コード図鑑", pygame.K_F11)
         self.button((1030, 672, 138, 34), "G 魔導書", pygame.K_g)
         if game.scene == Scene.RESULT:
             details = [game.result_quest] if game.result_quest else []
@@ -439,6 +442,7 @@ class View:
         self.text("詠唱コード" if in_battle else "コードエディター", 478, 110, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
         self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146, 18, MUTED)
+        self.button((609 if in_battle else 700, 104, 124, 33), "F11 図鑑", pygame.K_F11)
         if in_battle:
             self.button((740, 104, 156, 33), "F4 属性相性表", pygame.K_F4)
             self.button((908, 104, 112, 33), "F1 魔導書", pygame.K_F1)
@@ -512,6 +516,7 @@ class View:
             self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 9, 16, 15, TEAL)
         self.text(mission.filename, 478, 111, 24, GOLD)
         self.code_text(mission.signature, 478, 146, 17, TEAL)
+        self.button((710, 104, 124, 33), "F11 図鑑", pygame.K_F11)
         self.button((847, 104, 173, 33), "F4 書き方・魔法", pygame.K_F4)
         if builder.editor.active:
             self.code_area(app)
@@ -712,6 +717,7 @@ class View:
         lesson = journal.lesson
         topic = game.learning.topics[lesson.id]
         self.heading("魔導書", "学習と復習")
+        self.button((1030, 27, 138, 33), "F11 コード図鑑", pygame.K_F11)
         self.objective(app)
         self.panel((112, 90, 326, 579))
         self.panel((455, 90, 713, 579))
@@ -910,6 +916,53 @@ class View:
         self.text("同じ属性・無属性を含むその他の組み合わせは等倍です。", 279, 526, 17, MUTED)
         self.button((803, 559, 194, 36), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
 
+    def code_index(self, app: "App") -> None:
+        self.veil()
+        self.panel((100, 65, 1080, 591), "#162b36")
+        self.text("コード図鑑", 127, 83, 28, GOLD)
+        self.button((964, 84, 188, 36), "Esc / F11 閉じる", pygame.K_ESCAPE)
+        for index, label in enumerate(SECTIONS):
+            self.button((127 + index * 177, 131, 166, 39), f"{index + 1}  {label}", pygame.K_1 + index,
+                        primary=index == app.index_section)
+        self.text("↑ ↓ 選ぶ   ← → 分類を切り替える", 668, 143, 17, MUTED)
+
+        entries = ENTRIES[app.index_section]
+        selected = app.index_entry
+        start = selected // PAGE_SIZE * PAGE_SIZE
+        level = app.game.learning.level
+        elements = app.game.unlocked_elements
+        for index, entry in enumerate(entries[start:start + PAGE_SIZE], start):
+            row = pygame.Rect(127, 186 + (index - start) * 48, 343, 43)
+            self.panel(row, "#254844" if index == selected else PANEL)
+            self.click_targets.append(ClickTarget(row, pygame.K_RETURN, index))
+            self.code_text(entry.name, 145, row.y + 9, 18, GOLD if index == selected else INK)
+            if entry.requirement(level, elements):
+                self.text("未習得" if entry.element is None else "未解放", 402, row.y + 11, 15, MUTED)
+        end = min(start + PAGE_SIZE, len(entries))
+        self.text(f"{start + 1}–{end} / {len(entries)}", 128, 604, 16, MUTED)
+        if start:
+            self.button((233, 590, 111, 36), "PgUp 前へ", pygame.K_PAGEUP)
+        if end < len(entries):
+            self.button((354, 590, 115, 36), "PgDn 次へ", pygame.K_PAGEDOWN)
+
+        entry = entries[selected]
+        self.panel((492, 186, 660, 438), "#101e2b")
+        self.code_text(entry.name, 520, 210, 29, GOLD)
+        self.text(entry.kind, 520, 256, 17, TEAL)
+        requirement = entry.requirement(level, elements)
+        if requirement and entry.element is None:
+            self.paragraph(requirement, 520, 308, 29, 20)
+            return
+        self.paragraph(entry.description, 520, 295, 31, 19)
+        self.text("コードの例", 520, 369, 17, GOLD)
+        for index, line in enumerate(entry.example.splitlines()):
+            self.code_text(line, 520, 402 + index * 25, 19)
+        self.paragraph(entry.result, 520, 521, 32, 18)
+        if requirement:
+            self.paragraph(requirement, 520, 575, 33, 17, GOLD)
+        elif app.index_section == SECTIONS.index("記号"):
+            self.text("例で使う関数や書き方は、レッスンで覚えていきます。", 520, 583, 16, MUTED)
+
     def modal(self, title: str, confirm: str, *, cancel: bool = False, details: tuple[str, ...] = ()) -> None:
         self.veil()
         extra = 38 * len(details)
@@ -931,7 +984,7 @@ class View:
             details = ("薬草を使うとHPが18回復します。", "護符を装備すると反撃の被害が1減ります。",
                        "休むとHPとMPが全回復します。")
         elif game.scene == Scene.INVENTORY:
-            title = f"道具袋  {adventure.gold}G"
+            title = f"アイテム一覧  {adventure.gold}G"
             equipped = "装備中" if adventure.charm_equipped else "所持" if adventure.charm_owned else "未所持"
             details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", "薬草はHPを18回復します。")
         elif game.scene == Scene.SKILLS:
@@ -949,7 +1002,7 @@ class View:
             title = "メインクエ"
             side_status = ("達成済み・報酬受け取り済み" if adventure.side_reward else
                            "条件達成・報酬を受け取れます" if adventure.charm_equipped else "報酬  8Gと薬草1個")
-            details = (game.chapter, "サブクエ  旅支度（任意）", "商店で護符を買い、道具袋から装備しましょう。", side_status)
+            details = (game.chapter, "サブクエ  旅支度（任意）", "商店で護符を買い、アイテム一覧から装備しましょう。", side_status)
         self.text(title, 773, 156, 24, GOLD)
         y = 211
         for detail in details:
@@ -985,13 +1038,13 @@ class View:
         else:
             is_settings = scene == Scene.SETTINGS
             title = {Scene.SETTINGS: "設定", Scene.PAUSE: "旅のメニュー", Scene.QUESTS: "クエスト",
-                     Scene.INVENTORY: "道具袋・装備", Scene.SKILLS: "スキルツリー", Scene.SHOP: "村の商店",
+                     Scene.INVENTORY: "アイテム一覧", Scene.SKILLS: "スキルツリー", Scene.SHOP: "村の商店",
                      Scene.DEVELOPER: "開発者モード"}[scene]
             self.heading(title, app.game.chapter if scene != Scene.SETTINGS else "Code Grimoire")
             if not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
-            self.menu(app.options(scene), app.selection, 112, top, 594)
+            self.menu(app.options(scene), app.selection, 112, top, 594, step=48 if scene == Scene.PAUSE else 55)
             footer = top + len(app.options(scene)) * 55 + 17
             if scene == Scene.PAUSE:
                 _, label, description = app.pause_entries()[app.selection]
@@ -1019,7 +1072,9 @@ class View:
             else:
                 self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
                 self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation == "matchups":
+        if app.confirmation == "code_index":
+            self.code_index(app)
+        elif app.confirmation == "matchups":
             self.matchups(app)
         elif app.confirmation == "builder_guide":
             self.builder_guide(app)

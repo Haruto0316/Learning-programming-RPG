@@ -1,8 +1,10 @@
 from pathlib import Path
 
 from interpreter.evaluator import evaluate
+from learning.code_index import FUNCTIONS, SPELLS, SYMBOLS
 from learning.lessons import load_lessons
 from learning.progress import LearningProgress
+from magic.spells import ELEMENTS
 
 LESSONS = load_lessons(Path(__file__).resolve().parents[1] / "data" / "lessons" / "prologue.json")
 
@@ -12,6 +14,20 @@ def test_lesson_examples_match_the_output_shown_in_the_book():
         result = evaluate(lesson.sample, lesson.level)
         assert result.error is None
         assert result.output == lesson.sample_output
+
+
+def test_code_index_examples_and_unlock_information():
+    assert all(not entry.requirement(0, ()) for entry in SYMBOLS)
+    assert FUNCTIONS[0].requirement(0, ()) and not FUNCTIONS[0].requirement(1, ())
+    assert "ゲーム専用" in next(entry.kind for entry in FUNCTIONS if entry.name == "cast()")
+    for entry in FUNCTIONS:
+        if "RPG制作" not in entry.kind:
+            assert evaluate(entry.example, entry.level, "ice").error is None, entry.name
+    assert tuple(entry.element for entry in SPELLS) == ELEMENTS
+    assert "序章をクリア" in next(entry.requirement(0, ()) for entry in SPELLS if entry.element == "ice")
+    for entry in SPELLS:
+        assert not entry.requirement(1, ELEMENTS)
+        assert evaluate(entry.example, 1, elements=ELEMENTS).spell.element == entry.element
 
 
 def test_variable_exam_accepts_computed_values_but_requires_variable_use():

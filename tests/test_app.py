@@ -554,3 +554,27 @@ def test_pause_menu_requires_two_quick_clicks_on_the_same_row(editing_app, monke
     assert app.game.scene == Scene.PAUSE and app.selection == settings_index
     app.key(pygame.K_RETURN)
     assert app.game.scene == Scene.SETTINGS
+
+
+def test_code_index_is_available_before_lessons_and_preserves_battle_draft(editing_app):
+    app = editing_app
+    assert app.game.learning.level == 0
+    app.editor.insert('print("fire')
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_F11))
+    assert app.confirmation == "code_index" and app.index_section == 2
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_PAGEDOWN))
+    assert app.index_entry == 8
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.index == 10))
+    assert app.index_entry == 10
+    app.key(pygame.K_1)
+    assert (app.index_section, app.index_entry) == (0, 0)
+    app.key(pygame.K_2)
+    assert app.index_section == 1
+    app.key(pygame.K_F11)
+    assert not app.confirmation and app.editor.active
+    assert app.game.scene == Scene.BATTLE and app.game.battle.turn == 1
+    assert app.editor.code.text == 'print("fire'
+    assert app.options(Scene.PAUSE)[app.pause_index(Scene.INVENTORY)] == "アイテム一覧"

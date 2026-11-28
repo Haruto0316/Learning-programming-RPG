@@ -8,6 +8,7 @@ import pygame
 from audio.music import Music, track_for
 from builder.missions import MISSIONS
 from core.game import MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
+from learning.code_index import ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
@@ -30,11 +31,12 @@ ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
 PAUSE_PRIMARY = (
     (Scene.FIELD, "旅を続ける", "メニューを閉じて、今いる場所に戻ります。"),
     (Scene.QUESTS, "クエスト", "今の目的や、終わったおつかいを確認できます。"),
-    (Scene.INVENTORY, "道具袋・装備", "薬草で体力を回復したり、護符を身につけたりできます。"),
+    (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
     (Scene.SHOP, "商店（村）", "村のミラのそばで、薬草や護符を買ったり、休んだりできます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
     (Scene.BUILDER, "RPG制作", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
+    ("code_index", "コード図鑑", "関数の使い方、魔法の意味、コードで使う記号を調べられます。"),
 )
 PAUSE_SYSTEM = (
     (Scene.SETTINGS, "設定", "画面の大きさや、音楽の音量を変えます。"),
@@ -42,6 +44,8 @@ PAUSE_SYSTEM = (
     (Scene.TITLE, "タイトルへ", "最初の画面に戻ります。残したい旅の記録は先にセーブしてください。"),
 )
 PAUSE_DOUBLE_CLICK_MS = 450
+INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
+INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.LEARNING, Scene.CODE_EDITOR, Scene.BUILDER)
 
 
 class App:
@@ -84,6 +88,8 @@ class App:
         self.settings_parent = Scene.TITLE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
+        self.index_section = 2
+        self.index_entry = 0
         self.pause_click: tuple[int, int] | None = None
         self.journal_parent = Scene.FIELD
         self.journal_selection = 0
@@ -140,6 +146,8 @@ class App:
                 self.pause_click = None
                 self.active_editor.composition = ""
                 self.active_editor.release_input()
+            elif event.type == pygame.MOUSEWHEEL and self.confirmation == "code_index" and event.y:
+                self.code_index_key(pygame.K_UP if event.y > 0 else pygame.K_DOWN)
             elif self.active_editor.active and not self.confirmation:
                 self.editor_event(event)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -209,7 +217,9 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if self.game.scene == Scene.BUILDER and key in (
+        if key == pygame.K_F11 and not editor.composition:
+            self.open_code_index()
+        elif self.game.scene == Scene.BUILDER and key in (
             pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F4, pygame.K_F5,
             pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F10,
         ):
@@ -381,6 +391,9 @@ class App:
             self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を保存できませんでした。"
 
     def key(self, key: int) -> None:
+        if self.confirmation == "code_index":
+            self.code_index_key(key)
+            return
         if self.confirmation:
             if key in CONFIRM_KEYS:
                 if self.confirmation == "quit":
@@ -394,7 +407,9 @@ class App:
             return
 
         scene = self.game.scene
-        if self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
+        if key == pygame.K_F11 and scene in INDEX_SCENES:
+            self.open_code_index()
+        elif self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
             self.developer_parent = scene
             self.switch(Scene.DEVELOPER)
         elif scene == Scene.LEARNING:
@@ -489,6 +504,9 @@ class App:
                 return
         if target is None:
             return
+        if self.confirmation == "code_index" and target.index is not None:
+            self.index_entry = target.index
+            return
         if self.confirmation:
             self.key(target.key)
             return
@@ -524,11 +542,32 @@ class App:
         self.editor.release_input()
         self.confirmation = "matchups"
 
-    def pause_entries(self) -> tuple[tuple[Scene | None, str, str], ...]:
+    def open_code_index(self) -> None:
+        self.active_editor.release_input()
+        self.moving_key = None
+        self.pause_click = None
+        self.confirmation = "code_index"
+
+    def code_index_key(self, key: int) -> None:
+        if key in (pygame.K_ESCAPE, pygame.K_F11):
+            self.confirmation = ""
+        elif key in INDEX_TABS:
+            self.index_section = INDEX_TABS.index(key)
+            self.index_entry = 0
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d, pygame.K_TAB):
+            direction = -1 if key in (pygame.K_LEFT, pygame.K_a) else 1
+            self.index_section = (self.index_section + direction) % len(INDEX_TABS)
+            self.index_entry = 0
+        else:
+            offset = {pygame.K_UP: -1, pygame.K_DOWN: 1, pygame.K_w: -1, pygame.K_s: 1,
+                      pygame.K_PAGEUP: -PAGE_SIZE, pygame.K_PAGEDOWN: PAGE_SIZE}.get(key, 0)
+            self.index_entry = max(0, min(len(ENTRIES[self.index_section]) - 1, self.index_entry + offset))
+
+    def pause_entries(self) -> tuple[tuple[Scene | str | None, str, str], ...]:
         developer = ((Scene.DEVELOPER, "開発者メニュー", "章を移動したり、力をすべて覚えたりして、動作を確認できます。"),) if self.dev_mode else ()
         return (*PAUSE_PRIMARY, *developer, *PAUSE_SYSTEM)
 
-    def pause_index(self, target: Scene | None) -> int:
+    def pause_index(self, target: Scene | str | None) -> int:
         return next(index for index, (scene, _, _) in enumerate(self.pause_entries()) if scene == target)
 
     def menu_key(self, scene: Scene, key: int) -> None:
@@ -595,6 +634,8 @@ class App:
         target, _, _ = self.pause_entries()[self.selection]
         if target is None:
             self.save()
+        elif target == "code_index":
+            self.open_code_index()
         elif target == Scene.TITLE:
             self.confirmation = "title"
         elif target == Scene.DEVELOPER:

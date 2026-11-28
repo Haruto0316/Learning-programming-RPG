@@ -1,0 +1,100 @@
+"""コード図鑑の説明。記号は始めから、関数はレッスンに合わせて公開する。"""
+
+from dataclasses import dataclass
+
+from magic.spells import ADVANTAGE, BASIC_SPELLS, ELEMENT_NAMES, element_unlock_hint
+
+SECTIONS = ("関数・書き方", "魔法", "記号")
+LESSONS = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")
+PAGE_SIZE = 8
+
+
+@dataclass(frozen=True)
+class Entry:
+    name: str
+    kind: str
+    description: str
+    example: str
+    result: str
+    level: int = 0
+    element: str | None = None
+
+    def requirement(self, level: int, elements: tuple[str, ...]) -> str:
+        if self.element is not None and (level < self.level or self.element not in elements):
+            return element_unlock_hint(self.element)
+        if level < self.level:
+            return f"魔導書の「{LESSONS[self.level - 1]}」に合格すると使えます。"
+        return ""
+
+
+FUNCTIONS = (
+    Entry("print()", "Pythonの関数", "文字や数を画面に出します。かっこの中に出したいものを書きます。",
+          'print("こんにちは")', "画面に「こんにちは」と出ます。", 1),
+    Entry("cast()", "ゲーム専用の関数・戦闘", "威力を決めて魔法を使います。かっこの左に魔法名、右に1〜30の数を書きます。",
+          'cast("fire", 10)', "威力10の火の魔法を使います。", 2),
+    Entry("int()", "Pythonの関数", "小数点のない数に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
+          'print(int("12") + 3)', "画面に15と出ます。", 2),
+    Entry("float()", "Pythonの関数", "小数を使える形に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
+          'print(float("1.5") + 2)', "画面に3.5と出ます。", 2),
+    Entry("str()", "Pythonの関数", "数などを文字に変えます。かっこの中に、文字にしたいものを書きます。",
+          'print("HP " + str(12))', "画面に「HP 12」と出ます。", 2),
+    Entry("変数", "値につける名前", "計算の答えなどを名前で覚えておけます。あとからその名前で値を使えます。",
+          "power = 7 * 2\nprint(power)", "power が覚えた14が画面に出ます。", 2),
+    Entry("if / elif / else", "Pythonの書き方", "「もし当てはまるなら」と調べます。次の条件は elif、残りの場合は else です。",
+          'if 5 < 10:\n    print("少ない")\nelse:\n    print("多い")', "画面に「少ない」と出ます。", 3),
+    Entry("and / or / not", "Pythonの書き方", "and は両方、or はどちらか一方でも、not は反対です。",
+          "print(3 > 1 and 5 > 2)", "両方とも当てはまるので True と出ます。", 3),
+    Entry("True / False", "Pythonの値", "True は当てはまる、False は当てはまらないという意味です。",
+          "print(4 == 5)", "4と5は違うので False と出ます。", 3),
+    Entry("enemy.element", "ゲーム専用の情報・戦闘", "いま戦っている相手の属性を調べるときに使います。",
+          'print(enemy.element == "ice")', "相手が氷なら True、ほかの属性なら False と出ます。", 3),
+    Entry("def / return", "Pythonの書き方・RPG制作", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
+          'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
+    Entry("min() / max()", "Pythonの関数・RPG制作", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
+          "max(0, -3)", "0と-3のうち大きい0が答えです。", 2),
+)
+
+SPELLS = tuple(
+    Entry(element, f"ゲーム専用の魔法名・{name}", f"{element}は{name}の魔法を表します。戦闘でこの文字を出すと発動します。",
+          f'print("{element}")',
+          f"威力{BASIC_SPELLS[element].damage}・基本MP{BASIC_SPELLS[element].mp}。{ELEMENT_NAMES[ADVANTAGE[element]]}の相手に有利です。",
+          1, element)
+    for element, name in ELEMENT_NAMES.items()
+)
+
+SYMBOLS = (
+    Entry("( )", "丸かっこ", "関数に渡すものを囲みます。計算では先に計算する部分を囲みます。",
+          'print("星")\n(2 + 3) * 4', "星を表示します。下の式は足し算が先なので20になります。"),
+    Entry('\"  \'', "文字を囲む記号", "文字の両側に同じ種類の記号を書きます。半角の記号を使います。",
+          'print("空")\nprint(\'空\')', "どちらも「空」と出ます。"),
+    Entry(",", "コンマ", "かっこの中にいくつかのものを書くとき、その間を区切ります。",
+          'print("HP", 12)', "画面に「HP 12」と出ます。"),
+    Entry("#", "メモの印", "この印から行の終わりまでは、自分向けのメモになります。",
+          'print("森")  # 地名', "画面には「森」だけが出ます。"),
+    Entry("= ／ ==", "覚えさせる ／ 同じか調べる", "1つの = は名前に値を覚えさせます。2つつなげた == は左右が同じかを調べます。",
+          "hp = 12\nprint(hp == 12)", "hp は12です。同じなので True と出ます。"),
+    Entry("!= < <= > >=", "くらべる記号", "!= は違う、< はより小さい、<= は以下、> はより大きい、>= は以上です。",
+          "print(4 <= 4)\nprint(4 != 4)", "順に True と False が出ます。"),
+    Entry("+ - *", "足す・引く・かける", "* はかけ算です。+ は文字をつなぐときにも使えます。",
+          'print(2 + 3 * 4)\nprint("星" + "の森")', "順に14と「星の森」が出ます。"),
+    Entry("/ // %", "割る・商・余り", "/ は普通の割り算、// は商を小さい整数に丸める割り算、% は余りです。",
+          "print(7 / 3)\nprint(7 // 3)\nprint(7 % 3)", "7÷3の答え、整数の商2、余り1が順に出ます。"),
+    Entry(": と行頭の空白", "次の行を右にずらす印", "if や def の行の最後に : を書きます。その中の命令は行の先頭に空白4つを書きます。",
+          'if 2 < 3:\n    print("合っている")', "条件に合うと、右にずらした行が動きます。"),
+    Entry(".", "点", "1.5 のように小数を書くときや、enemy.element のように情報を取り出すときに使います。",
+          "print(1.5)", "画面に1.5と出ます。"),
+    Entry("_", "下線", "英語の名前を読みやすく区切ります。名前の途中で使えます。",
+          "max_hp = 20\nprint(max_hp)", "max_hp が覚えた20が出ます。"),
+    Entry("\\", "バックスラッシュ", "文字の中で特別な印に使います。\\n と書くと、その場所が改行になります。",
+          'print("上\\n下")', "上と下が別々の行に出ます。"),
+    Entry("[ ]", "角かっこ・Pythonの紹介", "Python では、いくつかの値をひとつのリストにまとめるときに使います。",
+          '["薬草", "護符"]', "薬草と護符のリストです。このゲームのコードではリストは使えません。"),
+    Entry("{ }", "波かっこ・Pythonの紹介", "Python では、名前と値を組にしてまとめる辞書などに使います。",
+          '{"hp": 20}', "hp と20を組にした辞書です。このゲームのコードでは辞書は使えません。"),
+    Entry(";", "セミコロン", "Python では、同じ行に書いた2つの命令を区切ります。ふだんは行を分けると読みやすくなります。",
+          'print("上"); print("下")', "順に「上」と「下」が出ます。"),
+    Entry("**", "累乗・Pythonの紹介", "同じ数を何回かかけるときに使います。右にかける回数を書きます。",
+          "2 ** 3", "2を3回かけて8になります。このゲームのコードでは ** は使えません。"),
+)
+
+ENTRIES = (FUNCTIONS, SPELLS, SYMBOLS)

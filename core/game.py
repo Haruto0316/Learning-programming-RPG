@@ -316,7 +316,7 @@ class Game:
         if self.adventure.side_reward:
             return "報酬は受け取り済みです。"
         if not self.adventure.charm_equipped:
-            return "護りの護符を買い、道具袋から装備しましょう。"
+            return "護りの護符を買い、アイテム一覧から装備しましょう。"
         self.adventure.side_reward = True
         self.adventure.gold = min(10000, self.adventure.gold + 8)
         self.adventure.herbs = min(99, self.adventure.herbs + 1)
