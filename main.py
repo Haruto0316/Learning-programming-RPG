@@ -3,6 +3,8 @@
 import argparse
 import multiprocessing
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
@@ -15,6 +17,9 @@ if __name__ == "__main__":
     import pygame
 
     from audio.music import Track
+    from builder.engine import verify
+    from builder.missions import FALLBACKS
+    from builder.project import Projects
     from interpreter.worker import execute
     from ui.app import App
 
@@ -29,6 +34,11 @@ if __name__ == "__main__":
             outcome = execute('print("fire")')
             if outcome.spell is None:
                 raise RuntimeError(outcome.error)
+            reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
+            if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
+                raise RuntimeError(reports)
+            with TemporaryDirectory() as directory:
+                Projects(Path(directory)).export(FALLBACKS)
         finally:
             pygame.quit()
     else:

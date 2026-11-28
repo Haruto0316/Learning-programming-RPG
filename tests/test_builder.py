@@ -1,0 +1,93 @@
+"""制作モードのテスト、保存、実際の独立起動。"""
+
+import subprocess
+import sys
+from zipfile import ZipFile
+
+import pygame
+
+from builder.engine import verify
+from builder.project import Projects
+from core.game import Scene
+from learning.lessons import COMPLETED_STEP
+from persistence.storage import Storage
+from ui.app import App
+
+TITLE = 'def title():\n    return "星の塔"\n'
+DAMAGE = "def damage(hp, amount):\n    reduced = hp - max(amount, 0)\n    return max(reduced, 0)\n"
+RESULT = ('def battle_result(hero_hp, enemy_hp):\n    if hero_hp > 0 and enemy_hp <= 0:\n'
+          '        return "victory"\n    if hero_hp <= 0:\n        return "defeat"\n    return "ongoing"\n')
+
+
+def test_builder_validates_full_tree_and_integration():
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT))), preview=True)
+    assert len(reports) == 4 and all(report.passed for report in reports)
+    assert "星の塔" in reports[-1].output and "冒険クリア" in reports[-1].output
+    rejected = verify(((2, RESULT + "    import math\n"),))[0]
+    assert rejected.error.kind == "使用不可"
+    rejected = verify(((0, 'def title():\n    return str(5)\n'),))[0]
+    assert rejected.error.kind == "使用不可"
+    rejected = verify(((1, "def damage(hp, amount):\n    return hp - amount\n"),))[0]
+    assert rejected.error.kind == "テスト不合格" and "期待" in rejected.output
+
+
+def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    app = App(Storage(tmp_path))
+    try:
+        app.game.new_game()
+        app.switch(Scene.PAUSE, app.pause_index(Scene.BUILDER))
+        app.key(pygame.K_RETURN)
+        assert app.game.scene == Scene.BUILDER and not app.active_editor.active
+        app.key(pygame.K_F7)
+        assert "名前のない冒険" in app.active_editor.output
+        app.key(pygame.K_F8)
+        assert not app.builder.store.exports.exists()
+        app.key(pygame.K_ESCAPE)
+        for topic in app.game.learning.topics.values():
+            topic.step = COMPLETED_STEP
+        app.key(pygame.K_RETURN)
+        assert app.active_editor.active
+
+        def edit(source):
+            editor = app.active_editor
+            editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
+            editor.insert(source)
+
+        for index, source in enumerate((TITLE, DAMAGE, RESULT)):
+            app.frame(0)
+            target = next(target for target in app.view.click_targets if target.index == index)
+            app.click(target.rect.center)
+            edit(source)
+            app.editor_key(pygame.K_F5, 0)
+            assert app.builder.project.modules[index].accepted == source
+        edit("def battle_result(hero_hp, enemy_hp):\n    return")
+        app.editor_key(pygame.K_F5, 0)
+        assert app.active_editor.error is not None
+        store = Projects(tmp_path)
+        restored = store.load()
+        assert restored.modules[2].accepted == RESULT
+        assert restored.modules[2].draft.endswith("return")
+        assert restored.modules[2].history[0] == RESULT
+        app.editor_key(pygame.K_F10, 0)
+        assert app.active_editor.code.text == RESULT
+        app.editor_key(pygame.K_F8, 0)
+        path, = store.exports.glob("*.zip")
+    finally:
+        pygame.quit()
+
+    extracted = tmp_path / "standalone"
+    with ZipFile(path) as archive:
+        assert archive.read("presentation.py").decode("utf-8") == TITLE
+        assert archive.read("outcome.py").decode("utf-8") == RESULT
+        archive.extractall(extracted)
+    run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
+                         input="2\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
+    assert "星の塔" in run.stdout and "冒険クリア" in run.stdout
+    subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
+                   capture_output=True, timeout=15, check=True)
+    subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)
+    run = subprocess.run([sys.executable, "-X", "utf8", "my-rpg.pyz"], cwd=extracted, input="2\n" * 10,
+                         text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
+    assert "ゲームオーバー" in run.stdout

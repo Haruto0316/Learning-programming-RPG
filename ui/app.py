@@ -6,9 +6,11 @@ from pathlib import Path
 import pygame
 
 from audio.music import Music, track_for
+from builder.missions import MISSIONS
 from core.game import MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
+from ui.builder import Builder
 from ui.journal import Journal, Page
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
 from ui.view import LOGICAL_SIZE, View, editor_bounds
@@ -29,6 +31,7 @@ PAUSE_PRIMARY = (
     (Scene.FIELD, "旅を続ける"), (Scene.QUESTS, "クエスト"),
     (Scene.INVENTORY, "道具袋・装備"), (Scene.SKILLS, "スキルツリー"),
     (Scene.SHOP, "商店（村）"), (Scene.CODE_EDITOR, "コードを書く"),
+    (Scene.BUILDER, "RPG制作"),
 )
 PAUSE_SYSTEM = ((Scene.SETTINGS, "設定"), (None, "セーブ"), (Scene.TITLE, "タイトルへ"))
 
@@ -45,6 +48,7 @@ class App:
         self.storage = storage
         self.editor = SpellInput(self.storage)
         self.menu_editor = SpellInput(self.storage)
+        self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
         pygame.key.stop_text_input()
@@ -83,6 +87,8 @@ class App:
             return self.journal.editor
         if self.game.scene == Scene.CODE_EDITOR:
             return self.menu_editor
+        if self.game.scene == Scene.BUILDER:
+            return self.builder.editor
         return self.editor
 
     def set_display(self) -> None:
@@ -193,7 +199,13 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if self.game.scene == Scene.CODE_EDITOR and key == pygame.K_ESCAPE:
+        if self.game.scene == Scene.BUILDER and key in (
+            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F5,
+            pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F10,
+        ):
+            if not editor.composition or key == pygame.K_ESCAPE:
+                self.builder_key(key)
+        elif self.game.scene == Scene.CODE_EDITOR and key == pygame.K_ESCAPE:
             editor.close()
             self.switch(Scene.PAUSE, self.pause_index(Scene.CODE_EDITOR))
         elif self.game.scene == Scene.BATTLE and key == pygame.K_F4 and not editor.composition:
@@ -361,7 +373,8 @@ class App:
         if self.confirmation:
             if key in CONFIRM_KEYS:
                 if self.confirmation == "quit":
-                    self.running = False
+                    if self.game.scene != Scene.BUILDER or self.builder.finish_edit():
+                        self.running = False
                 elif self.confirmation == "title":
                     self.switch(Scene.TITLE)
                 self.confirmation = ""
@@ -375,6 +388,8 @@ class App:
             self.switch(Scene.DEVELOPER)
         elif scene == Scene.LEARNING:
             self.journal_key(key)
+        elif scene == Scene.BUILDER:
+            self.builder_key(key)
         elif key == pygame.K_g and scene in (Scene.FIELD, Scene.BATTLE):
             self.open_journal()
         elif scene == Scene.BATTLE and key == pygame.K_F4:
@@ -456,6 +471,9 @@ class App:
             self.key(target.key)
             return
 
+        if self.game.scene == Scene.BUILDER and target.index is not None:
+            self.builder.select(target.index, self.game.learning.level)
+            return
         if self.game.scene == Scene.LEARNING:
             if self.journal.searching and (target.index is not None or target.key not in (pygame.K_RETURN, pygame.K_ESCAPE)):
                 self.journal_key(pygame.K_RETURN)
@@ -565,7 +583,32 @@ class App:
                 self.settings_parent = Scene.PAUSE
             elif target == Scene.CODE_EDITOR:
                 self.menu_editor.start()
+            elif target == Scene.BUILDER:
+                self.builder.open(self.game.learning.level)
             self.switch(target)
+
+    def builder_key(self, key: int) -> None:
+        builder = self.builder
+        level = self.game.learning.level
+        if key == pygame.K_ESCAPE:
+            if builder.finish_edit():
+                self.switch(Scene.PAUSE, self.pause_index(Scene.BUILDER))
+        elif key in (pygame.K_F2, pygame.K_F3):
+            offset = 1 if key == pygame.K_F3 else -1
+            builder.select((builder.index + offset) % len(MISSIONS), level)
+        elif key in (pygame.K_F7, pygame.K_F8):
+            builder.preview(level, export=key == pygame.K_F8)
+        elif builder.editor.active:
+            if key == pygame.K_F1:
+                builder.hint = builder.hint % len(MISSIONS[builder.index].hints) + 1
+            elif key == pygame.K_F5:
+                builder.test(level)
+            elif key == pygame.K_F6:
+                builder.editor.clear_result()
+                if builder.persist():
+                    builder.editor.message = "この制作ファイルの下書きを保存しました。"
+            elif key == pygame.K_F10:
+                builder.restore_history()
 
     def close_developer(self) -> None:
         index = self.pause_index(Scene.DEVELOPER) if self.developer_parent == Scene.PAUSE else 0

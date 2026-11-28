@@ -38,7 +38,7 @@ def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str
     if scene == Scene.RESULT:
         return Track.VICTORY if won_battle else Track.DEFEAT
     if scene in (Scene.FIELD, Scene.DIALOGUE, Scene.PAUSE, Scene.QUESTS, Scene.INVENTORY,
-                 Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR):
+                 Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR, Scene.BUILDER):
         return {"archive": Track.ARCHIVE, "ice": Track.FROST}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 

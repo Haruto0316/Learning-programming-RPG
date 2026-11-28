@@ -1,0 +1,165 @@
+"""制作コードのテスト。許可した関数だけを専用ワーカーで評価する。"""
+
+import ast
+import json
+from dataclasses import asdict, dataclass
+from multiprocessing.connection import Connection
+
+from builder.missions import MISSIONS, Mission
+from builder.runtime import ENEMY_HP, HERO_HP, advance
+from interpreter.evaluator import Diagnostic, Evaluator, Rejected, Value, fail, read_source
+from interpreter.limits import apply_memory_limit
+from interpreter.worker import bounded_request
+
+ALLOWED = (
+    ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.If, ast.Assign, ast.Name,
+    ast.Load, ast.Store, ast.Constant, ast.Call, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
+    ast.FloorDiv, ast.Mod, ast.UnaryOp, ast.UAdd, ast.USub, ast.Not,
+    ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.BoolOp, ast.And, ast.Or,
+)
+FUNCTIONS = {"min": min, "max": max}
+
+
+class ProjectEvaluator(Evaluator):
+    def __init__(self, tree: ast.Module, mission: Mission) -> None:
+        super().__init__(mission.level)
+        self.validate_tree(tree)
+        if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
+            fail("関数の書き方", tree, f"def {mission.signature}: で始めます。", "このファイルには課題の関数を1つ書きます。")
+        function = tree.body[0]
+        args = function.args
+        if (function.name != mission.function or tuple(arg.arg for arg in args.args) != mission.parameters
+                or args.posonlyargs or args.kwonlyargs or args.defaults or args.vararg or args.kwarg
+                or function.decorator_list or function.returns or function.type_params
+                or any(arg.annotation for arg in args.args)):
+            fail("関数の書き方", function, f"1行目を def {mission.signature}: にします。", "ひな形の関数名とかっこの中身を使います。")
+        for node in ast.walk(tree):
+            if not isinstance(node, ALLOWED):
+                self.unsupported(node)
+            if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS):
+                self.unsupported(node)
+            if isinstance(node, ast.Assign) and (len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name)):
+                self.unsupported(node)
+            if isinstance(node, ast.Name) and (node.id.startswith("_") or
+                    isinstance(node.ctx, ast.Store) and node.id in FUNCTIONS):
+                self.unsupported(node)
+        self.function = function
+        self.parameters = mission.parameters
+
+    def invoke(self, *inputs: int) -> Value:
+        self.values = dict(zip(self.parameters, inputs))
+        found, value = self.return_value(self.function.body)
+        if not found:
+            fail("戻り値がありません", self.function, "すべての場合で return を使って答えを返してください。", "条件が成り立たない場合も確認します。")
+        return value
+
+    def return_value(self, statements: list[ast.stmt]) -> tuple[bool, Value]:
+        for statement in statements:
+            self.tick(statement)
+            if isinstance(statement, ast.Return):
+                return True, self.value(statement.value) if statement.value is not None else None
+            if isinstance(statement, ast.If):
+                self.require(3, statement)
+                found, value = self.return_value(statement.body if self.value(statement.test) else statement.orelse)
+                if found:
+                    return True, value
+            else:
+                super().statements([statement])
+        return False, None
+
+    def value(self, node: ast.expr) -> Value:
+        if isinstance(node, ast.Call):
+            self.tick(node)
+            self.require(2, node)
+            if len(node.args) != 2:
+                fail("引数の数", node, "min() と max() には数を2つ渡します。", "例  max(0, amount)")
+            first, second = (self.value(arg) for arg in node.args)
+            if type(first) is not int or type(second) is not int:
+                fail("値の種類", node, "min() と max() には整数を渡します。", "例  max(0, amount)")
+            return FUNCTIONS[node.func.id](first, second)
+        return super().value(node)
+
+    @staticmethod
+    def unsupported(node: ast.AST) -> None:
+        fail("使用不可", node, "この構文は制作モードのプレビューで使えません。", "課題のひな形、計算、条件分岐、return を使います。")
+
+
+@dataclass(frozen=True)
+class Report:
+    summary: str
+    output: str = ""
+    error: Diagnostic | None = None
+
+    @property
+    def passed(self) -> bool:
+        return self.error is None
+
+
+def _verify(index: int, source: bytes) -> Report:
+    mission = MISSIONS[index]
+    try:
+        evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission)
+        if index == 0:
+            name = evaluator.invoke()
+            if type(name) is not str or not name.strip() or len(name) > 24 or not name.isprintable():
+                return Report("タイトルを確認してください。", error=Diagnostic(
+                    "テスト不合格", None, "タイトルは1〜24文字の文字列にします。", "半角の引用符でゲーム名を囲みます。"))
+            return Report("タイトルの表示に合格しました。", name)
+        for inputs, expected in mission.cases:
+            actual = evaluator.invoke(*inputs)
+            if type(actual) is not type(expected) or actual != expected:
+                call = f"{mission.function}{inputs}"
+                return Report("テストが不合格でした。", f"{call}\n結果 {str(actual)[:30]}\n期待 {expected}",
+                              Diagnostic("テスト不合格", None, f"{call} の答えを確認しましょう。", f"期待する値は {expected!r} です。"))
+        return Report(f"全{len(mission.cases)}件に合格しました。", "\n".join(
+            f"{mission.function}{inputs} → {expected}" for inputs, expected in mission.cases))
+    except Rejected as error:
+        return Report("コードを確認してください。", error=error.diagnostic)
+    except SyntaxError as error:
+        return Report("コードを確認してください。", error=Diagnostic(
+            "SyntaxError", error.lineno, "Pythonの書き方に誤りがあります。", "かっこ、引用符、コロン、字下げを確認します。"))
+
+
+def _preview(sources: tuple[tuple[int, bytes], ...]) -> Report:
+    title, damage, outcome = tuple(
+        ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index]).invoke
+        for index, source in sources)
+    try:
+        hero, enemy = HERO_HP, ENEMY_HP
+        lines = [title(), f"あなた HP {hero} ／ スライム HP {enemy}"]
+        for guarding, expected in zip((True, False, False), ((18, 12, "ongoing"), (14, 6, "ongoing"), (14, 0, "victory"))):
+            hero, enemy, state = advance(hero, enemy, guarding, damage, outcome)
+            if (hero, enemy, state) != expected:
+                break
+            lines.append(f"{'防御' if guarding else '攻撃'}  自分 {hero} ／ スライム {enemy}")
+        else:
+            lines.append("スライムを倒した。冒険クリア！")
+            return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
+    except Rejected:
+        pass
+    return Report("戦闘の統合テストに不合格でした。", error=Diagnostic(
+        "統合テスト不合格", None, "防御と2回の攻撃で勝利する流れを確認できません。", "ダメージ計算と勝敗判定を確認してください。"))
+
+
+def _worker(sources: tuple[tuple[int, bytes], ...], preview: bool, outbound: Connection) -> None:
+    with outbound:
+        apply_memory_limit()
+        reports = tuple(_verify(index, source) for index, source in sources)
+        if preview and all(report.passed for report in reports):
+            reports = (*reports, _preview(sources))
+        outbound.send_bytes(json.dumps({"reports": [asdict(report) for report in reports]}).encode("ascii"))
+
+
+def verify(sources: tuple[tuple[int, str], ...], *, preview: bool = False) -> tuple[Report, ...]:
+    try:
+        data = bounded_request(_worker, (tuple((index, read_source(source)) for index, source in sources), preview))
+    except Rejected as error:
+        return (Report("コードを確認してください。", error=error.diagnostic),)
+    except TimeoutError:
+        return (Report("テストは時間の上限に達しました。", error=Diagnostic(
+            "実行制限", None, "制作コードの計算に時間がかかりました。", "式や文を短くして、もう一度テストしてください。")),)
+    except (OSError, EOFError, ValueError):
+        return (Report("評価ワーカーの結果を取得できませんでした。", error=Diagnostic(
+            "実行環境エラー", None, "制作コードのテストを終了しました。", "もう一度テストを押してください。")),)
+    return tuple(Report(row["summary"], row["output"], Diagnostic(**row["error"]) if row["error"] else None)
+                 for row in data["reports"])

@@ -31,6 +31,7 @@ class Scene(Enum):
     QUESTS = auto()
     DEVELOPER = auto()
     CODE_EDITOR = auto()
+    BUILDER = auto()
 
 
 class Action(Enum):

@@ -1,0 +1,160 @@
+"""制作プロジェクトのローカル保存とソースのZIP書き出し。"""
+
+from dataclasses import asdict, dataclass, field
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from builder.missions import MISSIONS
+from interpreter.evaluator import Rejected, read_source
+from persistence.storage import VERSION, StorageError, _atomic_write, _encode, _read
+
+HISTORY_LIMIT = 4
+
+ENTRY_POINT = """from presentation import title
+from combat import damage
+from outcome import battle_result
+from runtime import play
+
+
+if __name__ == "__main__":
+    play(title, damage, battle_result)
+"""
+
+
+@dataclass
+class Module:
+    draft: str
+    accepted: str | None = None
+    history: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Project:
+    modules: list[Module] = field(default_factory=lambda: [Module(mission.starter) for mission in MISSIONS])
+    revision: int = 0
+
+    def update(self, index: int, source: str, *, passed: bool = False) -> None:
+        module = self.modules[index]
+        if source != module.draft:
+            module.history = [module.draft, *module.history][:HISTORY_LIMIT]
+            module.draft = source
+        if passed:
+            module.accepted = source
+
+
+class Projects:
+    def __init__(self, user_dir: Path) -> None:
+        self.user_dir = user_dir
+        self.directory = user_dir / "projects"
+        self.path = self.directory / "project.json"
+        self.exports = self.directory / "exports"
+
+    def check_paths(self, path: Path) -> None:
+        for parent in (path, *path.parents):
+            if parent == self.user_dir:
+                break
+            if parent.is_symlink() or parent.is_junction():
+                raise StorageError("制作フォルダーに外部を指すリンクが含まれています。")
+
+    def load(self) -> Project:
+        self.check_paths(self.path)
+        try:
+            data, _ = _read(self.path, 512 * 1024)
+        except FileNotFoundError:
+            return Project()
+        revision, modules = data.get("revision"), data.get("modules")
+        if (data.get("project_id") != "starter-rpg" or data.get("template_version") != 1
+                or type(revision) is not int or not 0 <= revision < 10**9
+                or not isinstance(modules, list) or len(modules) != len(MISSIONS)):
+            raise StorageError("制作プロジェクトの形式を確認できません。")
+        restored = []
+        for row in modules:
+            if not isinstance(row, dict):
+                raise StorageError("制作ファイルの形式を確認できません。")
+            draft, accepted, history = (row.get(key) for key in ("draft", "accepted", "history"))
+            if not isinstance(history, list) or len(history) > HISTORY_LIMIT:
+                raise StorageError("編集履歴の形式を確認できません。")
+            for source in (draft, *history, *(() if accepted is None else (accepted,))):
+                if not isinstance(source, str):
+                    raise StorageError("保存したコードの形式を確認できません。")
+                try:
+                    read_source(source)
+                except Rejected as error:
+                    raise StorageError("保存したコードの形式を確認できません。") from error
+            restored.append(Module(draft, accepted, history))
+        return Project(restored, revision)
+
+    def save(self, project: Project) -> None:
+        if project.revision != self.load().revision:
+            raise StorageError("別の画面で保存されています。制作モードを入り直してください。")
+        revision = project.revision + 1
+        _atomic_write(self.path, _encode({"version": VERSION, "project_id": "starter-rpg", "template_version": 1,
+                                         "revision": revision, "modules": [asdict(module) for module in project.modules]}))
+        project.revision = revision
+
+    def export(self, sources: tuple[str, ...]) -> Path:
+        path = self.exports / f"my-rpg-{uuid4().hex[:10]}.zip"
+        self.check_paths(path)
+        archive_bytes = BytesIO()
+        with ZipFile(archive_bytes, "w", ZIP_DEFLATED) as archive:
+            for mission, source in zip(MISSIONS, sources, strict=True):
+                archive.writestr(mission.filename, source)
+            archive.writestr("main.py", ENTRY_POINT)
+            archive.write(Path(__file__).with_name("runtime.py"), "runtime.py")
+            archive.writestr("test_game.py", export_tests())
+            archive.writestr("README.md", "# 自作テキストRPG\n\nPython 3.12以上で動きます。\n"
+                             "\n展開したフォルダーで `python main.py` を実行します。\n"
+                             "\n`python -m unittest` でテストを実行できます。\n"
+                             "\n`python build.py` で配布用のPythonアプリを作れます。"
+                             "起動は `python my-rpg.pyz` です。\n")
+            archive.writestr("requirements.txt", "# Python標準ライブラリのみ\n")
+            archive.writestr("LICENSE_NOTICE.md", "# 配布時のライセンス\n\n外部の素材や依存パッケージは含まれません。"
+                             "公開する場合は制作者がコードの配布条件を明記してください。\n")
+            archive.writestr("build.py", build_script())
+        _atomic_write(path, archive_bytes.getvalue())
+        return path
+
+
+def build_script() -> str:
+    files = ("runtime.py", *(mission.filename for mission in MISSIONS))
+    return f"""from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parent
+    with ZipFile(root / "my-rpg.pyz", "w", ZIP_DEFLATED) as archive:
+        archive.write(root / "main.py", "__main__.py")
+        for name in {files!r}:
+            archive.write(root / name, name)
+"""
+
+
+def export_tests() -> str:
+    return f"""import unittest
+
+from combat import damage
+from outcome import battle_result
+from presentation import title
+from runtime import advance
+
+
+class GameTests(unittest.TestCase):
+    def test_title(self):
+        self.assertTrue(title().strip())
+        self.assertLessEqual(len(title()), 24)
+
+    def test_rules(self):
+        for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r})):
+            for inputs, expected in cases:
+                with self.subTest(function=function.__name__, inputs=inputs):
+                    self.assertEqual(function(*inputs), expected)
+
+    def test_battle(self):
+        hero, enemy = 20, 12
+        for guarding in (True, False, False):
+            hero, enemy, result = advance(hero, enemy, guarding, damage, battle_result)
+        self.assertEqual((hero, enemy, result), (14, 0, "victory"))
+"""

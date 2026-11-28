@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
+from builder.missions import MISSIONS
 from core.game import MAX_HP, MAX_MP, Scene
 from editor.buffer import CodeBuffer
 from learning.lessons import Lesson
@@ -62,6 +63,8 @@ def click_context(app: "App") -> tuple:
         journal = app.journal
         step = app.game.learning.topics[journal.lesson.id].step
         return scene, app.confirmation, journal.page, journal.index, step, journal.searching, journal.entries(app.game)
+    if scene == Scene.BUILDER:
+        return scene, app.confirmation, app.builder.index, app.builder.editor.active
     return scene, app.confirmation, app.active_editor.active
 
 
@@ -473,18 +476,68 @@ class View:
             printable = "".join(char if char.isprintable() else " " for char in line)
             self.code_text(printable, 535, y, 17)
 
+    def builder(self, app: "App") -> None:
+        builder = app.builder
+        project = builder.project
+        self.heading("RPG制作", "テキストRPG")
+        self.panel((112, 90, 326, 579))
+        self.panel((455, 90, 713, 579))
+        self.button((1032, 104, 113, 33), "Esc 戻る", pygame.K_ESCAPE)
+        if project is None:
+            self.paragraph(builder.editor.message, 478, 184, 30, 21, GOLD)
+            return
+
+        level = app.game.learning.level
+        completed = sum(module.accepted is not None for module in project.modules)
+        self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
+        self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
+        for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
+            box = pygame.Rect(132, 177 + 67 * index, 286, 59)
+            current = index == builder.index
+            self.panel(box, "#254844" if current else PANEL)
+            self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
+            self.code_text(mission.filename, 149, box.top + 9, 17, GOLD if current else INK)
+            status = "未解放" if level < mission.level else "合格" if module.accepted is not None else "未完成"
+            self.text(f"{mission.label}  ／  {status}", 149, box.top + 32, 15, MUTED)
+
+        mission = MISSIONS[builder.index]
+        self.text("このファイルの課題", 134, 392, 18, GOLD)
+        y = self.paragraph(mission.task, 134, 420, 16, 17)
+        if builder.hint:
+            self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 19, 16, 16, TEAL)
+        self.text(mission.filename, 478, 111, 24, GOLD)
+        self.code_text(mission.signature, 478, 146, 17, TEAL)
+        if builder.editor.active:
+            self.code_area(app)
+        else:
+            self.panel(CODE_AREA, "#101e2b")
+            lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[mission.level - 1]
+            self.text(f"解放条件  「{lesson}」に合格", 501, 209, 19, MUTED)
+
+        self.spell_status(app)
+        controls = ((pygame.K_F1, "F1 ヒント", 105), (pygame.K_F5, "F5 テスト", 100),
+                    (pygame.K_F6, "F6 保存", 93), (pygame.K_F7, "F7 プレビュー", 135),
+                    (pygame.K_F8, "F8 ZIP出力", 109), (pygame.K_F10, "F10 履歴", 91))
+        x = 478
+        for key, label, width in controls:
+            if builder.editor.active or key in (pygame.K_F7, pygame.K_F8):
+                self.button((x, 625, width, 44), label, key, primary=key == pygame.K_F5)
+                x += width + 6
+
     def spell_status(self, app: "App") -> None:
         editor = app.active_editor
         self.panel(PREVIEW_AREA, "#122531")
         if editor.last_run_source is None:
-            prompt = "コードを入力して F6 で保存します。" if app.game.scene == Scene.CODE_EDITOR else "コードを入力して F5 を押します。"
+            prompt = {Scene.CODE_EDITOR: "コードを入力して F6 で保存します。",
+                      Scene.BUILDER: "コードを書いて F5 でテストします。"}.get(
+                          app.game.scene, "コードを入力して F5 を押します。")
             self.text(editor.message or prompt, 493, 432, 18)
             if not editor.message:
                 self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
             return
 
         pygame.draw.line(self.surface, LINE, (OUTPUT_AREA.left, 430), (OUTPUT_AREA.left, 594))
-        self.text("判定" if app.game.scene == Scene.LEARNING else "実行結果", 493, 431, 18, GOLD)
+        self.text("判定" if app.game.scene in (Scene.LEARNING, Scene.BUILDER) else "実行結果", 493, 431, 18, GOLD)
         if editor.error:
             diagnostic = editor.error
             location = f"{diagnostic.line}行目  " if diagnostic.line is not None else ""
@@ -882,6 +935,8 @@ class View:
             self.heading("コードを書く", app.game.chapter)
             self.objective(app)
             self.spell_editor(app)
+        elif scene == Scene.BUILDER:
+            self.builder(app)
         else:
             is_settings = scene == Scene.SETTINGS
             title = {Scene.SETTINGS: "設定", Scene.PAUSE: "旅のメニュー", Scene.QUESTS: "クエスト",

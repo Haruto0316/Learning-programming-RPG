@@ -31,17 +31,8 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral", element
     except Rejected as error:
         return Outcome(error=error.diagnostic)
 
-    context = multiprocessing.get_context("spawn")
-    inbound, outbound = context.Pipe(duplex=False)
-    process = context.Process(target=_worker, args=(raw, level, enemy_element, elements, outbound), daemon=True)
-    deadline = time.monotonic() + WORKER_TIMEOUT
     try:
-        with inbound, outbound:
-            process.start()
-            outbound.close()
-            if not inbound.poll(max(0, deadline - time.monotonic())):
-                return Outcome(error=Diagnostic("実行制限", None, "実行時間の上限を超えました。", "文や式を減らしてください。"))
-            data = json.loads(inbound.recv_bytes(REPLY_LIMIT))
+        data = bounded_request(_worker, (raw, level, enemy_element, elements))
         return Outcome(
             output=data["output"],
             spell=Spell(**data["spell"]) if data["spell"] is not None else None,
@@ -49,8 +40,24 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral", element
             spell_level=data["spell_level"],
             variable_power=data["variable_power"],
         )
+    except TimeoutError:
+        return Outcome(error=Diagnostic("実行制限", None, "実行時間の上限を超えました。", "文や式を減らしてください。"))
     except (OSError, EOFError, ValueError):
         return Outcome(error=Diagnostic("実行環境エラー", None, "評価ワーカーから結果を受け取れませんでした。", "ゲームを起動し直してください。"))
+
+
+def bounded_request(target, args: tuple) -> dict:
+    context = multiprocessing.get_context("spawn")
+    inbound, outbound = context.Pipe(duplex=False)
+    process = context.Process(target=target, args=(*args, outbound), daemon=True)
+    deadline = time.monotonic() + WORKER_TIMEOUT
+    try:
+        with inbound, outbound:
+            process.start()
+            outbound.close()
+            if not inbound.poll(max(0, deadline - time.monotonic())):
+                raise TimeoutError
+            return json.loads(inbound.recv_bytes(REPLY_LIMIT))
     finally:
         if process.pid is not None:
             process.join(0.03)

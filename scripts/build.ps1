@@ -8,7 +8,7 @@ $previousVideoDriver = $env:SDL_VIDEODRIVER
 $previousAudioDriver = $env:SDL_AUDIODRIVER
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    & $Python -m PyInstaller --noconfirm --onedir --windowed --name CodeGrimoire --distpath $DistPath --add-data "data:data" --add-data "assets/music:assets/music" main.py
+    & $Python -m PyInstaller --noconfirm --onedir --windowed --name CodeGrimoire --distpath $DistPath --add-data "data:data" --add-data "assets/music:assets/music" --add-data "builder/runtime.py:builder" main.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $env:SDL_VIDEODRIVER = "dummy"
     $env:SDL_AUDIODRIVER = "dummy"
