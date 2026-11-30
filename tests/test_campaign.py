@@ -12,6 +12,26 @@ from ui.journal import Page
 from ui.view import LOGICAL_SIZE
 
 BRANCH_SOURCE = 'if enemy.element == "ice":\n    cast("fire", 16)\nelse:\n    cast("wind", 16)'
+ANSWERS = {
+    "print": 'print("ひかり")',
+    "cast": 'cast("fire", 14)',
+    "variable": 'number = 7\nprint(number)',
+    "multiply": 'print(6 * 2)',
+    "int": 'print(int("12") + 3)',
+    "float": 'print(float("1.5") + 2)',
+    "str": 'print("HP " + str(8))',
+    "if": 'if 3 < 5:\n    print("通る")',
+    "elif": 'if 2 == 1:\n    print("一番")\nelif 2 == 2:\n    print("二番")',
+    "else": 'if 3 == 1:\n    print("最初")\nelse:\n    print("残り")',
+    "equal": 'print(4 == 4)',
+    "and": 'print(3 > 1 and 5 > 2)',
+    "enemy.element": 'print(enemy.element)',
+}
+FINALS = {
+    "ward-village": 'print("火")\ncast("fire", 14)',
+    "archive": 'power = int("9") * 2\nprint(power)\ncast("fire", power)',
+    "frost": 'if 3 < 5 and 5 < 7:\n    cast("fire", 16)',
+}
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
 
@@ -35,6 +55,7 @@ def walk_to(app, target):
     pending = deque([(game.player.position, ())])
     seen = {game.player.position}
     hazards = {link.position for link in area.exits} | {area.encounter}
+    hazards.update(guardian.position for guardian in game.remaining_guardians)
     while pending:
         (x, y), path = pending.popleft()
         if (x, y) == target:
@@ -61,6 +82,7 @@ def cast(app, source):
 
 
 def clear(app, source, attempts):
+    solve_trials(app.game)
     for _ in range(attempts):
         cast(app, source)
         if app.game.scene == Scene.RESULT:
@@ -72,12 +94,75 @@ def clear(app, source, attempts):
     app.frame(0)
 
 
+def solve_trials(game):
+    battle = game.battle
+    while battle.trial:
+        final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
+        source = FINALS[game.world.id] if final else ANSWERS[battle.trial.skill]
+        result = evaluate(source, game.learning.level, battle.element, game.unlocked_elements)
+        assert game.answer_trial(result), battle.trial.prompt
+
+
+def clear_guardians(app):
+    game = app.game
+    for guardian in game.remaining_guardians:
+        walk_to(app, game.world.campfires[0])
+        assert game.rest_at_campfire()
+        walk_to(app, guardian.position)
+        assert game.battle.guardian_id == f"{game.world.id}:{guardian.trial}"
+        clear(app, 'cast("fire", 20)', 1)
+        assert game.result_unlocks == ()
+    assert not game.remaining_guardians and "結界が破れた" in game.result
+    walk_to(app, game.world.campfires[0])
+    assert game.rest_at_campfire()
+
+
+def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app):
+    game = app.game
+    game.met_npc = True
+    game.learning.topics["intro"].step = COMPLETED_STEP
+    first, second = game.remaining_guardians
+    walk_to(app, first.position)
+    assert game.scene == Scene.BATTLE
+    assert not game.act(Action.ATTACK)
+    app.editor.start()
+    app.editor.insert('print("fire")')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.output == "fire\n" and game.battle.trial_index == 0
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (14, 1, MAX_MP)
+    app.view.draw(app)
+    app.editor.code.anchor = 0
+    app.editor.insert(ANSWERS["print"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.trial is None and game.battle.ward and game.player.mp == MAX_MP
+    assert game.act(Action.ATTACK)
+    assert game.player.hp == MAX_HP and not game.battle.ward
+    clear(app, ANSWERS["cast"], 1)
+    app.storage.load(game, automatic=True)
+    assert game.remaining_guardians == (second,)
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.FIELD and "残り1体" in app.notice
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    app.editor.start()
+    for index, source in enumerate((ANSWERS["print"], ANSWERS["cast"], FINALS["ward-village"])):
+        app.editor.code.anchor = 0
+        app.editor.insert(source)
+        app.editor.shortcut(pygame.K_F5, game)
+        assert game.battle.trial_index == index + 1
+        if index < 2:
+            assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (16, 2, 8)
+    assert game.player.hp == MAX_HP
+
+
 def test_prologue_to_chapter_two_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
     for world in game.worlds.values():
         assert len(world.tiles) == 13 and all(len(row) == 24 for row in world.tiles)
+        assert all(world.walkable(guardian.position) for guardian in world.guardians)
         for link in world.exits:
             assert world.walkable(link.position)
             assert game.worlds[link.destination].walkable(link.arrival)
@@ -91,7 +176,10 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
         game.advance_dialogue()
     game.learning.topics["intro"].step = 4
     walk_to(app, game.world.encounter)
-    clear(app, 'print("fire")', 3)
+    assert game.scene == Scene.FIELD and "残り2体" in app.notice
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    clear(app, 'cast("fire", 14)', 3)
     assert game.result_unlocks == ("ice", "wind")
     assert game.result_quest.startswith("メインクエ達成")
     assert "威力を変える" in game.objective()
@@ -137,6 +225,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert game.world.id == "archive"
     app.frame(0)
     assert app.storage.has_save(automatic=True)
+    clear_guardians(app)
     walk_to(app, game.world.encounter)
     assert game.battle.enemy.name == "書庫の石番"
     clear(app, 'cast("fire", 30)', 2)
@@ -144,7 +233,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     walk_to(app, (22, 6))
     assert game.world.id == "frost"
     walk_to(app, game.world.encounter)
-    assert game.scene == Scene.FIELD and "相手に合わせて選ぶ" in app.notice
+    assert game.scene == Scene.FIELD and "残り6体" in app.notice
     app.open_journal()
     app.journal.index = 2
     game.learning.topics["branch"].step = EXAM_STEP
@@ -157,6 +246,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     app.journal.submit(game)
     assert app.journal.page == Page.SUCCESS and game.learning.level == 3
     app.close_journal()
+    clear_guardians(app)
     walk_to(app, game.world.encounter)
     assert game.battle.element == "ice"
     clear(app, BRANCH_SOURCE, 15)
@@ -169,6 +259,7 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert game.world.id == "frost" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
     assert game.learning.level == 3 and game.learning.topics["branch"].applied
+    assert len(game.adventure.guardians_defeated) == 13
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
@@ -240,7 +331,9 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
         topic.step = 4
     game.world = game.worlds["frost"]
     game.player.position = game.world.start
+    clear_guardians(app)
     walk_to(app, game.world.encounter)
+    solve_trials(game)
     assert not game.rest_at_campfire()
     game.act(Action.GUARD)
     assert game.battle.element == "fire"
@@ -253,7 +346,7 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     assert "風の魔法" in app.editor.message
     assert "風の魔法で 24 ダメージ" in " ".join(game.battle.messages)
     app.editor.code.anchor = 0
-    app.editor.insert('print("wind")')
+    app.editor.insert('cast("wind", 14)')
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 18
     assert game.learning.topics["branch"].applied
@@ -271,7 +364,9 @@ def test_element_matchups_are_balanced_and_reciprocal():
 def test_chapter_lock_and_disadvantage_in_combat(app):
     game = app.game
     game.prepare_developer_stage("archive")
+    clear_guardians(app)
     walk_to(app, game.world.encounter)
+    solve_trials(game)
     app.editor.start()
     app.editor.insert('cast("lightning", 15)')
     app.editor.shortcut(pygame.K_F5, game)
@@ -281,14 +376,16 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     app.editor.insert('print("lightning")')
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.output == "lightning\n"
-    assert "第1章" in app.editor.message and game.battle.turn == 1
+    assert game.battle.turn == 1 and game.battle.enemy_hp == 42 and game.player.mp == MAX_MP
     app.editor.code.anchor = 0
-    app.editor.insert('print("ice")')
+    app.editor.insert('cast("ice", 14)')
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 21
 
     game.prepare_developer_stage("frost")
+    clear_guardians(app)
     walk_to(app, game.world.encounter)
+    solve_trials(game)
     app.editor.start()
     app.editor.insert('cast("rock", 15)')
     app.editor.shortcut(pygame.K_F5, game)

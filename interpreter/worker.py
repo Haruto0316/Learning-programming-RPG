@@ -39,7 +39,7 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral", element
             error=Diagnostic(**data["error"]) if data["error"] is not None else None,
             spell_level=data["spell_level"],
             variable_power=data["variable_power"],
-            function_count=data["function_count"],
+            features=tuple(data["features"]),
         )
     except TimeoutError:
         return Outcome(error=Diagnostic("実行制限", None, "実行時間の上限を超えました。", "文や式を減らしてください。"))

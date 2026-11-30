@@ -326,12 +326,21 @@ class View:
         self.objective(app)
         self.surface.blit(self.map_surface, ORIGIN)
 
+        guardians = game.remaining_guardians
+        for guardian in guardians:
+            gx, gy = guardian.position
+            center = (ORIGIN[0] + gx * TILE + TILE // 2, ORIGIN[1] + gy * TILE + TILE // 2)
+            pygame.draw.circle(self.surface, "#283e45", center, 18)
+            pygame.draw.circle(self.surface, GOLD, center, 16, 2)
+            label = self.label("守", 17, GOLD)
+            self.surface.blit(label, label.get_rect(center=center))
+
         tx, ty = game.world.encounter
         cx, cy = ORIGIN[0] + tx * TILE + TILE // 2, ORIGIN[1] + ty * TILE + TILE // 2
         pygame.draw.circle(self.surface, "#283e45", (cx, cy), 20)
-        color = TEAL if game.area_cleared else GOLD
+        color = TEAL if game.area_cleared else (MUTED if guardians else GOLD)
         pygame.draw.circle(self.surface, color, (cx, cy), 17, 2)
-        mark = "✓" if game.area_cleared else "!"
+        mark = "✓" if game.area_cleared else ("×" if guardians else "!")
         self.surface.blit(self.label(mark, 22, color), self.label(mark, 22, color).get_rect(center=(cx, cy)))
         for link in game.world.exits:
             if link.destination not in game.worlds:
@@ -414,6 +423,8 @@ class View:
         self.bar("MP", game.player.mp, MAX_MP, 156, 222, "#83bbb6")
         self.bar("HP", battle.enemy_hp, battle.enemy.hp, 872, 164, "#d5b477")
         self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 872, 224, 18, MUTED)
+        if battle.ward:
+            self.text("反撃を1回防げます", 872, 250, 18, TEAL)
         pygame.draw.ellipse(self.surface, "#27494a", (286, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (748, 372, 233, 35))
         self.surface.blit(self.hero, self.hero.get_rect(midbottom=(402, 387)))
@@ -422,9 +433,14 @@ class View:
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
-        for index, message in enumerate(battle.messages):
-            self.text(message, 495, 475 + index * 39, 22)
-        self.text("杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。", 495, 618, 17, MUTED)
+        if battle.trial:
+            self.text(f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}", 495, 475, 22, GOLD)
+            y = self.paragraph(battle.trial.prompt, 495, 513, 33, 19)
+            self.text("「コード問題を解く」で答えを書き、F5で実行します。", 495, y + 12, 17, MUTED)
+        else:
+            for index, message in enumerate(battle.messages):
+                self.text(message, 495, 475 + index * 39, 22)
+            self.text("杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。", 495, 618, 17, MUTED)
         self.text("↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
         self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
         self.button((704, 672, 161, 34), "F4 属性相性表", pygame.K_F4)
@@ -460,11 +476,14 @@ class View:
             self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500, 16, GOLD)
         else:
             self.text("無属性の敵にはすべて等倍です。", 133, 500, 16, MUTED)
-        self.code_text('print("fire")', 133, 530, 17, TEAL)
-        self.text("基本の魔法", 290, 530, 16, MUTED)
-        if game.learning.level >= 2:
-            self.code_text('cast("fire", 10)', 133, 552, 17, TEAL)
-            self.text("威力を指定", 290, 552, 16, MUTED)
+        if battle.trial:
+            self.text(f"コード問題  {battle.trial_index + 1}/{len(battle.trials)}", 133, 530, 17, GOLD)
+            self.paragraph(battle.trial.prompt, 133, 558, 17, 16)
+            return
+        self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
+        self.text("火の魔法の例", 298, 530, 15, MUTED)
+        if battle.ward:
+            self.text("反撃を1回防げます", 133, 554, 16, TEAL)
         for index, message in enumerate(battle.messages):
             self.text(message, 133, 585 + index * 23, 15)
 
@@ -482,7 +501,10 @@ class View:
             self.text("詠唱は戦闘で行います。", 134, 330, 17, MUTED)
 
         self.panel((455, 90, 713, 579))
-        self.text("詠唱コード" if in_battle else "コードエディター", 478, 110, 25, GOLD)
+        title = "コードエディター"
+        if in_battle:
+            title = "コード問題" if app.game.battle.trial else "詠唱コード"
+        self.text(title, 478, 110, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
         self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146, 18, MUTED)
         if in_battle:

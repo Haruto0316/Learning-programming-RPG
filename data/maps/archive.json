@@ -30,7 +30,7 @@
     ],
     "dialogue": [
       "この書庫の番人が目を覚ました。魔導書の『威力を変える』を復習しておこう。",
-      "奥の広間には、守りの固い石の番人がいる。薬草はアイテム一覧から使えるよ。"
+      "「守」の印にいる魔物を全部倒すと、石の番人への結界が開くよ。薬草はアイテム一覧から使えるよ。"
     ],
     "after": [
       "番人が残した記録によると、結界の異変は北の回廊から来ている。",
@@ -48,6 +48,13 @@
     "element": "rock",
     "reward": 18
   },
+  "guardians": [
+    {"trial": "variable", "position": [5, 8], "enemy": {"name": "記憶の小石", "hp": 14, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
+    {"trial": "arithmetic", "position": [8, 6], "enemy": {"name": "計算の小石", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
+    {"trial": "int", "position": [12, 4], "enemy": {"name": "整数の司書", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
+    {"trial": "float", "position": [16, 9], "enemy": {"name": "小数の司書", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
+    {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 18, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}}
+  ],
   "exits": [
     {
       "position": [

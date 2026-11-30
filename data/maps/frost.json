@@ -30,7 +30,7 @@
     ],
     "dialogue": [
       "回廊の番人は、ターンごとに火と氷を切り替える。戦闘で属性を確認して。",
-      "魔導書の『相手に合わせて選ぶ』に合格すると、自動で魔法を選べるわ。"
+      "魔導書の『相手に合わせて選ぶ』を学んで、「守」の印の魔物を全部倒そう。そうすれば番人に挑めるわ。"
     ],
     "after": [
       "番人が静まったね。魔導書に書き残された次の行き先を、ミラと調べよう。"
@@ -49,6 +49,14 @@
     "reward": 24,
     "lesson": 3
   },
+  "guardians": [
+    {"trial": "if", "position": [5, 8], "enemy": {"name": "もしもの雪玉", "hp": 15, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
+    {"trial": "elif", "position": [8, 6], "enemy": {"name": "次の雪玉", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
+    {"trial": "else", "position": [12, 4], "enemy": {"name": "残りの雪玉", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
+    {"trial": "compare", "position": [16, 9], "enemy": {"name": "くらべ雪", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
+    {"trial": "logic", "position": [20, 5], "enemy": {"name": "両方の雪", "hp": 20, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
+    {"trial": "element", "position": [13, 7], "enemy": {"name": "属性を映す雪", "hp": 20, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}}
+  ],
   "exits": [
     {
       "position": [

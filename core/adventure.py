@@ -15,6 +15,7 @@ class Adventure:
     side_reward: bool = False
     defeated: set[str] = field(default_factory=set)
     skills: set[str] = field(default_factory=set)
+    guardians_defeated: set[str] = field(default_factory=set)
 
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
@@ -49,10 +50,12 @@ class Adventure:
             "gold": self.gold, "herbs": self.herbs, "charm_owned": self.charm_owned,
             "charm_equipped": self.charm_equipped, "side_reward": self.side_reward,
             "defeated": sorted(self.defeated), "skills": sorted(self.skills),
+            "guardians_defeated": sorted(self.guardians_defeated),
         }
 
     @classmethod
-    def from_json(cls, data: object, worlds: set[str], prologue_won: bool) -> "Adventure":
+    def from_json(cls, data: object, worlds: set[str], prologue_won: bool,
+                  guardians: set[str] | frozenset[str] = frozenset()) -> "Adventure":
         if not isinstance(data, dict):
             raise ValueError("冒険の記録の形式が不正です。")
         result = cls()
@@ -66,7 +69,7 @@ class Adventure:
             if type(value) is not bool:
                 raise ValueError("装備の記録が不正です。")
             setattr(result, field_name, value)
-        for field_name, known in (("defeated", worlds), ("skills", set(SKILLS))):
+        for field_name, known in (("defeated", worlds), ("skills", set(SKILLS)), ("guardians_defeated", guardians)):
             values = data.get(field_name, [])
             if not isinstance(values, list) or any(type(value) is not str or value not in known for value in values):
                 raise ValueError("討伐またはスキルの記録が不正です。")

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pygame
 import pytest
 
@@ -10,6 +12,13 @@ from ui.journal import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
 from ui.spell_input import ESTIMATE_DELAY
 from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
+
+
+def use_boss_without_trials(app):
+    game = app.game
+    game.home = replace(game.home, guardians=())
+    game.worlds[game.home.id] = game.home
+    game.world = game.home
 
 
 @pytest.mark.parametrize(
@@ -25,6 +34,7 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     storage = Storage(tmp_path)
     app = App(storage)
+    use_boss_without_trials(app)
 
     def tap(*keys: int) -> None:
         for key in keys:
@@ -136,6 +146,7 @@ def editing_app(monkeypatch, tmp_path):
     storage = Storage(tmp_path)
     storage.save_settings(Settings(False, 0))
     app = App(storage)
+    use_boss_without_trials(app)
     try:
         app.game.new_game()
         x, y = app.game.world.encounter
@@ -150,7 +161,7 @@ def editing_app(monkeypatch, tmp_path):
 
 def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_app):
     app = editing_app
-    app.editor.insert('print("Fire")')
+    app.editor.insert('cast("fire", 14)')
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
     assert app.editor.error.kind == "未習得"
@@ -162,7 +173,7 @@ def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_ap
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     app.frame(0)
     assert app.game.scene == Scene.BATTLE and app.editor.active
-    assert app.editor.code.text == 'print("Fire")'
+    assert app.editor.code.text == 'cast("fire", 14)'
     app.game.met_npc = True
     app.game.learning.topics["intro"].step = 4
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
@@ -529,7 +540,7 @@ def test_function_search_caret_blinks_from_activation(editing_app, monkeypatch):
     assert app.view.draw(app).get_at(point) != visible
     pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="cast"))
     app.frame(0)
-    assert app.journal.entries(app.game) == (1, 2)
+    assert app.journal.entries(app.game) == (0, 1, 2)
     assert app.view.editor_caret[0] > point[0]
     assert app.view.surface.get_at(app.view.editor_caret) == visible
 
@@ -696,10 +707,10 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
     assert editor.estimate_task is not None
     editor.estimate_task[1].result(timeout=5)
     app.frame(0)
-    assert "消費MP 5" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert "消費MP 4" in editor.estimate_label(app.game) and "威力 10" in editor.estimate_label(app.game)
     assert app.game.battle.turn == 1
     app.editor_key(pygame.K_F5, 0)
-    assert app.game.player.mp == 7 and app.game.battle.enemy_hp == 17
+    assert app.game.player.mp == 8 and app.game.battle.enemy_hp == 20
 
     editor.insert("\n# changed")
     assert "計算中" in editor.estimate_label(app.game)

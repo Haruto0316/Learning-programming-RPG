@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from magic.spells import ADVANTAGE, BASIC_SPELLS, ELEMENT_NAMES, element_unlock_hint
+from magic.spells import ADVANTAGE, ELEMENT_NAMES, element_unlock_hint
 
 SECTIONS = ("関数・書き方", "魔法", "記号")
 LESSONS = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")
@@ -31,7 +31,7 @@ FUNCTIONS = (
     Entry("print()", "Pythonの関数", "文字や数を画面に出します。かっこの中に出したいものを書きます。",
           'print("こんにちは")', "画面に「こんにちは」と出ます。", 1),
     Entry("cast()", "ゲーム専用の関数・戦闘", "威力を決めて魔法を使います。かっこの左に魔法名、右に1〜30の数を書きます。",
-          'cast("fire", 10)', "威力10の火の魔法を使います。", 2),
+          'cast("fire", 10)', "威力10の火の魔法を使います。", 1),
     Entry("int()", "Pythonの関数", "小数点のない数に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
           'print(int("12") + 3)', "画面に15と出ます。", 2),
     Entry("float()", "Pythonの関数", "小数を使える形に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
@@ -55,9 +55,9 @@ FUNCTIONS = (
 )
 
 SPELLS = tuple(
-    Entry(element, f"ゲーム専用の魔法名・{name}", f"{element}は{name}の魔法を表します。戦闘でこの文字を出すと発動します。",
-          f'print("{element}")',
-          f"威力{BASIC_SPELLS[element].damage}・基本MP{BASIC_SPELLS[element].mp}。{ELEMENT_NAMES[ADVANTAGE[element]]}の相手に有利です。",
+    Entry(element, f"ゲーム専用の魔法名・{name}", f"{element}は{name}の魔法を表します。cast()のかっこの左に書きます。",
+          f'cast("{element}", 14)',
+          f"威力14・基本MP4の例です。{ELEMENT_NAMES[ADVANTAGE[element]]}の相手に有利です。",
           1, element)
     for element, name in ELEMENT_NAMES.items()
 )

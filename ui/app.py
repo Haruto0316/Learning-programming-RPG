@@ -582,9 +582,11 @@ class App:
         battle = self.game.battle
         if battle is not None:
             remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
-            spell = self.editor.effective(self.editor.estimated(self.game))
+            outcome = self.editor.estimated(self.game)
+            spell = outcome.spell if outcome is not None else None
             cost = self.game.spell_cost(spell) if spell is not None else "—"
-            return (f"杖で攻撃（残り{remaining}回）", f"コードで詠唱（MP {cost}）", *BATTLE_OPTIONS[2:])
+            command = "コード問題を解く" if battle.trial else f"コードで詠唱（MP {cost}）"
+            return (f"杖で攻撃（残り{remaining}回）", command, *BATTLE_OPTIONS[2:])
         return BATTLE_OPTIONS
 
     def click(self, point: tuple[int, int]) -> None:

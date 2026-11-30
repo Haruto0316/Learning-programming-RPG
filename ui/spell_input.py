@@ -9,7 +9,6 @@ from core.game import Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
-from magic.spells import ELEMENTS, Spell, combat_spell, element_unlock_hint
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -181,19 +180,21 @@ class SpellInput:
             return self.estimate_result[1]
         return None
 
-    def effective(self, outcome: Outcome | None) -> Spell | None:
-        if outcome is not None and outcome.spell is not None:
-            return combat_spell(outcome.spell, outcome.function_count)
-        return None
-
     def estimate_label(self, game: Game) -> str:
         outcome = self.estimated(game)
-        spell = self.effective(outcome)
+        spell = outcome.spell if outcome is not None else None
+        battle = game.battle
+        if spell is not None and battle is not None and battle.trial is not None:
+            last_trial = battle.trial_index == len(battle.trials) - 1
+            if not last_trial or not battle.trial.accepts(outcome, battle.element):
+                return "消費MP 0  ／  コード問題の判定"
         if spell is not None:
             cost = game.spell_cost(spell)
             warning = "  MP不足" if cost > game.player.mp else ""
             return f"消費MP {cost}  ／  威力 {spell.damage}{warning}"
-        status = "未入力" if not self.code.text.strip() else "計算中" if outcome is None else "詠唱できません"
+        if outcome is not None and outcome.error is None:
+            return "消費MP 0  ／  詠唱なし"
+        status = ("未入力" if not self.code.text.strip() else "計算中" if outcome is None else "コードを確認")
         return f"消費MP —  ／  {status}"
 
     def run_spell(self, game: Game) -> Outcome:
@@ -213,9 +214,7 @@ class SpellInput:
         outcome = self.run_spell(game)
         self.show_result(outcome)
         if not outcome.error and outcome.spell is None:
-            locked = next((line for line in outcome.output.casefold().splitlines()
-                           if line in ELEMENTS and line not in game.unlocked_elements), None)
-            self.message = element_unlock_hint(locked) if locked else '解放済みの魔法名を表示しましょう。例 print("fire")'
+            self.message = 'print() は表示します。魔法は cast("fire", 14) で使えます。'
         return outcome
 
     def shortcut(self, key: int, game: Game) -> None:
@@ -231,7 +230,7 @@ class SpellInput:
                 return
             self.code.anchor, self.code.caret = 0, len(self.code.text)
             self.insert(self.saved.source)
-            self.message = "魔法を呼び出しました。F5で詠唱できます。"
+            self.message = "保存したコードを呼び出しました。"
         elif key == pygame.K_F9:
             self.release_input()
             self.preview = False
@@ -244,7 +243,20 @@ class SpellInput:
         elif key == pygame.K_F5 and game.scene == Scene.BATTLE:
             self.preview = False
             outcome = self.evaluate(game)
-            spell = self.effective(outcome)
+            if outcome.error:
+                return
+            battle = game.battle
+            if battle is not None and battle.trial is not None:
+                if not game.answer_trial(outcome):
+                    self.message = "まだ盾が外れません。問題の書き方と表示結果を確認しましょう。"
+                    return
+                if battle.trial is not None:
+                    self.message = "正解！ 次のコード問題に進みます。"
+                    return
+                if outcome.spell is None:
+                    self.message = "正解！ 盾が外れました。次の反撃を1回防げます。"
+                    return
+            spell = outcome.spell
             if spell is None:
                 return
             cost = game.spell_cost(spell)
@@ -263,7 +275,7 @@ class SpellInput:
             return
         spell = None
         if game.scene == Scene.BATTLE and game.battle is not None:
-            spell = self.effective(self.run_spell(game))
+            spell = self.run_spell(game).spell
         try:
             self.storage.save_spell(self.slot, source, spell)
         except (OSError, StorageError):

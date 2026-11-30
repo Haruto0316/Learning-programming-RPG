@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
-from magic.spells import BASIC_SPELLS, ELEMENTS, FIRE_NAME, Spell, element_unlock_hint, elemental_spell
+from magic.spells import ELEMENTS, FIRE_NAME, Spell, element_unlock_hint, elemental_spell
 
 SOURCE_LIMIT = 8192
 OUTPUT_LIMIT = 512
@@ -42,7 +42,7 @@ class Outcome:
     error: Diagnostic | None = None
     spell_level: int = 0
     variable_power: bool = False
-    function_count: int = 0
+    features: tuple[str, ...] = ()
 
 
 class Rejected(Exception):
@@ -78,7 +78,7 @@ class Evaluator:
         self.used_branch = False
         self.variable_reads = 0
         self.variable_power = False
-        self.called_functions: set[str] = set()
+        self.features: set[str] = set()
         self.steps = 0
         self.deadline = time.monotonic() + TIME_LIMIT
 
@@ -107,16 +107,12 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        output_spells = [BASIC_SPELLS[line] for line in self.output.casefold().split("\n") if line in self.elements]
-        if len(output_spells) + int(self.spell is not None) > 1:
-            fail("発動回数の上限", tree, "1ターンに発動できる魔法は1回です。", "魔法名の出力または cast() を1回にしてください。")
-        spell = output_spells[0] if output_spells else self.spell
-        if spell and self.level >= 3 and (self.used_branch or spell.element != FIRE_NAME):
+        if self.spell and self.level >= 3 and (self.used_branch or self.spell.element != FIRE_NAME):
             level = 3
         else:
-            level = 1 if output_spells else 2 if spell else 0
-        return Outcome(self.output, spell, spell_level=level, variable_power=self.variable_power,
-                       function_count=len(self.called_functions))
+            level = min(2, self.level) if self.spell else 0
+        return Outcome(self.output, self.spell, spell_level=level, variable_power=self.variable_power,
+                       features=tuple(sorted(self.features)))
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for statement in statements:
@@ -129,12 +125,25 @@ class Evaluator:
                     self.values[name] = self.value(expression)
                 case ast.Expr(value=expression):
                     self.value(expression)
-                case ast.If(test=test, body=body, orelse=otherwise):
+                case ast.If():
                     self.require(3, statement)
                     self.used_branch = True
-                    self.statements(body if self.value(test) else otherwise)
+                    self.branch(statement)
                 case _:
                     self.unsupported(statement)
+
+    def branch(self, statement: ast.If, kind: str = "if") -> None:
+        self.features.add(kind)
+        if self.value(statement.test):
+            self.statements(statement.body)
+        elif statement.orelse:
+            alternative = statement.orelse[0]
+            if isinstance(alternative, ast.If) and alternative.col_offset == statement.col_offset:
+                self.tick(alternative)
+                self.branch(alternative, "elif")
+            else:
+                self.features.add("else")
+                self.statements(statement.orelse)
 
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
@@ -151,6 +160,7 @@ class Evaluator:
                 return value
             case ast.Attribute(value=ast.Name(id="enemy"), attr="element"):
                 self.require(3, node)
+                self.features.add("enemy.element")
                 return self.enemy_element
             case ast.Compare(left=left, ops=ops, comparators=right):
                 self.require(3, node)
@@ -160,6 +170,8 @@ class Evaluator:
                     if compare is None:
                         self.unsupported(node)
                     second = self.value(expression)
+                    if isinstance(op, ast.Eq):
+                        self.features.add("equal")
                     try:
                         if not compare(first, second):
                             return False
@@ -169,6 +181,8 @@ class Evaluator:
                 return True
             case ast.BoolOp(op=op, values=expressions):
                 self.require(3, node)
+                if isinstance(op, ast.And):
+                    self.features.add("and")
                 for expression in expressions[:-1]:
                     value = self.value(expression)
                     if bool(value) == isinstance(op, ast.Or):
@@ -183,6 +197,7 @@ class Evaluator:
                             else "文字をそのまま表示するときは、半角の引用符で囲みましょう。")
                     fail("NameError", node, "定義されていない名前です。", hint)
                 self.variable_reads += 1
+                self.features.add("variable")
                 return self.values[name]
             case ast.UnaryOp(op=(ast.UAdd() | ast.USub()) as op, operand=operand):
                 value = self.value(operand)
@@ -191,11 +206,13 @@ class Evaluator:
                 return self.checked(-value if isinstance(op, ast.USub) else value, node)
             case ast.BinOp(left=lhs, op=op, right=rhs) if type(op) in BINARY_OPS:
                 self.require(2, node)
+                if isinstance(op, ast.Mult):
+                    self.features.add("multiply")
                 return self.binary(node, op, self.value(lhs), self.value(rhs))
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
                     self.unsupported(node)
-                self.require(1 if name == "print" else 2, node)
+                self.require(1 if name in ("print", "cast") else 2, node)
                 if name == "cast" and len(args) == 2:
                     element = self.value(args[0])
                     reads = self.variable_reads
@@ -219,7 +236,7 @@ class Evaluator:
             fail("ZeroDivisionError", node, "0で割ることはできません。", "割る数を0以外にしてください。")
 
     def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
-        self.called_functions.add(name)
+        self.features.add(name)
         if name == "print":
             line = " ".join(str(value) for value in args) + "\n"
             if len(self.output) + len(line) > OUTPUT_LIMIT:

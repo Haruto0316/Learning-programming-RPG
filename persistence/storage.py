@@ -114,7 +114,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         raise StorageError("旅の記録に不正な値があります。")
     try:
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
-        adventure = Adventure.from_json(data.get("adventure", {}), set(game.worlds) - {game.home.id}, won_battle)
+        guardians = {f"{area.id}:{guardian.trial}" for area in game.worlds.values() for guardian in area.guardians}
+        adventure = Adventure.from_json(data.get("adventure", {}), set(game.worlds) - {game.home.id}, won_battle, guardians)
     except ValueError as error:
         raise StorageError(str(error)) from error
     cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ MAP = Path(__file__).resolve().parents[1] / "data" / "maps" / "village.json"
 
 @pytest.fixture
 def game() -> Game:
-    game = Game(World.load(MAP))
+    game = Game(replace(World.load(MAP), guardians=()))
     game.new_game()
     return game
 

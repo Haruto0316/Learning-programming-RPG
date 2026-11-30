@@ -36,6 +36,13 @@ class Portal:
 
 
 @dataclass(frozen=True)
+class Guardian:
+    trial: str
+    position: Position
+    enemy: Enemy
+
+
+@dataclass(frozen=True)
 class World:
     id: str
     name: str
@@ -47,6 +54,7 @@ class World:
     exits: tuple[Portal, ...] = ()
     theme: str = "village"
     campfires: tuple[Position, ...] = ()
+    guardians: tuple[Guardian, ...] = ()
 
     @classmethod
     def load(cls, path: Path) -> "World":
@@ -61,6 +69,8 @@ class World:
                          row.get("guard", ""), row.get("lesson", 0)) for row in data.get("exits", [])),
             data.get("theme", "village"),
             tuple(tuple(position) for position in data.get("campfires", [])),
+            tuple(Guardian(row["trial"], tuple(row["position"]), Enemy(**row["enemy"]))
+                  for row in data.get("guardians", [])),
         )
 
     def walkable(self, position: Position) -> bool:

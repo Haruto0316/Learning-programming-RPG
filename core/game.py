@@ -4,10 +4,12 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from core.adventure import Adventure
+from interpreter.evaluator import Outcome
+from learning.battle_trials import BOSS_FINALS, TRIALS, Trial
 from learning.lessons import COMPLETED_STEP
 from learning.progress import LearningProgress
 from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
-from world.map_data import Enemy, Position, World
+from world.map_data import Enemy, Guardian, Position, World
 
 MAX_HP = 36
 MAX_MP = 12
@@ -59,6 +61,14 @@ class Battle:
     retreat_position: Position | None = None
     staff_attacks: int = 0
     enemy: Enemy = Enemy()
+    guardian_id: str = ""
+    trials: tuple[Trial, ...] = ()
+    trial_index: int = 0
+    ward: bool = False
+
+    @property
+    def trial(self) -> Trial | None:
+        return self.trials[self.trial_index] if self.trial_index < len(self.trials) else None
 
     @property
     def element(self) -> str:
@@ -109,6 +119,13 @@ class Game:
         return self.won_battle if self.world == self.home else self.world.id in self.adventure.defeated
 
     @property
+    def remaining_guardians(self) -> tuple[Guardian, ...]:
+        if self.area_cleared:
+            return ()
+        return tuple(guardian for guardian in self.world.guardians
+                     if f"{self.world.id}:{guardian.trial}" not in self.adventure.guardians_defeated)
+
+    @property
     def finished(self) -> bool:
         return "frost" in self.adventure.defeated
 
@@ -121,11 +138,15 @@ class Game:
 
     def objective(self) -> str:
         if self.battle is not None and self.scene != Scene.RESULT:
+            if self.battle.trial:
+                return f"コード問題を解いて{self.battle.enemy.name}の盾を外す"
             return f"{self.battle.enemy.name}を倒す" if self.practice_stats is None else "詠唱を練習する"
         if not self.met_npc:
             return "村で記録係ミラに話しかける"
         if not self.learning.level:
             return "魔導書の「はじめての火花」に合格する"
+        if self.remaining_guardians and self.learning.level >= self.remaining_guardians[0].enemy.lesson:
+            return f"{self.world.name}の結界を守る魔物を倒す（残り{len(self.remaining_guardians)}体）"
         if not self.won_battle:
             return "東の結界で結界スライムを倒す"
         if self.finished:
@@ -171,13 +192,24 @@ class Game:
             self.world = self.worlds[portal.destination]
             self.player.position = portal.arrival
             return
-        if target == self.world.encounter and not self.area_cleared:
-            enemy = self.world.enemy
+        guardian = next((entry for entry in self.remaining_guardians if entry.position == target), None)
+        boss = target == self.world.encounter and not self.area_cleared
+        if boss and self.remaining_guardians:
+            self.field_message = f"ボスの結界が閉じている。守護モンスターは残り{len(self.remaining_guardians)}体です。"
+            return
+        if guardian is not None or boss:
+            enemy = guardian.enemy if guardian is not None else self.world.enemy
             if self.learning.level < enemy.lesson:
-                self.field_message = "魔導書の「相手に合わせて選ぶ」に合格してから挑戦しましょう。"
+                lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[enemy.lesson - 1]
+                self.field_message = f"魔導書の「{lesson}」に合格してから挑戦しましょう。"
                 return
+            trials = (TRIALS[guardian.trial],) if guardian is not None else tuple(
+                TRIALS[entry.trial] for entry in self.world.guardians)
+            if guardian is None and trials and self.world.id in BOSS_FINALS:
+                trials += (BOSS_FINALS[self.world.id],)
             self.battle = Battle(enemy_hp=enemy.hp, messages=[f"{enemy.name}が現れた！"],
-                                 retreat_position=(x, y), enemy=enemy)
+                                 retreat_position=(x, y), enemy=enemy, trials=trials,
+                                 guardian_id=f"{self.world.id}:{guardian.trial}" if guardian else "")
             self.scene = Scene.BATTLE
         self.player.position = target
 
@@ -208,6 +240,18 @@ class Game:
         if self.dialogue_index >= len(self.dialogue):
             self.scene = Scene.FIELD
 
+    def answer_trial(self, outcome: Outcome) -> bool:
+        battle = self.battle
+        if self.scene != Scene.BATTLE or battle is None or battle.trial is None:
+            return False
+        if not battle.trial.accepts(outcome, battle.element):
+            return False
+        battle.trial_index += 1
+        battle.ward = True
+        battle.messages = ["正解！ 次の反撃を1回防げます。",
+                           "敵の盾が外れました！" if battle.trial is None else "次のコード問題に進みます。"]
+        return True
+
     def act(self, action: Action | Spell) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
@@ -220,6 +264,9 @@ class Game:
                 self.player.facing = (previous_x - x, previous_y - y)
             self.leave_result()
             return True
+        if battle.trial is not None and (isinstance(action, Spell) or action == Action.ATTACK):
+            battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
+            return False
         if isinstance(action, Spell) and self.player.mp < self.spell_cost(action):
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
@@ -261,7 +308,10 @@ class Game:
         if battle.enemy_hp == 0:
             self.result_quest = ""
             self.result_unlocks = ()
-            if self.practice_stats is None:
+            if battle.guardian_id:
+                self.adventure.guardians_defeated.add(battle.guardian_id)
+                self.adventure.gold = min(10000, self.adventure.gold + battle.enemy.reward)
+            elif self.practice_stats is None:
                 before = self.unlocked_elements
                 if self.world == self.home:
                     self.won_battle = True
@@ -272,6 +322,9 @@ class Game:
                 self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
             if self.practice_stats is not None:
                 self.result = "詠唱の練習に勝利！"
+            elif battle.guardian_id:
+                remaining = len(self.remaining_guardians)
+                self.result = f"守護モンスターを倒した！ 残り{remaining}体" if remaining else "結界が破れた！ ボスに挑戦できます。"
             else:
                 chapter = {self.home.id: "序章", "archive": "第1章", "frost": "第2章"}[self.world.id]
                 self.result = f"{chapter}クリア！"
@@ -282,9 +335,10 @@ class Game:
         heavy = battle.enemy.alternate and battle.turn % 3 == 0
         hit = battle.enemy.hit + (2 if heavy else 0)
         damage = 2 - int("guard" in self.adventure.skills) if action == Action.GUARD else hit
-        damage = max(1, damage - int(self.adventure.charm_equipped))
+        damage = 0 if battle.ward else max(1, damage - int(self.adventure.charm_equipped))
+        battle.ward = False
         self.player.hp = max(0, self.player.hp - damage)
-        battle.messages.append(f"{battle.enemy.name}の反撃。{damage} ダメージを受けた。")
+        battle.messages.append(f"{battle.enemy.name}の反撃。{damage} ダメージを受けた。" if damage else "コード問題の力で反撃を防ぎました！")
         if self.player.hp == 0:
             self.result_won = False
             self.result_quest = ""

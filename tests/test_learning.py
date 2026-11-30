@@ -41,8 +41,9 @@ def test_variable_exam_accepts_computed_values_but_requires_variable_use():
 def test_unlock_rejects_advanced_capabilities_before_lesson_completion():
     assert evaluate('print("Fire")', 0).error.kind == "未習得"
     assert evaluate('print("Fire"', 0).error.kind == "SyntaxError"
-    assert evaluate('print("Fire")', 1).spell_level == 1
-    for source in ('strength = 12', 'print(3 + 4)', 'cast("fire", 10)', 'print(int("4"))'):
+    assert evaluate('print("Fire")', 1).spell is None
+    assert evaluate('cast("fire", 14)', 1).spell_level == 1
+    for source in ('strength = 12', 'print(3 + 4)', 'print(int("4"))'):
         assert evaluate(source, 1).error.kind == "未習得"
 
 

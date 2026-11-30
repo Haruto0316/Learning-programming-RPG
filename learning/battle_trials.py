@@ -1,0 +1,51 @@
+"""敵の盾を外すコード課題。答えと、実際に動いた書き方を確認する。"""
+
+from dataclasses import dataclass
+
+from interpreter.evaluator import Outcome
+
+
+@dataclass(frozen=True)
+class Trial:
+    skill: str
+    prompt: str
+    output: str | None = None
+    fire_power: int | None = None
+    also: tuple[str, ...] = ()
+    show_enemy_element: bool = False
+
+    def accepts(self, outcome: Outcome, enemy_element: str) -> bool:
+        if outcome.error or not set((self.skill, *self.also)).issubset(outcome.features):
+            return False
+        expected = enemy_element if self.show_enemy_element else self.output
+        if expected is not None and outcome.output != expected + "\n":
+            return False
+        if self.fire_power is not None:
+            spell = outcome.spell
+            return spell is not None and spell.element == "fire" and spell.damage == self.fire_power
+        return True
+
+
+TRIALS = {
+    "print": Trial("print", 'print() で「ひかり」と1行表示しよう。', "ひかり"),
+    "cast": Trial("cast", "cast() で威力14の火（fire）を詠唱しよう。", fire_power=14),
+    "variable": Trial("variable", "変数に7を覚えさせ、その名前をprint()に入れて7と出そう。", "7"),
+    "arithmetic": Trial("multiply", "6と2を掛け算して、print()で12と出そう。", "12"),
+    "int": Trial("int", '文字の "12" をint()で整数に変え、3を足して15と出そう。', "15"),
+    "float": Trial("float", '文字の "1.5" をfloat()で数に変え、2を足して3.5と出そう。', "3.5"),
+    "str": Trial("str", 'str()で8を文字に変え、"HP " とつないで「HP 8」と出そう。', "HP 8"),
+    "if": Trial("if", 'ifで3が5より小さいか調べ、当てはまる行から「通る」と出そう。', "通る"),
+    "elif": Trial("elif", 'ifで2が1か、次にelifで2が2か調べ、「二番」と出そう。', "二番"),
+    "else": Trial("else", 'ifで3が1か調べ、elseの行から「残り」と出そう。', "残り"),
+    "compare": Trial("equal", "4と4が等しいか == で比べ、その答え True を出そう。", "True"),
+    "logic": Trial("and", "3が1より大きく、5が2より大きいかをandで調べてTrueと出そう。", "True"),
+    "element": Trial("enemy.element", "enemy.element を print() に入れて、今の敵の属性を1行で表示しよう。", show_enemy_element=True),
+}
+
+BOSS_FINALS = {
+    "ward-village": Trial("print", "「火」と表示し、次の行で威力14の火（fire）を詠唱しよう。", "火", fire_power=14),
+    "archive": Trial("int", 'int()で "9" を整数に変えて2倍しよう。答えを変数に入れ、表示と火の威力に使おう。',
+                     "18", fire_power=18, also=("multiply", "variable")),
+    "frost": Trial("and", "ifとandで3が5より小さく、5が7より小さいか調べ、両方当てはまれば威力16の火を詠唱しよう。",
+                   fire_power=16, also=("if",)),
+}
