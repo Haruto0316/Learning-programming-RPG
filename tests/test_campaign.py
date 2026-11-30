@@ -223,6 +223,26 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     assert app.editor.code.text == ANSWERS["cast"]
 
 
+def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
+    game = app.game
+    game.prepare_developer_stage("archive")
+    guardian = next(guardian for guardian in game.remaining_guardians if guardian.trial == "str")
+    walk_to(app, guardian.position)
+    app.editor.start()
+
+    app.editor.insert('print("HP", 8)')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.output == "HP 8\n"
+    assert "表示は合っています" in app.editor.message and "str(8)" in app.editor.message
+    assert game.battle.trial is TRIALS["str"] and app.editor.code.text == 'print("HP", 8)'
+
+    app.editor.code.anchor = 0
+    app.editor.insert('print("HP ", str(8))')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.output == "HP  8\n"
+    assert game.battle.trial is None and game.battle.ward
+
+
 def test_prologue_to_chapter_two_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)

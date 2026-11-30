@@ -13,12 +13,21 @@ class Trial:
     fire_power: int | None = None
     also: tuple[str, ...] = ()
     show_enemy_element: bool = False
+    ignore_extra_spaces: bool = False
+
+    def output_matches(self, output: str, enemy_element: str) -> bool:
+        expected = enemy_element if self.show_enemy_element else self.output
+        if expected is None or output == expected + "\n":
+            return True
+        if self.ignore_extra_spaces:
+            line, newline, rest = output.partition("\n")
+            return bool(newline) and not rest and line.split() == expected.split()
+        return False
 
     def accepts(self, outcome: Outcome, enemy_element: str) -> bool:
         if outcome.error or not set((self.skill, *self.also)).issubset(outcome.features):
             return False
-        expected = enemy_element if self.show_enemy_element else self.output
-        if expected is not None and outcome.output != expected + "\n":
+        if not self.output_matches(outcome.output, enemy_element):
             return False
         if self.fire_power is not None:
             spell = outcome.spell
@@ -33,7 +42,8 @@ TRIALS = {
     "arithmetic": Trial("multiply", "6と2を掛け算して、print()で12と出そう。", "12"),
     "int": Trial("int", '文字の "12" をint()で整数に変え、3を足して15と出そう。', "15"),
     "float": Trial("float", '文字の "1.5" をfloat()で数に変え、2を足して3.5と出そう。', "3.5"),
-    "str": Trial("str", 'str()で8を文字に変え、"HP " とつないで「HP 8」と出そう。', "HP 8"),
+    "str": Trial("str", "数の8を str() で文字に変えて、「HP 8」と1行で表示しよう。", "HP 8",
+                 ignore_extra_spaces=True),
     "if": Trial("if", 'ifで3が5より小さいか調べ、当てはまる行から「通る」と出そう。', "通る"),
     "elif": Trial("elif", 'ifで2が1か、次にelifで2が2か調べ、「二番」と出そう。', "二番"),
     "else": Trial("else", 'ifで3が1か調べ、elseの行から「残り」と出そう。', "残り"),

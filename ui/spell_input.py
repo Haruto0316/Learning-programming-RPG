@@ -250,6 +250,8 @@ class SpellInput:
             if battle is not None and battle.trial is not None:
                 if not game.answer_trial(outcome):
                     self.message = "まだ盾が外れません。問題の書き方と表示結果を確認しましょう。"
+                    if battle.trial.skill == "str" and battle.trial.output_matches(outcome.output, battle.element):
+                        self.message = "表示は合っています。数の8を str(8) で文字に変えましょう。"
                     return
                 self.release_input()
                 self.code.seek(0)
