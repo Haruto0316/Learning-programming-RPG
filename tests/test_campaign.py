@@ -250,7 +250,10 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
         return draw(value, *args, **kwargs)
 
     monkeypatch.setattr(app.view, "text", remember)
-    app.view.draw(app)
+    frame = app.view.draw(app)
+    art = app.view.boss_sprites[battle.enemy.element]
+    art_box = art.get_rect(midbottom=(792, 388))
+    assert frame.get_at(art_box.center) == art.get_at(art.get_rect().center)
     assert "未分析の敵" in texts and battle.enemy.name not in texts
     app.editor.start()
     app.open_matchups()

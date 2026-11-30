@@ -483,15 +483,8 @@ class View:
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
         self.surface.blit(self.hero, self.hero.get_rect(midbottom=(hero_center, 387)))
-        if battle.analyzed:
-            art = self.boss_sprites.get(battle.element, self.slime)
-            self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
-        else:
-            center = (enemy_center, 343)
-            pygame.draw.circle(self.surface, "#273c4b", center, 43)
-            pygame.draw.circle(self.surface, LINE, center, 43, 2)
-            label = self.label("?", 40, MUTED)
-            self.surface.blit(label, label.get_rect(center=center))
+        art = self.boss_sprites.get(battle.enemy.element, self.slime)
+        self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
