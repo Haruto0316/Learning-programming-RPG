@@ -246,13 +246,19 @@ class SpellInput:
             if outcome.error:
                 return
             battle = game.battle
+            opened_shield = False
             if battle is not None and battle.trial is not None:
                 if not game.answer_trial(outcome):
                     self.message = "まだ盾が外れません。問題の書き方と表示結果を確認しましょう。"
                     return
+                self.release_input()
+                self.code.seek(0)
+                self.code.seek(len(self.code.text), selecting=True)
+                self.code.replace("")
                 if battle.trial is not None:
                     self.message = "正解！ 次のコード問題に進みます。"
                     return
+                opened_shield = True
                 if outcome.spell is None:
                     self.message = "正解！ 盾が外れました。次の反撃を1回防げます。"
                     return
@@ -265,6 +271,8 @@ class SpellInput:
                 self.message = f"{spell.name}が発動。威力 {spell.damage} / MP {cost}"
             else:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
+            if opened_shield:
+                self.message = "正解！ 盾が外れました。\n" + self.message
 
     def save_code(self, game: Game) -> None:
         self.preview = False

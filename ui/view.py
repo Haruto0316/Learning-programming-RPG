@@ -37,6 +37,7 @@ ORIGIN = (112, 90)
 CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str)\b|\b\d+(?:\.\d+)?\b)""")
 CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
+BATTLE_TRIAL_CODE_AREA = pygame.Rect(478, 221, 667, 185)
 EXAM_CODE_AREA = pygame.Rect(478, 277, 667, 129)
 CODE_X, CODE_TOP_INSET = 528, 9
 CODE_Y = CODE_AREA.top + CODE_TOP_INSET
@@ -44,6 +45,9 @@ CODE_WIDTH = 608
 CODE_ROW_HEIGHT = 24
 CODE_COLUMNS = 62
 BATTLE_MENU = (112, 450, 333)
+DIALOGUE_BOX = pygame.Rect(112, 464, 1056, 188)
+DIALOGUE_FONT = 22
+DIALOGUE_LINES = 3
 LEARNING_BUTTONS = (
     (478, 625, 135, 44, pygame.K_F5, "F5 判定"),
     (622, 625, 148, 44, pygame.K_F1, "F1 次のヒント"),
@@ -70,8 +74,12 @@ def click_context(app: "App") -> tuple:
     return scene, app.confirmation, app.active_editor.active
 
 
-def editor_bounds(scene: Scene) -> pygame.Rect:
-    return EXAM_CODE_AREA if scene == Scene.LEARNING else CODE_AREA
+def editor_bounds(app: "App") -> pygame.Rect:
+    if app.game.scene == Scene.LEARNING:
+        return EXAM_CODE_AREA
+    if app.game.scene == Scene.BATTLE and app.game.battle and app.game.battle.trial:
+        return BATTLE_TRIAL_CODE_AREA
+    return CODE_AREA
 
 
 def menu_row(x: int, y: int, width: int, index: int, *, step: int = 55) -> pygame.Rect:
@@ -173,6 +181,29 @@ class View:
 
     def text(self, value: str, x: int, y: int, size: int = 24, color: str = INK) -> None:
         self.surface.blit(self.label(value, size, color), (x, y))
+
+    @lru_cache(maxsize=64)
+    def wrapped_lines(self, value: str, width: int, size: int) -> tuple[str, ...]:
+        font = self.font(size)
+        lines = []
+        for paragraph in value.split("\n"):
+            line = ""
+            for part in re.findall(r"[!-~]+|.", paragraph):
+                if line and font.size(line + part)[0] > width:
+                    lines.append(line.rstrip())
+                    line = ""
+                if not line and part.isspace():
+                    continue
+                if font.size(part)[0] > width:
+                    for char in part:
+                        if font.size(line + char)[0] > width:
+                            lines.append(line)
+                            line = ""
+                        line += char
+                else:
+                    line += part
+            lines.append(line.rstrip())
+        return tuple(lines)
 
     @lru_cache(maxsize=8)
     def monospace(self, size: int) -> pygame.font.Font:
@@ -392,14 +423,21 @@ class View:
         self.button((905, 672, 117, 34), "G 魔導書", pygame.K_g)
         self.button((1030, 672, 138, 34), "Esc メニュー", pygame.K_ESCAPE)
 
+    def dialogue_pages(self, message: str) -> tuple[tuple[str, ...], ...]:
+        lines = self.wrapped_lines(message, DIALOGUE_BOX.width - 54, DIALOGUE_FONT)
+        return tuple(lines[start:start + DIALOGUE_LINES] for start in range(0, len(lines), DIALOGUE_LINES))
+
     def dialogue(self, app: "App") -> None:
         game = app.game
-        box = pygame.Rect(112, 488, 1056, 164)
-        self.panel(box, "#162b36")
-        self.click_targets.append(ClickTarget(box, pygame.K_RETURN))
-        self.text(game.world.npc.name, 139, 510, 23, GOLD)
-        self.text(game.dialogue[game.dialogue_index], 139, 555, 25)
-        self.button((913, 603, 226, 35), "クリック / Enter 次へ", pygame.K_RETURN, primary=True)
+        pages = self.dialogue_pages(game.dialogue[game.dialogue_index])
+        self.panel(DIALOGUE_BOX, "#162b36")
+        self.click_targets.append(ClickTarget(DIALOGUE_BOX, pygame.K_RETURN))
+        self.text(game.world.npc.name, 139, 481, 23, GOLD)
+        for index, line in enumerate(pages[app.dialogue_page]):
+            self.text(line, 139, 518 + index * 28, DIALOGUE_FONT)
+        if len(pages) > 1:
+            self.text(f"{app.dialogue_page + 1} / {len(pages)}", 139, 620, 17, MUTED)
+        self.button((913, 608, 226, 35), "クリック / Enter 次へ", pygame.K_RETURN, primary=True)
 
     def bar(self, label: str, value: int, limit: int, x: int, y: int, color: str) -> None:
         self.text(f"{label}  {value} / {limit}", x, y, 20)
@@ -412,35 +450,41 @@ class View:
         battle = game.battle
         assert battle is not None
         self.heading("東の結界" if game.world == game.home else game.world.name, f"ターン {battle.turn}")
-        self.objective(app)
+        offset = BATTLE_TRIAL_CODE_AREA.top - CODE_AREA.top if battle.trial else 0
+        if battle.trial:
+            self.panel((112, 55, 1056, 77), "#254844")
+            self.text(f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}", 130, 61, 20, GOLD)
+            for index, line in enumerate(self.wrapped_lines(battle.trial.prompt, 1020, 20)):
+                self.text(line, 130, 88 + index * 21, 20)
+        else:
+            self.objective(app)
         if app.editor.active and game.scene == Scene.BATTLE:
-            self.spell_editor(app)
+            self.spell_editor(app, offset)
             return
-        self.panel((112, 90, 1056, 344), "#19343c")
-        self.text("見習い魔法使い", 156, 118, 25)
-        self.text(battle.enemy.name, 872, 118, 25)
-        self.bar("HP", game.player.hp, MAX_HP, 156, 164, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 156, 222, "#83bbb6")
-        self.bar("HP", battle.enemy_hp, battle.enemy.hp, 872, 164, "#d5b477")
-        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 872, 224, 18, MUTED)
+        self.panel((112, 90 + offset, 1056, 344 - offset), "#19343c")
+        self.text("見習い魔法使い", 156, 118 + offset, 25)
+        enemy_x = 890 if battle.trial else 872
+        self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
+        self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
+        self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6")
+        self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
+        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
         if battle.ward:
-            self.text("反撃を1回防げます", 872, 250, 18, TEAL)
-        pygame.draw.ellipse(self.surface, "#27494a", (286, 372, 233, 35))
-        pygame.draw.ellipse(self.surface, "#27494a", (748, 372, 233, 35))
-        self.surface.blit(self.hero, self.hero.get_rect(midbottom=(402, 387)))
+            self.text("反撃を1回防げます", enemy_x, 250 + offset, 18, TEAL)
+        hero_center, enemy_center = (478, 792) if battle.trial else (402, 864)
+        pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
+        pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
+        self.surface.blit(self.hero, self.hero.get_rect(midbottom=(hero_center, 387)))
         art = self.boss_sprites.get(battle.element, self.slime)
-        self.surface.blit(art, art.get_rect(midbottom=(864, 388)))
+        self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
-        if battle.trial:
-            self.text(f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}", 495, 475, 22, GOLD)
-            y = self.paragraph(battle.trial.prompt, 495, 513, 33, 19)
-            self.text("「コード問題を解く」で答えを書き、F5で実行します。", 495, y + 12, 17, MUTED)
-        else:
-            for index, message in enumerate(battle.messages):
-                self.text(message, 495, 475 + index * 39, 22)
-            self.text("杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。", 495, 618, 17, MUTED)
+        for index, message in enumerate(battle.messages):
+            self.text(message, 495, 475 + index * 39, 22)
+        hint = ("「コード問題を解く」で答えを書き、F5で実行します。" if battle.trial else
+                "杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。")
+        self.text(hint, 495, 618, 17, MUTED)
         self.text("↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
         self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
         self.button((704, 672, 161, 34), "F4 属性相性表", pygame.K_F4)
@@ -453,32 +497,30 @@ class View:
                 details.extend(("新しい属性を解放しました！", unlocked))
             self.modal(game.result, "フィールドへ", details=tuple(details))
 
-    def battle_spell_sidebar(self, app: "App") -> None:
+    def battle_spell_sidebar(self, app: "App", offset: int) -> None:
         game = app.game
         battle = game.battle
         assert battle is not None
-        self.panel((112, 90, 326, 579))
-        self.text("見習い魔法使い", 133, 111, 22, GOLD)
-        self.bar("HP", game.player.hp, MAX_HP, 133, 147, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 133, 195, "#83bbb6")
-        self.text(battle.enemy.name, 133, 251, 22)
-        self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286, "#d5b477")
-        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334, 17, MUTED)
-        pygame.draw.line(self.surface, LINE, (133, 358), (415, 358))
-        self.text("使える魔法属性", 133, 370, 18, GOLD)
+        self.panel((112, 90 + offset, 326, 579 - offset))
+        self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
+        self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
+        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6")
+        self.text(battle.enemy.name, 133, 251 + offset, 22)
+        self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
+        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334 + offset, 17, MUTED)
+        pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
+        self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
         for index, element in enumerate(game.unlocked_elements):
-            x, y = 133 + index % 2 * 143, 398 + index // 2 * 23
+            x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
             self.text(ELEMENT_NAMES[element], x, y, 17)
             self.code_text(element, x + 28, y, 17, TEAL)
         if battle.element in ADVANTAGE:
             strong = next(attack for attack, defender in ADVANTAGE.items() if defender == battle.element)
             weak = ADVANTAGE[battle.element]
-            self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500, 16, GOLD)
+            self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16, GOLD)
         else:
-            self.text("無属性の敵にはすべて等倍です。", 133, 500, 16, MUTED)
+            self.text("無属性の敵にはすべて等倍です。", 133, 500 + offset, 16, MUTED)
         if battle.trial:
-            self.text(f"コード問題  {battle.trial_index + 1}/{len(battle.trials)}", 133, 530, 17, GOLD)
-            self.paragraph(battle.trial.prompt, 133, 558, 17, 16)
             return
         self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
         self.text("火の魔法の例", 298, 530, 15, MUTED)
@@ -487,11 +529,11 @@ class View:
         for index, message in enumerate(battle.messages):
             self.text(message, 133, 585 + index * 23, 15)
 
-    def spell_editor(self, app: "App") -> None:
+    def spell_editor(self, app: "App", offset: int = 0) -> None:
         editor = app.active_editor
         in_battle = app.game.scene == Scene.BATTLE
         if in_battle:
-            self.battle_spell_sidebar(app)
+            self.battle_spell_sidebar(app, offset)
         else:
             self.panel((112, 90, 326, 579))
             self.text("保存枠は戦闘と共通", 134, 117, 21, GOLD)
@@ -500,20 +542,20 @@ class View:
             self.text("書きかけのコードも保存できます。", 134, 301, 17, MUTED)
             self.text("詠唱は戦闘で行います。", 134, 330, 17, MUTED)
 
-        self.panel((455, 90, 713, 579))
+        self.panel((455, 90 + offset, 713, 579 - offset))
         title = "コードエディター"
         if in_battle:
             title = "コード問題" if app.game.battle.trial else "詠唱コード"
-        self.text(title, 478, 110, 25, GOLD)
+        self.text(title, 478, 110 + offset, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
-        self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146, 18, MUTED)
+        self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146 + offset, 18, MUTED)
         if in_battle:
-            self.text(editor.estimate_label(app.game), 838, 146, 17, GOLD)
-        self.button((609 if in_battle else 700, 104, 124, 33), "F11 図鑑", pygame.K_F11)
+            self.text(editor.estimate_label(app.game), 838, 146 + offset, 17, GOLD)
+        self.button((609 if in_battle else 700, 104 + offset, 124, 33), "F11 図鑑", pygame.K_F11)
         if in_battle:
-            self.button((740, 104, 156, 33), "F4 属性相性表", pygame.K_F4)
-            self.button((908, 104, 112, 33), "F1 魔導書", pygame.K_F1)
-        self.button((1032, 104, 113, 33), "Esc 戻る", pygame.K_ESCAPE)
+            self.button((740, 104 + offset, 156, 33), "F4 属性相性表", pygame.K_F4)
+            self.button((908, 104 + offset, 112, 33), "F1 魔導書", pygame.K_F1)
+        self.button((1032, 104 + offset, 113, 33), "Esc 戻る", pygame.K_ESCAPE)
         self.code_area(app)
 
         if editor.preview:
@@ -729,7 +771,7 @@ class View:
     def code_area(self, app: "App") -> None:
         editor = app.active_editor
         code = editor.code
-        bounds = editor_bounds(app.game.scene)
+        bounds = editor_bounds(app)
         visible_rows = (bounds.height - CODE_TOP_INSET) // CODE_ROW_HEIGHT
         self.panel(bounds, "#101e2b")
         if self.editor_buffer is not code:

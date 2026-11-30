@@ -108,6 +108,7 @@ class App:
         self.index_section = 2
         self.index_entry = 0
         self.pause_click: tuple[int, int] | None = None
+        self.dialogue_page = 0
         self.journal_parent = Scene.FIELD
         self.journal_selection = 0
         self.journal_return_to_editor = False
@@ -328,7 +329,7 @@ class App:
 
     def editor_pointer(self, event: pygame.event.Event) -> None:
         editor = self.active_editor
-        bounds = editor_bounds(self.game.scene)
+        bounds = editor_bounds(self)
         if event.type == pygame.MOUSEWHEEL:
             point = self.logical_point(pygame.mouse.get_pos())
             if editor.preview and PREVIEW_AREA.collidepoint(point):
@@ -528,6 +529,7 @@ class App:
                 self.rest_at_campfire()
             elif key in (*CONFIRM_KEYS, pygame.K_e):
                 if self.game.world.near_npc(self.game.player.position):
+                    self.dialogue_page = 0
                     self.game.talk()
                     self.moving_key = None
                 elif self.game.world.near_campfire(self.game.player.position):
@@ -536,6 +538,11 @@ class App:
                 self.switch(Scene.PAUSE)
         elif scene == Scene.DIALOGUE:
             if key in (*CONFIRM_KEYS, pygame.K_e):
+                message = self.game.dialogue[self.game.dialogue_index]
+                if self.dialogue_page + 1 < len(self.view.dialogue_pages(message)):
+                    self.dialogue_page += 1
+                    return
+                self.dialogue_page = 0
                 self.game.advance_dialogue()
                 if self.game.scene == Scene.FIELD and self.game.learning.level == 0:
                     self.open_journal()

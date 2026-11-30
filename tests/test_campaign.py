@@ -4,12 +4,13 @@ import pytest
 
 from core.game import MAX_HP, MAX_MP, Action, Scene
 from interpreter.evaluator import evaluate
+from learning.battle_trials import BOSS_FINALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
 from magic.spells import ELEMENTS, damage_factor
 from persistence.storage import Storage
 from ui.app import App
 from ui.journal import Page
-from ui.view import LOGICAL_SIZE
+from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
 
 BRANCH_SOURCE = 'if enemy.element == "ice":\n    cast("fire", 16)\nelse:\n    cast("wind", 16)'
 ANSWERS = {
@@ -117,6 +118,64 @@ def clear_guardians(app):
     assert game.rest_at_campfire()
 
 
+def test_dialogue_wraps_inside_the_box_and_click_and_enter_turn_pages(app, monkeypatch):
+    game = app.game
+    walk_to(app, (7, 9))
+    app.key(pygame.K_e)
+    message = ("魔導書を持って、東の結界へ行ってみよう。" * 9
+               + "\n結界を見つけてね。\n入り口で待っているわ。\n無事に帰ってきてね。")
+    game.dialogue = (message, "セリフの最後")
+    pages = app.view.dialogue_pages(message)
+    assert len(pages) > 1
+    assert "".join(line for page in pages for line in page) == message.replace("\n", "")
+
+    lines = []
+    draw_text = app.view.text
+
+    def record(value, x, y, size=24, color="#eaf1e1"):
+        if value in pages[0]:
+            lines.append(app.view.label(value, size, color).get_rect(topleft=(x, y)))
+        draw_text(value, x, y, size, color)
+
+    monkeypatch.setattr(app.view, "text", record)
+    app.view.draw(app)
+    assert len(lines) == len(pages[0])
+    assert all(DIALOGUE_BOX.contains(line) and line.bottom <= 608 for line in lines)
+    click_key(app, pygame.K_RETURN)
+    assert game.dialogue_index == 0 and app.dialogue_page == 1
+    for _ in pages[1:]:
+        app.key(pygame.K_RETURN)
+    assert game.dialogue_index == 1 and app.dialogue_page == 0
+
+
+def test_shield_question_is_above_the_editor_and_shifted_code_accepts_pointer(app, monkeypatch):
+    game = app.game
+    game.learning.topics["intro"].step = COMPLETED_STEP
+    walk_to(app, game.remaining_guardians[0].position)
+    trials = (*TRIALS.values(), *BOSS_FINALS.values())
+    assert all(len(app.view.wrapped_lines(trial.prompt, 1020, 20)) <= 2 for trial in trials)
+    prompt = game.battle.trial.prompt
+    text_positions = []
+    draw_text = app.view.text
+
+    def record(value, x, y, size=24, color="#eaf1e1"):
+        if value == prompt:
+            text_positions.append(y)
+        draw_text(value, x, y, size, color)
+
+    monkeypatch.setattr(app.view, "text", record)
+    app.view.draw(app)
+    app.editor.start()
+    app.editor.insert("# memo")
+    app.frame(0)
+    assert len(text_positions) == 2 and all(y < 132 for y in text_positions)
+    app.editor_pointer(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(
+        app.viewport().left + CODE_X * app.viewport().width // LOGICAL_SIZE[0],
+        app.viewport().top + (BATTLE_TRIAL_CODE_AREA.top + 16) * app.viewport().height // LOGICAL_SIZE[1],
+    )))
+    assert app.editor.code.caret == 0 and app.editor.dragging
+
+
 def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app):
     game = app.game
     game.met_npc = True
@@ -129,12 +188,16 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     app.editor.insert('print("fire")')
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.output == "fire\n" and game.battle.trial_index == 0
+    assert app.editor.code.text == 'print("fire")'
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (14, 1, MAX_MP)
     app.view.draw(app)
     app.editor.code.anchor = 0
     app.editor.insert(ANSWERS["print"])
+    app.editor.shortcut(pygame.K_F6, game)
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.trial is None and game.battle.ward and game.player.mp == MAX_MP
+    assert not app.editor.code.text and app.editor.output == "ひかり\n"
+    assert app.storage.load_spells()[0][0].source == ANSWERS["print"]
     assert game.act(Action.ATTACK)
     assert game.player.hp == MAX_HP and not game.battle.ward
     clear(app, ANSWERS["cast"], 1)
@@ -146,14 +209,18 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     walk_to(app, game.world.encounter)
     app.editor.start()
     for index, source in enumerate((ANSWERS["print"], ANSWERS["cast"], FINALS["ward-village"])):
-        app.editor.code.anchor = 0
+        assert not app.editor.code.text
         app.editor.insert(source)
         app.editor.shortcut(pygame.K_F5, game)
         assert game.battle.trial_index == index + 1
+        assert not app.editor.code.text
         if index < 2:
             assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (16, 2, 8)
     assert game.player.hp == MAX_HP
+    app.editor.insert(ANSWERS["cast"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.code.text == ANSWERS["cast"]
 
 
 def test_prologue_to_chapter_two_and_separate_autosave(app):
