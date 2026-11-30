@@ -11,7 +11,7 @@ from core.adventure import Adventure
 from core.game import MAX_HP, MAX_MP, Game, Player, Scene
 from interpreter.evaluator import Rejected, read_source
 from learning.progress import LearningProgress
-from magic.spells import ELEMENTS, FIRE_NAME, MAX_POWER, SPELL_LABELS, Spell
+from magic.spells import ELEMENTS, FIRE_NAME, MAX_COMBAT_POWER, SPELL_LABELS, Spell
 
 RESOLUTIONS = ((960, 540), (1280, 720), (1600, 900))
 DEFAULT_BGM_VOLUME = 60
@@ -230,7 +230,7 @@ class Storage:
                     raise StorageError("保存した魔法の内容に不正な値があります。")
                 source, damage, mp = item.get("source"), item.get("damage"), item.get("mp")
                 element = item.get("element", FIRE_NAME)
-                has_spell = (type(damage) is int and 1 <= damage <= MAX_POWER
+                has_spell = (type(damage) is int and 1 <= damage <= MAX_COMBAT_POWER
                              and type(mp) is int and 1 <= mp <= MAX_MP and element in ELEMENTS)
                 is_draft = damage is None and mp is None and element is None
                 if not isinstance(source, str) or not (has_spell or is_draft):

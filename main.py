@@ -20,6 +20,7 @@ if __name__ == "__main__":
     from builder.engine import verify
     from builder.missions import FALLBACKS
     from builder.project import Projects
+    from core.game import Scene
     from interpreter.worker import execute
     from ui.app import App
 
@@ -39,6 +40,15 @@ if __name__ == "__main__":
                 raise RuntimeError(reports)
             with TemporaryDirectory() as directory:
                 Projects(Path(directory)).export(FALLBACKS)
+            app.key(pygame.K_RETURN)
+            app.frame(0)
+            if app.game.scene != Scene.INTRO:
+                raise RuntimeError("The illustrated opening did not start.")
+            app.key(pygame.K_ESCAPE)
+            app.frame(0)
+            app.editor_key(pygame.K_F5, 0)
+            if app.game.scene != Scene.TUTORIAL or app.tutorial_editor.output != "おはよう\n5\n旅に出よう\n":
+                raise RuntimeError(app.tutorial_editor.error)
         finally:
             pygame.quit()
     else:

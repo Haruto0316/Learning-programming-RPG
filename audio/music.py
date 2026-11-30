@@ -25,6 +25,8 @@ class Track(Enum):
 RESULT_TRACKS = (Track.VICTORY, Track.DEFEAT)
 SCENE_TRACKS = {
     Scene.TITLE: Track.TITLE,
+    Scene.INTRO: Track.TITLE,
+    Scene.TUTORIAL: Track.VILLAGE,
     Scene.FIELD: Track.VILLAGE,
     Scene.DIALOGUE: Track.VILLAGE,
     Scene.PAUSE: Track.VILLAGE,

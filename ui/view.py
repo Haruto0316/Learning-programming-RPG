@@ -17,6 +17,7 @@ from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, ELEMENT_NAMES
 from ui.journal import Page
+from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
 from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, result_rows
 from world.map_data import World
 
@@ -251,6 +252,46 @@ class View:
         pygame.draw.polygon(self.surface, TEAL, [(878, 167), (1051, 340), (878, 513), (705, 340)], 2)
         self.surface.blit(self.hero, self.hero.get_rect(center=art))
 
+    def intro(self, app: "App") -> None:
+        page = app.opening_page
+        title, lines = STORY[page]
+        self.heading("レイナ王国の物語", f"{page + 1} / {len(STORY)}")
+        self.surface.blit(illustration(page), (112, 90))
+        self.panel((112, 448, 1056, 166))
+        self.text(title, 137, 465, 25, GOLD)
+        y = 507
+        for line in lines:
+            y = self.paragraph(line, 137, y, 46, 20) + 3
+        if page:
+            self.button((112, 638, 136, 42), "← 前の場面", pygame.K_LEFT)
+        self.button((264, 638, 210, 42), "Esc 物語をスキップ", pygame.K_ESCAPE)
+        label = "Enter コードを試す" if page == len(STORY) - 1 else "Enter 次の場面"
+        self.button((939, 638, 229, 42), label, pygame.K_RETURN, primary=True)
+
+    def tutorial(self, app: "App") -> None:
+        editor = app.tutorial_editor
+        self.heading("最初のプログラム", "コードを試す")
+        self.panel((112, 90, 326, 579))
+        self.panel((455, 90, 713, 579))
+        self.text("プログラムでできること", 134, 115, 20, GOLD)
+        y = 156
+        for sentence in (
+            "コンピューターに「何をするか」を伝えるのがプログラムです。",
+            "たとえば、画面に文字を出したり、計算したりできます。",
+            "右のコードを実行すると、上に書いた命令から順番に動きます。",
+            "print() のかっこの中を変えて、もう一度実行してみましょう。",
+        ):
+            y = self.paragraph(sentence, 134, y, 16, 18) + 14
+        self.text("実行するコード", 478, 110, 25, GOLD)
+        self.text("F5で実行すると、下に答えが出ます。", 478, 147, 17, MUTED)
+        self.code_area(app)
+        self.spell_status(app)
+        self.button((478, 625, 122, 44), "F5 実行", pygame.K_F5, primary=True)
+        self.button((609, 625, 147, 44), "F8 見本に戻す", pygame.K_F8)
+        self.button((765, 625, 162, 44), "Esc スキップ", pygame.K_ESCAPE)
+        if editor.last_run_source is not None and editor.error is None:
+            self.button((936, 625, 209, 44), "F10 旅を始める", pygame.K_F10)
+
     def build_map(self, world: World) -> pygame.Surface:
         board = pygame.Surface((len(world.tiles[0]) * TILE, len(world.tiles) * TILE))
         grass = {"archive": ("#51525e", "#4d505c"), "ice": ("#38566f", "#3c5873")}.get(world.theme, ("#375f51", "#355e50"))
@@ -444,6 +485,8 @@ class View:
         self.text("詠唱コード" if in_battle else "コードエディター", 478, 110, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
         self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146, 18, MUTED)
+        if in_battle:
+            self.text(editor.estimate_label(app.game), 838, 146, 17, GOLD)
         self.button((609 if in_battle else 700, 104, 124, 33), "F11 図鑑", pygame.K_F11)
         if in_battle:
             self.button((740, 104, 156, 33), "F4 属性相性表", pygame.K_F4)
@@ -577,7 +620,8 @@ class View:
         self.panel(PREVIEW_AREA, "#122531")
         if editor.last_run_source is None:
             prompt = {Scene.CODE_EDITOR: "コードを入力して F6 で保存します。",
-                      Scene.BUILDER: "コードを書いて F5 でテストします。"}.get(
+                      Scene.BUILDER: "コードを書いて F5 でテストします。",
+                      Scene.TUTORIAL: "「実行」を押して、文字と計算の答えを見てみましょう。"}.get(
                           app.game.scene, "コードを入力して F5 を押します。")
             self.text(editor.message or prompt, 493, 432, 18)
             if not editor.message:
@@ -607,6 +651,8 @@ class View:
 
         self.text("出力結果" if editor.last_run_source == editor.code.text else "前回の出力結果", 858, 431, 18, GOLD)
         rows = result_rows(editor.output)
+        if app.game.scene == Scene.TUTORIAL:
+            rows = rows[:1 + app.tutorial_elapsed // TUTORIAL_STEP_MS]
         if not rows:
             self.text("（出力なし）", 858, 460, 16, MUTED)
             return
@@ -678,8 +724,11 @@ class View:
                 y = bounds.top + CODE_TOP_INSET + (index - first_row) * CODE_ROW_HEIGHT
                 error_row = (editor.error is not None and editor.error.line == index + 1
                              and editor.last_run_source == code.text)
-                if error_row or index == caret_line:
-                    pygame.draw.rect(self.surface, "#533c3c" if error_row else "#1a333f", (485, y - 1, 652, 23))
+                playing_row = (app.game.scene == Scene.TUTORIAL and editor.last_run_source == code.text == EXAMPLE
+                               and index == app.tutorial_elapsed // TUTORIAL_STEP_MS)
+                if error_row or playing_row or index == caret_line:
+                    fill = "#533c3c" if error_row else "#254844" if playing_row else "#1a333f"
+                    pygame.draw.rect(self.surface, fill, (485, y - 1, 652, 23))
                 self.text(str(index + 1), 492, y, 16, "#f0ad92" if error_row else MUTED)
                 old_clip = self.surface.get_clip()
                 self.surface.set_clip((CODE_X, y - 1, CODE_WIDTH, CODE_ROW_HEIGHT))
@@ -1041,6 +1090,10 @@ class View:
         scene = app.game.scene
         if scene == Scene.TITLE:
             self.title(app)
+        elif scene == Scene.INTRO:
+            self.intro(app)
+        elif scene == Scene.TUTORIAL:
+            self.tutorial(app)
         elif scene in (Scene.FIELD, Scene.DIALOGUE):
             self.field(app)
             if scene == Scene.DIALOGUE:

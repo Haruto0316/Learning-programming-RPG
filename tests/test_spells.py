@@ -2,7 +2,7 @@ import pytest
 
 from interpreter.evaluator import SOURCE_LIMIT, evaluate
 from interpreter.worker import execute
-from magic.spells import SPARK, fire
+from magic.spells import SPARK, combat_spell, fire
 
 
 @pytest.mark.parametrize("source", ['print("fire")', "print('fi' + 're')", 'name = "fire"\nprint(name)'])
@@ -17,6 +17,16 @@ def test_cast_uses_calculated_power():
     result = evaluate('power = int("10") + 4\nprint(power)\ncast("fire", power)')
     assert result.spell == fire(14)
     assert result.output == "14\n"
+
+
+def test_combat_bonus_counts_distinct_functions_that_ran():
+    repeated = execute('power = int("10") + int("0")\ncast("fire", power)')
+    assert repeated.function_count == 2
+    boosted = combat_spell(repeated.spell, repeated.function_count)
+    assert (boosted.damage, boosted.mp) == (13, 5)
+    other_path = evaluate('if False:\n    print(str(12))\nelse:\n    cast("fire", 10)', level=3)
+    assert other_path.function_count == 1
+    assert combat_spell(other_path.spell, other_path.function_count) == fire(10)
 
 
 @pytest.mark.parametrize(

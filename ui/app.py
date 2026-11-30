@@ -8,11 +8,14 @@ import pygame
 from audio.music import Music, track_for
 from builder.missions import MISSIONS
 from core.game import MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
+from editor.buffer import CodeBuffer
+from interpreter.worker import execute
 from learning.code_index import ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
 from ui.journal import Journal, Page
+from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
 from ui.view import LOGICAL_SIZE, View, editor_bounds
 from world.map_data import World
@@ -64,6 +67,9 @@ class App:
         self.storage = storage
         self.editor = SpellInput(self.storage)
         self.menu_editor = SpellInput(self.storage)
+        self.tutorial_editor = SpellInput(self.storage)
+        self.opening_page = 0
+        self.tutorial_elapsed = 0
         self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
@@ -107,6 +113,8 @@ class App:
 
     @property
     def active_editor(self) -> SpellInput:
+        if self.game.scene == Scene.TUTORIAL:
+            return self.tutorial_editor
         if self.game.scene == Scene.LEARNING:
             return self.journal.editor
         if self.game.scene == Scene.CODE_EDITOR:
@@ -143,6 +151,8 @@ class App:
             while self.running:
                 self.frame(self.clock.tick(60))
         finally:
+            if self.editor.estimate_worker is not None:
+                self.editor.estimate_worker.shutdown(cancel_futures=True)
             pygame.quit()
 
     def frame(self, elapsed_ms: int) -> None:
@@ -192,6 +202,10 @@ class App:
         self.update_navigation(elapsed_ms)
         if self.active_editor.active and not self.confirmation:
             self.active_editor.update(elapsed_ms)
+        if self.game.scene == Scene.BATTLE and not self.confirmation:
+            self.editor.update_estimate(self.game, elapsed_ms)
+        if self.game.scene == Scene.TUTORIAL and not self.confirmation:
+            self.tutorial_elapsed += elapsed_ms
         if self.game.scene == Scene.LEARNING and not self.confirmation:
             self.journal.update_time(self.game, elapsed_ms)
         self.autosave()
@@ -262,7 +276,19 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if key == pygame.K_F11 and not editor.composition:
+        if self.game.scene == Scene.TUTORIAL and key in (pygame.K_ESCAPE, pygame.K_F5, pygame.K_F8, pygame.K_F10):
+            if key == pygame.K_ESCAPE or (key == pygame.K_F10 and editor.last_run_source is not None and editor.error is None):
+                editor.close()
+                self.switch(Scene.FIELD)
+            elif not editor.composition and key == pygame.K_F8:
+                editor.code = CodeBuffer(EXAMPLE)
+                editor.clear_result()
+            elif not editor.composition and key == pygame.K_F5:
+                result = execute(editor.code.text, 2, elements=())
+                editor.show_result(result)
+                self.tutorial_elapsed = 0
+                editor.message = "画面に1行目から順に出ました。" if result.output else "print() で文字や計算の答えを出せます。"
+        elif key == pygame.K_F11 and not editor.composition and self.game.scene in INDEX_SCENES:
             self.open_code_index()
         elif self.game.scene == Scene.BUILDER and key in (
             pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F4, pygame.K_F5,
@@ -456,7 +482,14 @@ class App:
             return
 
         scene = self.game.scene
-        if key == pygame.K_F2 and scene in (Scene.TITLE, Scene.SETTINGS):
+        if scene == Scene.INTRO:
+            if key == pygame.K_ESCAPE or (key in (*CONFIRM_KEYS, pygame.K_RIGHT) and self.opening_page == len(STORY) - 1):
+                self.start_tutorial()
+            elif key in (*CONFIRM_KEYS, pygame.K_RIGHT):
+                self.opening_page += 1
+            elif key == pygame.K_LEFT:
+                self.opening_page = max(0, self.opening_page - 1)
+        elif key == pygame.K_F2 and scene in (Scene.TITLE, Scene.SETTINGS):
             self.navigation_key = None
             self.notice = ""
             self.explanation_choice = int(self.settings.detailed_explanations)
@@ -540,7 +573,9 @@ class App:
         battle = self.game.battle
         if battle is not None:
             remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
-            return (f"杖で攻撃（残り{remaining}回）", *BATTLE_OPTIONS[1:])
+            spell = self.editor.effective(self.editor.estimated(self.game))
+            cost = self.game.spell_cost(spell) if spell is not None else "—"
+            return (f"杖で攻撃（残り{remaining}回）", f"コードで詠唱（MP {cost}）", *BATTLE_OPTIONS[2:])
         return BATTLE_OPTIONS
 
     def click(self, point: tuple[int, int]) -> None:
@@ -664,7 +699,10 @@ class App:
             case 0:
                 self.game.new_game()
                 self.journal.reset()
+                self.editor.reset()
                 self.last_checkpoint = self.checkpoint()
+                self.opening_page = 0
+                self.switch(Scene.INTRO)
             case 1 | 4:
                 automatic = self.selection == 4
                 if not self.storage.has_save(automatic=automatic):
@@ -684,6 +722,13 @@ class App:
                 self.switch(Scene.SETTINGS)
             case 3:
                 self.confirmation = "quit"
+
+    def start_tutorial(self) -> None:
+        self.tutorial_editor.code = CodeBuffer(EXAMPLE)
+        self.tutorial_editor.clear_result()
+        self.tutorial_elapsed = 0
+        self.switch(Scene.TUTORIAL)
+        self.tutorial_editor.start(load_saved=False)
 
     def pause_action(self) -> None:
         target, _, _ = self.pause_entries()[self.selection]

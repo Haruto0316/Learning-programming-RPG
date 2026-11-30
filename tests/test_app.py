@@ -7,6 +7,8 @@ from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, App
 from ui.journal import Page
+from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
+from ui.spell_input import ESTIMATE_DELAY
 from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
 
 
@@ -43,6 +45,8 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         tap(down, enter)
         assert "ありません" in app.notice
         tap(up, enter)
+        assert app.game.scene == Scene.INTRO
+        tap(escape, escape)
         assert app.game.scene == Scene.FIELD
 
         tap(escape, up, up, enter)
@@ -262,6 +266,9 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
     assert (app.settings.bgm_volume, app.settings.resolution) == (50, 1)
     click(index=3)
     click(index=0)
+    assert app.game.scene == Scene.INTRO
+    click(pygame.K_ESCAPE)
+    click(pygame.K_ESCAPE)
     click(pygame.K_ESCAPE)
     assert app.game.scene == Scene.PAUSE
     click(index=app.pause_index(None))
@@ -651,3 +658,49 @@ def test_explanation_style_can_be_selected_from_title_and_persists(editing_app):
     restarted.key(pygame.K_LEFT)
     restarted.key(pygame.K_RETURN)
     assert not restarted.storage.load_settings().detailed_explanations
+
+
+def test_new_game_shows_story_and_runs_the_beginner_example(editing_app):
+    app = editing_app
+    app.editor.close()
+    app.switch(Scene.TITLE)
+    app.key(pygame.K_RETURN)
+    assert app.game.scene == Scene.INTRO
+    for _ in STORY:
+        app.frame(0)
+        next_button = next(target for target in app.view.click_targets if target.key == pygame.K_RETURN)
+        app.click(next_button.rect.center)
+    assert app.game.scene == Scene.TUTORIAL
+    assert app.tutorial_editor.code.text == EXAMPLE
+    app.frame(0)
+    run = next(target for target in app.view.click_targets if target.key == pygame.K_F5)
+    app.click(run.rect.center)
+    assert app.tutorial_editor.error is None
+    assert app.tutorial_editor.output == "おはよう\n5\n旅に出よう\n"
+    app.frame(3 * TUTORIAL_STEP_MS)
+    finish = next(target for target in app.view.click_targets if target.key == pygame.K_F10)
+    app.click(finish.rect.center)
+    assert app.game.scene == Scene.FIELD
+    assert app.game.learning.level == 0
+    assert not app.tutorial_editor.active
+
+
+def test_battle_estimate_matches_actual_power_and_mp(editing_app):
+    app = editing_app
+    for name in ("intro", "power"):
+        app.game.learning.topics[name].step = 4
+    editor = app.editor
+    editor.insert('power = int("10")\ncast("fire", power)')
+    assert "計算中" in editor.estimate_label(app.game)
+    app.frame(ESTIMATE_DELAY)
+    assert editor.estimate_task is not None
+    editor.estimate_task[1].result(timeout=5)
+    app.frame(0)
+    assert "消費MP 5" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert app.game.battle.turn == 1
+    app.editor_key(pygame.K_F5, 0)
+    assert app.game.player.mp == 7 and app.game.battle.enemy_hp == 17
+
+    editor.insert("\n# changed")
+    assert "計算中" in editor.estimate_label(app.game)
+    editor.estimate_worker.shutdown()

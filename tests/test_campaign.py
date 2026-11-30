@@ -22,7 +22,7 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     game_app = App(Storage(tmp_path))
     try:
-        game_app.key(pygame.K_RETURN)
+        game_app.game.new_game()
         yield game_app
     finally:
         pygame.quit()
@@ -302,7 +302,7 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     normal = App()
     try:
-        normal.key(pygame.K_RETURN)
+        normal.game.new_game()
         normal.key(pygame.K_F12)
         assert normal.game.scene == Scene.FIELD
         normal.save()
@@ -310,7 +310,7 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
 
         developer = App(dev_mode=True)
         assert developer.storage.save_path.parent == normal.storage.save_path.parent / "developer"
-        developer.key(pygame.K_RETURN)
+        developer.game.new_game()
         developer.frame(0)
         click_key(developer, pygame.K_F12)
         assert developer.game.scene == Scene.DEVELOPER

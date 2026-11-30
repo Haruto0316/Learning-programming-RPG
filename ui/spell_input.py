@@ -1,5 +1,6 @@
 """SDL の文字入力と戦闘中の魔法エディタを接続する。"""
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache
 
 import pygame
@@ -8,7 +9,7 @@ from core.game import Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
-from magic.spells import ELEMENTS, element_unlock_hint
+from magic.spells import ELEMENTS, Spell, combat_spell, element_unlock_hint
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -25,6 +26,8 @@ OUTPUT_LINES = 6
 REPEAT_DELAY = 350
 REPEAT_INTERVAL = 45
 REPEAT_KEYS = (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_BACKSPACE)
+ESTIMATE_DELAY = 220
+type SpellContext = tuple[str, int, str, tuple[str, ...]]
 
 
 @lru_cache(maxsize=8)
@@ -68,6 +71,11 @@ class SpellInput:
         self.repeat_key: int | None = None
         self.repeat_ms = 0
         self.modifiers = 0
+        self.estimate_context: SpellContext | None = None
+        self.estimate_ms = 0
+        self.estimate_result: tuple[SpellContext, Outcome] | None = None
+        self.estimate_task: tuple[SpellContext, Future[Outcome]] | None = None
+        self.estimate_worker: ThreadPoolExecutor | None = None
 
     @property
     def saved(self) -> SavedSpell | None:
@@ -144,12 +152,69 @@ class SpellInput:
             self.slots = [[] for _ in range(SPELL_SLOTS)]
             self.message = "保存した魔法を読み込めませんでした。"
 
+    def context(self, game: Game) -> SpellContext:
+        return (self.code.text, game.learning.level, game.battle.element if game.battle else "neutral",
+                game.unlocked_elements)
+
+    def update_estimate(self, game: Game, elapsed_ms: int) -> None:
+        context = self.context(game)
+        if context != self.estimate_context:
+            self.estimate_context = context
+            self.estimate_ms = ESTIMATE_DELAY
+        if self.estimate_task is not None:
+            previous, future = self.estimate_task
+            if not future.done():
+                return
+            self.estimate_task = None
+            if previous == context and self.estimated(game) is None:
+                self.estimate_result = (previous, future.result())
+        if not context[0].strip() or (self.estimate_result is not None and self.estimate_result[0] == context):
+            return
+        self.estimate_ms -= elapsed_ms
+        if self.estimate_ms <= 0:
+            if self.estimate_worker is None:
+                self.estimate_worker = ThreadPoolExecutor(max_workers=1)
+            self.estimate_task = (context, self.estimate_worker.submit(execute, *context))
+
+    def estimated(self, game: Game) -> Outcome | None:
+        if self.estimate_result is not None and self.estimate_result[0] == self.context(game):
+            return self.estimate_result[1]
+        return None
+
+    def effective(self, outcome: Outcome | None) -> Spell | None:
+        if outcome is not None and outcome.spell is not None:
+            return combat_spell(outcome.spell, outcome.function_count)
+        return None
+
+    def estimate_label(self, game: Game) -> str:
+        outcome = self.estimated(game)
+        spell = self.effective(outcome)
+        if spell is not None:
+            cost = game.spell_cost(spell)
+            warning = "  MP不足" if cost > game.player.mp else ""
+            return f"消費MP {cost}  ／  威力 {spell.damage}{warning}"
+        status = "未入力" if not self.code.text.strip() else "計算中" if outcome is None else "詠唱できません"
+        return f"消費MP —  ／  {status}"
+
+    def run_spell(self, game: Game) -> Outcome:
+        context = self.context(game)
+        outcome = self.estimated(game)
+        if outcome is None or (outcome.error is not None and outcome.error.kind == "実行環境エラー"):
+            if self.estimate_task is not None and self.estimate_task[0] == context:
+                _, future = self.estimate_task
+                self.estimate_task = None
+                outcome = future.result()
+            else:
+                outcome = execute(*context)
+            self.estimate_result = (context, outcome)
+        return outcome
+
     def evaluate(self, game: Game) -> Outcome:
-        elements = game.unlocked_elements
-        outcome = execute(self.code.text, game.learning.level, game.battle.element if game.battle else "neutral", elements)
+        outcome = self.run_spell(game)
         self.show_result(outcome)
         if not outcome.error and outcome.spell is None:
-            locked = next((line for line in outcome.output.casefold().splitlines() if line in ELEMENTS and line not in elements), None)
+            locked = next((line for line in outcome.output.casefold().splitlines()
+                           if line in ELEMENTS and line not in game.unlocked_elements), None)
             self.message = element_unlock_hint(locked) if locked else '解放済みの魔法名を表示しましょう。例 print("fire")'
         return outcome
 
@@ -179,13 +244,15 @@ class SpellInput:
         elif key == pygame.K_F5 and game.scene == Scene.BATTLE:
             self.preview = False
             outcome = self.evaluate(game)
-            if outcome.spell is None:
+            spell = self.effective(outcome)
+            if spell is None:
                 return
-            if game.act(outcome.spell):
+            cost = game.spell_cost(spell)
+            if game.act(spell):
                 game.learning.apply_spell(outcome.spell_level)
-                self.message = f"{outcome.spell.name}が発動。威力 {outcome.spell.damage} / MP {game.spell_cost(outcome.spell)}"
+                self.message = f"{spell.name}が発動。威力 {spell.damage} / MP {cost}"
             else:
-                self.message = f"MP不足です。必要なMPは {game.spell_cost(outcome.spell)} です。"
+                self.message = f"MP不足です。必要なMPは {cost} です。"
 
     def save_code(self, game: Game) -> None:
         self.preview = False
@@ -196,7 +263,7 @@ class SpellInput:
             return
         spell = None
         if game.scene == Scene.BATTLE and game.battle is not None:
-            spell = execute(source, game.learning.level, game.battle.element, game.unlocked_elements).spell
+            spell = self.effective(self.run_spell(game))
         try:
             self.storage.save_spell(self.slot, source, spell)
         except (OSError, StorageError):

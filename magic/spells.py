@@ -1,6 +1,6 @@
 """戦闘が受け取る呪文の効果とコスト。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 FIRE_NAME = "fire"
 WIND_NAME = "wind"
@@ -47,6 +47,14 @@ BASIC_SPELLS = {element: Spell(14, 4, element) for element in ELEMENTS}
 SPARK = BASIC_SPELLS[FIRE_NAME]
 GUST = BASIC_SPELLS[WIND_NAME]
 MAX_POWER = 30
+POWER_PER_FUNCTION = 3
+MAX_FUNCTION_BONUS = 4
+MAX_COMBAT_POWER = MAX_POWER + POWER_PER_FUNCTION * MAX_FUNCTION_BONUS
+
+
+def combat_spell(spell: Spell, function_count: int) -> Spell:
+    bonus = min(MAX_FUNCTION_BONUS, max(0, function_count - 1))
+    return replace(spell, damage=spell.damage + POWER_PER_FUNCTION * bonus, mp=spell.mp + bonus) if bonus else spell
 
 
 def fire(power: int) -> Spell:

@@ -32,6 +32,8 @@ class Scene(Enum):
     DEVELOPER = auto()
     CODE_EDITOR = auto()
     BUILDER = auto()
+    INTRO = auto()
+    TUTORIAL = auto()
 
 
 class Action(Enum):

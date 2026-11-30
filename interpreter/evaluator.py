@@ -42,6 +42,7 @@ class Outcome:
     error: Diagnostic | None = None
     spell_level: int = 0
     variable_power: bool = False
+    function_count: int = 0
 
 
 class Rejected(Exception):
@@ -77,6 +78,7 @@ class Evaluator:
         self.used_branch = False
         self.variable_reads = 0
         self.variable_power = False
+        self.called_functions: set[str] = set()
         self.steps = 0
         self.deadline = time.monotonic() + TIME_LIMIT
 
@@ -113,7 +115,8 @@ class Evaluator:
             level = 3
         else:
             level = 1 if output_spells else 2 if spell else 0
-        return Outcome(self.output, spell, spell_level=level, variable_power=self.variable_power)
+        return Outcome(self.output, spell, spell_level=level, variable_power=self.variable_power,
+                       function_count=len(self.called_functions))
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for statement in statements:
@@ -216,6 +219,7 @@ class Evaluator:
             fail("ZeroDivisionError", node, "0で割ることはできません。", "割る数を0以外にしてください。")
 
     def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
+        self.called_functions.add(name)
         if name == "print":
             line = " ".join(str(value) for value in args) + "\n"
             if len(self.output) + len(line) > OUTPUT_LIMIT:
