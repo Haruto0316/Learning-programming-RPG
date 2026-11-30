@@ -14,6 +14,7 @@ from learning.code_index import ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
+from ui.editor_guide import EXAM_GUIDES, LESSON_BASICS, SCENE_GUIDES, GuideCard
 from ui.journal import Journal, Page
 from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
@@ -70,6 +71,7 @@ class App:
         self.tutorial_editor = SpellInput(self.storage)
         self.opening_page = 0
         self.tutorial_elapsed = 0
+        self.editor_guide_page = 0
         self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         self.journal = Journal(load_lessons(lesson_dir / "prologue.json") + load_lessons(lesson_dir / "chapter2.json"), self.storage)
@@ -276,7 +278,11 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if self.game.scene == Scene.TUTORIAL and key in (pygame.K_ESCAPE, pygame.K_F5, pygame.K_F8, pygame.K_F10):
+        if key == pygame.K_F12 and not editor.composition and self.editor_guides():
+            editor.release_input()
+            self.editor_guide_page = 0
+            self.confirmation = "editor_guide"
+        elif self.game.scene == Scene.TUTORIAL and key in (pygame.K_ESCAPE, pygame.K_F5, pygame.K_F8, pygame.K_F10):
             if key == pygame.K_ESCAPE or (key == pygame.K_F10 and editor.last_run_source is not None and editor.error is None):
                 editor.close()
                 self.switch(Scene.FIELD)
@@ -463,6 +469,9 @@ class App:
             self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を保存できませんでした。"
 
     def key(self, key: int) -> None:
+        if self.confirmation == "editor_guide":
+            self.editor_guide_key(key)
+            return
         if self.confirmation == "explanations":
             self.explanation_key(key)
             return
@@ -729,6 +738,24 @@ class App:
         self.tutorial_elapsed = 0
         self.switch(Scene.TUTORIAL)
         self.tutorial_editor.start(load_saved=False)
+
+    def editor_guides(self) -> tuple[GuideCard, ...]:
+        scene = self.game.scene
+        if scene == Scene.LEARNING and self.journal.page == Page.CODE:
+            first = LESSON_BASICS.get(self.journal.lesson.id)
+            return (first, *EXAM_GUIDES) if first else EXAM_GUIDES
+        return SCENE_GUIDES.get(scene, ())
+
+    def editor_guide_key(self, key: int) -> None:
+        if key in (pygame.K_ESCAPE, pygame.K_F12):
+            self.confirmation = ""
+        elif key in (*CONFIRM_KEYS, pygame.K_RIGHT, pygame.K_d):
+            if self.editor_guide_page + 1 < len(self.editor_guides()):
+                self.editor_guide_page += 1
+            else:
+                self.confirmation = ""
+        elif key in (pygame.K_LEFT, pygame.K_a):
+            self.editor_guide_page = max(0, self.editor_guide_page - 1)
 
     def pause_action(self) -> None:
         target, _, _ = self.pause_entries()[self.selection]

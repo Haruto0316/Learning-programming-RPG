@@ -29,7 +29,8 @@
     ],
     "questions": [
       {
-        "prompt": "画面に Sun と出すには、print( □ ) の □ に何を書きますか？",
+        "prompt": "1行目の □ を埋めて、画面に Sun と出しましょう。□ に入るものを選んでください。",
+        "context": "print(□)",
         "options": [
           "Sun",
           "\"Sun\"",
@@ -39,7 +40,8 @@
         "hint": "Sun をそのまま表示するには、その前と後ろを同じ種類の半角の引用符で囲みます。"
       },
       {
-        "prompt": "部品 print / ( / \"Moon\" / ) を正しい順番に並べたのはどれですか？",
+        "prompt": "1行目の次に、画面に Moon と出します。2行目に入る命令を選んでください。",
+        "context": "print(\"Sun\")\n□",
         "options": [
           "(\"Moon\")print",
           "print\"Moon\"()",
@@ -51,6 +53,7 @@
     ],
     "exam": {
       "prompt": "小文字の fire を1行だけ表示するコードを書きましょう。",
+      "context": "print(\"□\")",
       "output": "fire\n",
       "power": null,
       "hints": [
@@ -62,6 +65,7 @@
     },
     "review": {
       "prompt": "Light を1行だけ表示しましょう。1行目には # でコメントを書けます。",
+      "context": "# メモは省いてもかまいません\nprint(\"□\")",
       "output": "Light\n",
       "power": null,
       "hints": [
@@ -103,7 +107,8 @@
     ],
     "questions": [
       {
-        "prompt": "power = 6 * 2 のあとで print(power) を実行すると、何が表示されますか？",
+        "prompt": "この2行を上から順に動かすと、画面に何と出ますか？",
+        "context": "power = 6 * 2\nprint(power)",
         "options": [
           "6",
           "12",
@@ -113,7 +118,8 @@
         "hint": "6 × 2 の答えが power の値です。print(power) はその値を表示します。"
       },
       {
-        "prompt": "power の値を使うには、どちらの文を最初に置きますか？",
+        "prompt": "2行目で power を使う前に、10を覚えさせます。1行目に何を書きますか？",
+        "context": "□\ncast(\"fire\", power)",
         "options": [
           "cast(\"fire\", power)",
           "power = 10",
@@ -125,6 +131,7 @@
     ],
     "exam": {
       "prompt": "18に名前を付けて覚えさせ、その名前を cast() で使いましょう。火の魔法の威力を18にします。",
+      "context": "power = □\ncast(\"fire\", power)",
       "output": null,
       "power": 18,
       "hints": [
@@ -136,6 +143,7 @@
     },
     "review": {
       "prompt": "変数を使って、今度は威力12の火の魔法を組み立てましょう。",
+      "context": "power = □\ncast(\"fire\", power)",
       "output": null,
       "power": 12,
       "hints": [

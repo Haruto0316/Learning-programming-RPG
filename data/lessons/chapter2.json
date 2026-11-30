@@ -32,7 +32,8 @@
     ],
     "questions": [
       {
-        "prompt": "相手の属性が ice と同じかを調べる書き方を選びましょう。",
+        "prompt": "相手が氷（ice）のときだけ、2行目を動かします。1行目の □ に入る条件を選んでください。",
+        "context": "if □:\n    print(\"氷の相手\")",
         "options": [
           "enemy.element = \"ice\"",
           "enemy.element == \"ice\"",
@@ -42,11 +43,12 @@
         "hint": "同じかどうかは、等号を2つ使って調べます。"
       },
       {
-        "prompt": "相手が氷ではないときに使う処理は、どこに書きますか？",
+        "prompt": "相手が氷ではないときに「氷ではない」と出したいです。どこに書きますか？",
+        "context": "if enemy.element == \"ice\":\n    print(\"氷の相手\")\nelse:\n    □",
         "options": [
-          "if の下",
-          "else の下",
-          "条件の行の中"
+          "2行目（if の下）",
+          "4行目（else の下）",
+          "1行目（条件を書く行）"
         ],
         "answer": 1,
         "hint": "if の条件が成り立たないときに使うのが else です。"
@@ -54,6 +56,7 @@
     ],
     "exam": {
       "prompt": "氷の相手には fire、火の相手には wind を威力16で使いましょう。",
+      "context": "if enemy.element == \"ice\":\n    □\nelse:\n    □",
       "output": null,
       "power": 16,
       "match_weakness": true,
@@ -66,6 +69,7 @@
     },
     "review": {
       "prompt": "同じ条件を使い、威力12の魔法に切り替えましょう。氷には火、火には風です。",
+      "context": "if enemy.element == \"ice\":\n    □\nelse:\n    □",
       "output": null,
       "power": 12,
       "match_weakness": true,

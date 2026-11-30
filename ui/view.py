@@ -37,7 +37,7 @@ ORIGIN = (112, 90)
 CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str)\b|\b\d+(?:\.\d+)?\b)""")
 CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
-EXAM_CODE_AREA = pygame.Rect(478, 205, 667, 201)
+EXAM_CODE_AREA = pygame.Rect(478, 277, 667, 129)
 CODE_X, CODE_TOP_INSET = 528, 9
 CODE_Y = CODE_AREA.top + CODE_TOP_INSET
 CODE_WIDTH = 608
@@ -509,6 +509,7 @@ class View:
         self.panel(PREVIEW_AREA, "#122531")
         editor = app.active_editor
         self.text(f"保存枠 {editor.slot + 1} のコード", 493, 429, 18, GOLD)
+        self.button((727, 424, 134, 30), "F12 操作ガイド", pygame.K_F12)
         rows = editor.preview_rows()
         if not rows:
             self.text("この枠には保存されたコードがありません。", 493, 466, 18, MUTED)
@@ -618,6 +619,9 @@ class View:
     def spell_status(self, app: "App") -> None:
         editor = app.active_editor
         self.panel(PREVIEW_AREA, "#122531")
+        guides = app.editor_guides() if editor.active else ()
+        if guides:
+            self.button((1006, 423, 132, 31), "F12 操作ガイド", pygame.K_F12)
         if editor.last_run_source is None:
             prompt = {Scene.CODE_EDITOR: "コードを入力して F6 で保存します。",
                       Scene.BUILDER: "コードを書いて F5 でテストします。",
@@ -632,6 +636,10 @@ class View:
                         self.text("関数に渡す値が引数、return で返す値が戻り値です。", 493, 510, 17, TEAL)
                 else:
                     self.text("Ctrl+V 貼り付け    Ctrl+Z 元に戻す", 493, 458, 18, MUTED)
+            if guides:
+                first = guides[0]
+                self.text(first.title, 493, 542, 16, GOLD)
+                self.paragraph(first.body.split("。", 1)[0] + "。", 493, 566, 42, 15, MUTED)
             return
 
         pygame.draw.line(self.surface, LINE, (OUTPUT_AREA.left, 430), (OUTPUT_AREA.left, 594))
@@ -792,6 +800,9 @@ class View:
             self.text("復習課題" if journal.review else "実践試験", 478, 112, 25, GOLD)
             self.text("問題", 478, 149, 17, GOLD)
             self.paragraph(journal.task.prompt, 535, 147, 32, 18)
+            if journal.task.context:
+                self.question_context(journal.task.context, 202, 69, "書き方の見本", line_height=15)
+                self.text("下の欄に自分で書きます", 930, 242, 15, MUTED)
             hint_top = max(467, reference_end + 6)
             if journal.hint_level:
                 self.text(f"ヒント {journal.hint_level} / {len(journal.task.hints)}", 132, hint_top, 18, GOLD)
@@ -816,14 +827,16 @@ class View:
         elif journal.page == Page.QUESTION:
             question = lesson.questions[topic.step - 1]
             self.text(f"練習問題  {topic.step} / {len(lesson.questions)}", 478, 112, 25, GOLD)
-            self.paragraph(question.prompt, 478, 164, 35, 20)
-            self.menu(tuple(question.options), journal.choice, 478, 254, 667, code=True)
+            self.paragraph(question.prompt, 478, 164, 32, 20)
+            if question.context:
+                self.question_context(question.context, 226, 88, "問題のコード")
+            self.menu(tuple(question.options), journal.choice, 478, 323 if question.context else 254, 667, code=True, step=47)
             if journal.feedback:
-                self.paragraph(journal.feedback, 478, 430, 36, 18, GOLD)
+                self.paragraph(journal.feedback, 478, 473, 36, 18, GOLD)
             if journal.hint_level:
-                self.paragraph(f"ヒント  {question.hint}", 478, 484, 36, 18)
+                self.paragraph(f"ヒント  {question.hint}", 478, 515, 36, 18)
             if journal.sample_output:
-                self.text(journal.sample_output, 478, 557, 18, TEAL)
+                self.text(journal.sample_output, 478, 577, 17, TEAL)
             self.text("クリックで回答    ↑ ↓ / W S 選択    Enter 決定", 478, 622, 17, MUTED)
             self.button((1007, 609, 138, 39), "F1 ヒント", pygame.K_F1)
         elif journal.page == Page.SUCCESS:
@@ -836,6 +849,14 @@ class View:
                 self.text("（出力なし）", 478, 305, 16, MUTED)
             self.paragraph(journal.recommended(game), 478, 468, 32, 21, TEAL)
             self.button((478, 609, 207, 41), "Enter 一覧に戻る", pygame.K_RETURN, primary=True)
+
+    def question_context(self, source: str, top: int, height: int, title: str, *, line_height: int = 19) -> None:
+        self.panel((478, top, 667, height), "#101e2b")
+        self.text(title, 1007, top + 8, 15, MUTED)
+        for index, row in enumerate(source.splitlines()):
+            y = top + 7 + index * line_height
+            self.text(str(index + 1), 492, y, 14, MUTED)
+            self.code_text(row, 528, y, min(line_height, 17), GOLD if "□" in row else TEAL)
 
     def lesson_references(self, lesson: Lesson) -> int:
         self.text("問題で使うコード", 132, 181, 16, GOLD)
@@ -964,6 +985,28 @@ class View:
             self.paragraph(detail, x + 4, 391, 16, 17, MUTED)
         self.text("← → で選ぶ   Enter で決定", 290, 469, 16, MUTED)
         self.button((836, 455, 151, 38), "Esc 戻る", pygame.K_ESCAPE)
+
+    def editor_guide(self, app: "App") -> None:
+        self.veil()
+        cards = app.editor_guides()
+        index = app.editor_guide_page
+        card = cards[index]
+        self.panel((222, 142, 836, 446), "#162b36")
+        self.text("操作ガイド", 252, 168, 28, GOLD)
+        self.text(f"{index + 1} / {len(cards)}", 887, 177, 17, MUTED)
+        self.text(card.title, 252, 225, 25, TEAL)
+        self.paragraph(card.body, 252, 271, 37, 20)
+        if card.example:
+            self.panel((252, 365, 776, 119), "#101e2b")
+            for index_in_example, row in enumerate(card.example.splitlines()):
+                self.code_text(row, 274, 379 + index_in_example * 23, 17)
+        else:
+            self.paragraph("Fキーが反応しないときは、Fnを押しながら試せます。画面のボタンも使えます。", 252, 389, 37, 17, MUTED)
+        self.button((252, 516, 155, 39), "Esc 閉じる", pygame.K_ESCAPE)
+        if index:
+            self.button((617, 516, 171, 39), "← 前の説明", pygame.K_LEFT)
+        label = "Enter 次の説明" if index + 1 < len(cards) else "Enter 終わる"
+        self.button((801, 516, 226, 39), label, pygame.K_RETURN, primary=True)
 
     def matchups(self, app: "App") -> None:
         self.veil()
@@ -1147,7 +1190,9 @@ class View:
             else:
                 self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
                 self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation == "explanations":
+        if app.confirmation == "editor_guide":
+            self.editor_guide(app)
+        elif app.confirmation == "explanations":
             self.explanations(app)
         elif app.confirmation == "code_index":
             self.code_index(app)

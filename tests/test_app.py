@@ -704,3 +704,51 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
     editor.insert("\n# changed")
     assert "計算中" in editor.estimate_label(app.game)
     editor.estimate_worker.shutdown()
+
+
+def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_app, monkeypatch):
+    app = editing_app
+    game = app.game
+    game.met_npc = True
+    for name in ("intro", "power"):
+        game.learning.topics[name].step = 4
+    game.learning.topics["branch"].step = 2
+    app.open_journal()
+    app.journal.index = 2
+    app.journal.open_lesson(game)
+    assert app.journal.page == Page.QUESTION
+
+    drawn_code = []
+    original_code_text = app.view.code_text
+
+    def record_code(value, *args, **kwargs):
+        drawn_code.append(value)
+        return original_code_text(value, *args, **kwargs)
+
+    monkeypatch.setattr(app.view, "code_text", record_code)
+    app.frame(0)
+    assert ('if enemy.element == "ice":' in drawn_code and '    print("氷の相手")' in drawn_code
+            and "else:" in drawn_code and "    □" in drawn_code)
+    app.journal.choice = 1
+    app.key(pygame.K_RETURN)
+    assert app.journal.page == Page.CODE and not app.active_editor.code.text
+    assert "字下げ" in app.editor_guides()[0].title
+
+    app.frame(0)
+    guide = next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_F12)
+    app.click(guide)
+    assert app.confirmation == "editor_guide"
+    app.frame(0)
+    app.key(pygame.K_RETURN)
+    assert app.editor_guides()[app.editor_guide_page].title.startswith("F5")
+    app.key(pygame.K_RETURN)
+    assert app.editor_guides()[app.editor_guide_page].title.startswith("F1")
+    app.key(pygame.K_LEFT)
+    assert app.editor_guide_page == 1
+    app.key(pygame.K_ESCAPE)
+    assert app.active_editor.active and app.journal.page == Page.CODE
+    app.active_editor.insert('if enemy.element == "ice":')
+    app.editor_key(pygame.K_RETURN, 0)
+    assert app.active_editor.code.text.endswith("\n    ")
+    app.editor_key(pygame.K_TAB, pygame.KMOD_SHIFT)
+    assert app.active_editor.code.text.endswith("\n")

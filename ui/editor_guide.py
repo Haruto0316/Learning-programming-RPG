@@ -1,0 +1,62 @@
+"""コードを書く場面ごとに使う、短い操作チュートリアル。"""
+
+from dataclasses import dataclass
+
+from core.game import Scene
+
+
+@dataclass(frozen=True)
+class GuideCard:
+    title: str
+    body: str
+    example: str = ""
+
+
+EDITOR_BASICS = (
+    GuideCard("改行と行の順番", "Enter で次の行へ移ります。上の行から順に動くので、数を覚えさせる行を、それを使う行より先に書きます。",
+              "fruit = 3\nprint(fruit)"),
+)
+LESSON_BASICS = {
+    "intro": GuideCard("文字を出すときのかっこ", 'print() の中に出したいものを書きます。文字を出すときは、半角の " で両側を囲みます。',
+                       'print("こんにちは")'),
+    "power": EDITOR_BASICS[0],
+    "branch": GuideCard("字下げで if の中に入れる", "Tab で4つぶん右へ、Shift＋Tab で左へ戻せます。if の最後の : のあとで Enter を押すと、自動で右にずれます。else は if と同じ位置にそろえます。",
+                        'if 2 < 3:\n    print("当てはまる")\nelse:\n    print("当てはまらない")'),
+}
+RUN = GuideCard("F5  実行", "いま書いてあるコードを動かします。下の「出力結果」を見ると、画面に出した文字や数を確認できます。")
+CHECK = GuideCard("F5  判定", "いまの答えを試します。間違えたときは下の説明を読み、書き直して何度でも試せます。")
+HINT = GuideCard("F1  ヒント", "次に何を書けばよいか迷ったときに押します。押すたびに、少しずつ詳しいヒントに進みます。")
+PREV_HINT = GuideCard("F2  前のヒント", "ひとつ前のヒントに戻ります。自分で考えたいときに、短い説明を読み直せます。")
+SAVE = GuideCard("F6  保存", "いま書いているコードを、コード欄の上に表示している保存枠に残します。途中のコードも保存できます。")
+SLOTS = GuideCard("F7  保存枠を選ぶ", "保存枠を次に切り替えます。下に保存済みのコードが出るので、中身を見て選べます。")
+LOAD = GuideCard("F8  呼び出す", "選んだ枠のコードをエディターに入れます。使いたい枠を先に F7 で選びましょう。")
+RESET = GuideCard("F9  リセット", "いま編集中のコードを空にします。Ctrl＋Z で戻せます。")
+INDEX = GuideCard("F11  コード図鑑", "関数の使い方や記号の意味を調べます。閉じると、書いていたコードに戻れます。")
+
+EXAM_GUIDES = (CHECK, HINT, PREV_HINT, RESET, INDEX)
+SCENE_GUIDES = {
+    Scene.TUTORIAL: (RUN, LESSON_BASICS["intro"], *EDITOR_BASICS,
+                     GuideCard("F8  見本に戻す", "書き換える前の3行をエディターに戻します。"), RESET,
+                     GuideCard("F10  旅を始める", "見本を動かしたら、村へ進みます。")),
+    Scene.BATTLE: (
+        GuideCard("F5  詠唱する", "コードを動かして魔法を使います。右上で消費MPを確認してから押しましょう。"),
+        GuideCard("F1  魔導書", "詠唱の途中でレッスンを見直せます。閉じると書いていたコードに戻れます。"),
+        GuideCard("F4  属性相性表", "相手にどの魔法が効きやすいかを確認します。表を見ている間は戦いが進みません。"),
+        SAVE, SLOTS, LOAD, RESET, INDEX,
+    ),
+    Scene.CODE_EDITOR: (SAVE, SLOTS, LOAD, RESET, INDEX),
+    Scene.BUILDER: (
+        GuideCard("def の次の行を書く", "def の行の下に、関数の動きを書きます。Enter のあと、右にずれた位置に答えを書きます。",
+                  'def title():\n    return "星の森"'),
+        GuideCard("F5  テスト", "コードの答えが課題の条件に合うか確かめます。合格すると、そのコードがRPGに加わります。"),
+        HINT,
+        GuideCard("F2  前のファイル", "制作するファイルを1つ前へ切り替えます。"),
+        GuideCard("F3  次のファイル", "制作するファイルを1つ次へ切り替えます。"),
+        GuideCard("F4  書き方・魔法", "いまの課題で使う書き方や魔法を確認します。"),
+        GuideCard("F6  下書き保存", "いま開いているファイルのコードを下書きとして残します。"),
+        GuideCard("F7  プレビュー", "合格したコードを組み合わせたRPGの動きを確認します。"),
+        GuideCard("F8  ZIP出力", "すべての制作課題に合格したら、自作RPGをZIPに書き出します。"),
+        RESET,
+        GuideCard("F10  履歴", "このファイルで前に保存したコードを表示します。"), INDEX,
+    ),
+}

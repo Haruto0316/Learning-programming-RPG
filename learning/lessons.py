@@ -16,6 +16,7 @@ class Question:
     options: list[str]
     answer: int
     hint: str
+    context: str = ""
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Task:
     power: int | None
     hints: list[str]
     match_weakness: bool = False
+    context: str = ""
 
     def accepts(self, result: Outcome) -> bool:
         return result.error is None and self.mismatch(result) is None
