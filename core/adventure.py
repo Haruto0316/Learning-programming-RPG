@@ -80,6 +80,7 @@ class Adventure:
             not result.charm_owned and (result.charm_equipped or result.side_reward)
             or not prologue_won and result.defeated
             or "frost" in result.defeated and "archive" not in result.defeated
+            or "loop-grove" in result.defeated and "frost" not in result.defeated
             or "guard" in result.skills and "focus" not in result.skills
             or result.points(prologue_won) < 0
         ):

@@ -149,6 +149,19 @@ def dungeon(ice: bool) -> Score:
     return score
 
 
+def grove() -> Score:
+    score = Score(90, 24, 0.48)
+    chords = ((45, 57, 60, 64), (48, 55, 60, 67), (41, 57, 60, 65),
+              (43, 55, 62, 67), (45, 57, 60, 64), (40, 55, 59, 62))
+    for bar, chord in enumerate(chords):
+        start = bar * 4
+        score.add(start, chord[0], 2.6, "pad", 0.17)
+        for offset, pitch in zip((0, 0.75, 1.5), chord[1:]):
+            score.add(start + offset, pitch, 0.62, "flute", 0.20)
+            score.add(start + offset + 2, pitch + 12, 0.46, "harp", 0.075)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -230,7 +243,7 @@ if __name__ == "__main__":
     scores = {
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
-        "archive": dungeon(False), "frost": dungeon(True),
+        "archive": dungeon(False), "frost": dungeon(True), "grove": grove(),
     }
     for name, score in scores.items():
         path = OUTPUT / f"{name}.wav"

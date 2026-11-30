@@ -37,7 +37,7 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral",
         data = bounded_request(_worker, (raw, level, enemy_element, elements, enemy_analyzed))
         return Outcome(
             output=data["output"],
-            spell=Spell(**data["spell"]) if data["spell"] is not None else None,
+            spells=tuple(Spell(**row) for row in data["spells"]),
             error=Diagnostic(**data["error"]) if data["error"] is not None else None,
             spell_level=data["spell_level"],
             variable_power=data["variable_power"],

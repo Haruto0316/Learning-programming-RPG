@@ -38,6 +38,9 @@ if __name__ == "__main__":
             analysis = execute("print(enemy)", enemy_analyzed=False)
             if not analysis.analyzes_enemy:
                 raise RuntimeError(analysis.error)
+            repeat = execute('for i in range(3):\n    cast("fire", 10)', 4)
+            if len(repeat.spells) != 3:
+                raise RuntimeError(repeat.error)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

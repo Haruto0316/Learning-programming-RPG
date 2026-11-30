@@ -79,14 +79,14 @@ class Journal:
                 self.index = entries[0]
 
     def recommended(self, game: Game) -> str:
-        available = [lesson for lesson in self.lessons if game.learning.available(lesson, game.met_npc)]
+        available = [lesson for lesson in self.lessons if game.learning.available(lesson, game.met_npc, game.adventure.defeated)]
         if not available:
             return "次の目標  ミラに話しかける"
         for lesson in available:
-            topic = game.learning.topics[lesson.id]
-            if not topic.learned:
+            if not game.learning.topics[lesson.id].learned:
                 return f"次の目標  {lesson.title}"
-            if not topic.applied:
+        for lesson in reversed(available):
+            if not game.learning.topics[lesson.id].applied:
                 return f"次の目標  {lesson.title}の魔法を戦闘で使う"
         weakest = max(available, key=lambda lesson: (
             not game.learning.topics[lesson.id].reviewed,
@@ -99,7 +99,7 @@ class Journal:
             return
         lesson = self.lesson
         topic = game.learning.topics[lesson.id]
-        if not game.learning.available(lesson, game.met_npc):
+        if not game.learning.available(lesson, game.met_npc, game.adventure.defeated):
             self.feedback = lesson.requirements
             return
         if review and not topic.learned:

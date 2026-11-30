@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from interpreter.evaluator import Outcome
+from magic.spells import FIRE_NAME
 
 EXAM_STEP = 3
 COMPLETED_STEP = 4
@@ -27,12 +28,21 @@ class Task:
     hints: list[str]
     match_weakness: bool = False
     context: str = ""
+    repeat_casts: int = 0
 
     def accepts(self, result: Outcome) -> bool:
         return result.error is None and self.mismatch(result) is None
 
     def mismatch(self, result: Outcome, enemy_element: str = "ice") -> str | None:
         """実行できたコードが満たさなかった課題条件を返す。"""
+        if self.repeat_casts:
+            if not {"for", "range"}.issubset(result.features):
+                return "for と range() を使って、同じ命令を繰り返しましょう。"
+            if len(result.spells) != self.repeat_casts:
+                return f"魔法が{len(result.spells)}回でした。{self.repeat_casts}回になるよう range() を直しましょう。"
+            if any(spell.element != FIRE_NAME or spell.damage != self.power for spell in result.spells):
+                return f"繰り返しの中で威力{self.power}の火の魔法を使いましょう。"
+            return None
         if self.output is not None:
             actual = result.output
             if actual == self.output:
@@ -89,6 +99,7 @@ class Lesson:
     sample_enemy: str = "neutral"
     references: tuple[CodeReference, ...] = ()
     detailed_notes: tuple[str, ...] = ()
+    required_clear: str | None = None
 
     def notes_for(self, detailed: bool) -> tuple[str, ...]:
         return self.detailed_notes if detailed and self.detailed_notes else tuple(self.notes)

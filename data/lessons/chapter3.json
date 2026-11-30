@@ -1,0 +1,70 @@
+[
+  {
+    "id": "loops",
+    "title": "繰り返す魔法",
+    "category": "第3章 · 繰り返し",
+    "goal": "同じ命令をまとめて書き、連続で魔法を使う",
+    "requirements": "第2章をクリアし、「相手に合わせて選ぶ」に合格する",
+    "prerequisite": "branch",
+    "required_clear": "frost",
+    "level": 4,
+    "notes": [
+      "for i in range(3): と書くと、i に0、1、2が順に入り、右にずらした命令を3回使います。",
+      "range(2, 5) は2から始まり、5の手前で止まります。2、3、4の順です。",
+      "while は条件が合う間、繰り返します。中で数を変えて、いつか止まるようにしましょう。",
+      "break は繰り返しを終わります。continue は今回だけ残りを飛ばし、次に進みます。"
+    ],
+    "sample": "for i in range(3):\n    print(i)",
+    "sample_output": "0\n1\n2\n",
+    "references": [
+      {"code": "for i in range(3):", "description": "i に0、1、2が順に入ります。次の行は字下げします。"},
+      {"code": "range(2, 5)", "description": "2から始めて、5の手前まで数えます。"},
+      {"code": "while n < 3:", "description": "n が3より小さい間、字下げした行を繰り返します。"},
+      {"code": "break", "description": "繰り返しをそこで終わります。"},
+      {"code": "continue", "description": "今の回の残りだけを飛ばします。"},
+      {"code": "cast(\"fire\", 10)", "description": "繰り返しの中に書くと、魔法を3回まで使えます。"}
+    ],
+    "questions": [
+      {
+        "prompt": "このコードを実行したとき、最初に表示される数はどれですか？",
+        "context": "for i in range(3):\n    print(i)",
+        "options": ["0", "1", "3"],
+        "answer": 0,
+        "hint": "range(3) は0から数え始めます。"
+      },
+      {
+        "prompt": "i が1の回だけ print(i) を飛ばしたいです。3行目の □ に何を入れますか？",
+        "context": "for i in range(3):\n    if i == 1:\n        □\n    print(i)",
+        "options": ["break", "continue", "print(i)"],
+        "answer": 1,
+        "hint": "continue はその回だけ飛ばします。break は繰り返しそのものを終わります。"
+      }
+    ],
+    "exam": {
+      "prompt": "for と range() を使い、威力10の火の魔法を1回の実行で3回使いましょう。",
+      "context": "for i in range(□):\n    □",
+      "output": null,
+      "power": 10,
+      "repeat_casts": 3,
+      "hints": [
+        "range() の中に繰り返したい回数を書きます。",
+        "1行目は for i in range(3): です。",
+        "次の行は空白4つぶん右へずらします。",
+        "字下げした行に cast(\"fire\", 10) と書きます。"
+      ]
+    },
+    "review": {
+      "prompt": "for と range() で、威力12の火の魔法を2回使いましょう。",
+      "context": "for i in range(□):\n    □",
+      "output": null,
+      "power": 12,
+      "repeat_casts": 2,
+      "hints": [
+        "for の中には繰り返したい命令を書きます。",
+        "range(2) なら2回繰り返します。",
+        "次の行を空白4つぶん右へずらします。",
+        "字下げした行は cast(\"fire\", 12) です。"
+      ]
+    }
+  }
+]

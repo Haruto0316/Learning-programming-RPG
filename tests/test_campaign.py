@@ -1,4 +1,5 @@
 from collections import deque
+import json
 import pygame
 import pytest
 
@@ -27,11 +28,17 @@ ANSWERS = {
     "equal": 'print(4 == 4)',
     "and": 'print(3 > 1 and 5 > 2)',
     "enemy.element": 'print(enemy.element)',
+    "for": 'for i in range(3):\n    print("こだま")',
+    "range": "for i in range(2, 5):\n    print(i)",
+    "while": "n = 1\nwhile n <= 3:\n    print(n)\n    n = n + 1",
+    "break": "for i in range(5):\n    if i == 2:\n        break\n    print(i)",
+    "continue": "for i in range(4):\n    if i == 1:\n        continue\n    print(i)",
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
     "archive": 'power = int("9") * 2\nprint(power)\ncast("fire", power)',
     "frost": 'if 3 < 5 and 5 < 7:\n    cast("fire", 16)',
+    "loop-grove": 'for i in range(4):\n    if i == 1:\n        continue\n    cast("fire", 12)',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -75,10 +82,10 @@ def cast(app, source):
     game = app.game
     result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements, game.battle.analyzed)
     assert result.error is None and result.spell is not None
-    if game.player.mp < game.spell_cost(result.spell):
+    if game.player.mp < game.spell_cost(result.spells):
         assert game.act(Action.GUARD)
     else:
-        assert game.act(result.spell)
+        assert game.act(result.spells)
         game.learning.apply_spell(result.spell_level)
 
 
@@ -95,11 +102,13 @@ def clear(app, source, attempts):
     app.frame(0)
 
 
-def solve_trials(app):
+def solve_trials(app, *, leave_final=False):
     game = app.game
     battle = game.battle
     while battle.trial:
         final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
+        if final and leave_final:
+            return
         source = FINALS[game.world.id] if final else ANSWERS[battle.trial.skill]
         if battle.trial.skill == "enemy.element" and not battle.analyzed:
             index = battle.trial_index
@@ -122,7 +131,7 @@ def clear_guardians(app):
         assert game.rest_at_campfire()
         walk_to(app, guardian.position)
         assert game.battle.guardian_id == f"{game.world.id}:{guardian.trial}"
-        clear(app, 'cast("fire", 20)', 1)
+        clear(app, 'cast("fire", 24)', 1)
         assert game.result_unlocks == ()
     assert not game.remaining_guardians and "結界が破れた" in game.result
     walk_to(app, game.world.campfires[0])
@@ -318,7 +327,7 @@ def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
     assert game.battle.trial is None and game.battle.ward
 
 
-def test_prologue_to_chapter_two_and_separate_autosave(app):
+def test_prologue_to_chapter_three_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -409,19 +418,56 @@ def test_prologue_to_chapter_two_and_separate_autosave(app):
     assert app.journal.page == Page.SUCCESS and game.learning.level == 3
     app.close_journal()
     clear_guardians(app)
+    walk_to(app, (22, 6))
+    assert game.world.id == "frost" and "番人" in app.notice
     walk_to(app, game.world.encounter)
     assert game.battle.element == "ice"
     clear(app, BRANCH_SOURCE, 15)
-    assert game.finished and game.chapter == "第2章クリア"
+    assert not game.finished and "第3章" in game.chapter
     assert game.result_unlocks == ("light", "dark")
+    assert game.learning.level == 3
+    previous_save = json.loads(app.storage.autosave_path.read_bytes())
+    del previous_save["learning"]["loops"]
+    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
+    app.storage.load(game, automatic=True)
+    assert game.world.id == "frost" and not game.learning.topics["loops"].learned
+
+    walk_to(app, (22, 6))
+    assert game.world.id == "loop-grove"
+    walk_to(app, game.remaining_guardians[0].position)
+    assert game.scene == Scene.FIELD and "繰り返す魔法" in app.notice
+    app.open_journal()
+    app.journal.index = 3
+    game.learning.topics["loops"].step = EXAM_STEP
+    app.journal.open_lesson(game)
+    app.journal.editor.insert('for i in range(3):\n    cast("fire", 10)')
+    app.journal.submit(game)
+    assert app.journal.page == Page.SUCCESS and game.learning.level == 4
+    app.close_journal()
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    assert "continue" in game.battle.trial.prompt
+    app.editor.start()
+    app.editor.insert(FINALS["loop-grove"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert not app.editor.code.text and game.battle.trial is None
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (26, 2, MAX_HP, 3)
+    finish = 'for i in range(2):\n    cast("fire", 14)'
+    app.editor.insert(finish)
+    app.editor.shortcut(pygame.K_F5, game)
+    assert "MP不足" in app.editor.message
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (26, 2, 3)
+    clear(app, finish, 3)
+    assert game.finished and game.chapter == "第3章クリア"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "frost" and game.finished
+    assert game.world.id == "loop-grove" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
-    assert game.learning.level == 3 and game.learning.topics["branch"].applied
-    assert len(game.adventure.guardians_defeated) == 13
+    assert game.learning.level == 4 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
+    assert len(game.adventure.guardians_defeated) == 18
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
@@ -447,7 +493,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.add("archive")
+    game.adventure.defeated.update(("archive", "frost"))
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():
@@ -464,7 +510,7 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
         assert "焚火" in app.notice
     game.player.hp = 2
     app.storage.load(game, automatic=True)
-    assert game.world.id == "frost" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+    assert game.world.id == "loop-grove" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
 
 
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
@@ -577,7 +623,7 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
         developer.key(pygame.K_RETURN)
         assert developer.game.world.id == "frost" and developer.game.scene == Scene.FIELD
         developer.key(pygame.K_F12)
-        developer.selection = 3
+        developer.selection = 4
         developer.key(pygame.K_RETURN)
         assert set(developer.game.unlocked_elements) == set(ELEMENTS)
         assert all(topic.step == COMPLETED_STEP for topic in developer.game.learning.topics.values())

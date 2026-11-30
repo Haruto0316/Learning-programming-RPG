@@ -121,7 +121,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated
     if ((x, y) == world.encounter and not cleared or
         world_id != game.home.id and (not won_battle or learning.level < 2) or
-        world_id == "frost" and "archive" not in adventure.defeated):
+        world_id == "frost" and "archive" not in adventure.defeated or
+        world_id == "loop-grove" and ("frost" not in adventure.defeated or learning.level < 3)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure
 

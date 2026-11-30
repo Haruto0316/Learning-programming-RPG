@@ -183,16 +183,17 @@ class SpellInput:
 
     def estimate_label(self, game: Game) -> str:
         outcome = self.estimated(game)
-        spell = outcome.spell if outcome is not None else None
+        spells = outcome.spells if outcome is not None else ()
         battle = game.battle
-        if spell is not None and battle is not None and battle.trial is not None:
+        if spells and battle is not None and battle.trial is not None:
             last_trial = battle.trial_index == len(battle.trials) - 1
             if not last_trial or not battle.trial.accepts(outcome, battle.element):
                 return "消費MP 0  ／  コード問題の判定"
-        if spell is not None:
-            cost = game.spell_cost(spell)
+        if spells:
+            cost = game.spell_cost(spells)
             warning = "  MP不足" if cost > game.player.mp else ""
-            return f"消費MP {cost}  ／  威力 {spell.damage}{warning}"
+            power = sum(spell.damage for spell in spells)
+            return f"消費MP {cost}  ／  威力 {power}{warning}"
         if outcome is not None and outcome.error is None:
             return "消費MP 0  ／  敵を分析" if outcome.analyzes_enemy else "消費MP 0  ／  詠唱なし"
         status = ("未入力" if not self.code.text.strip() else "計算中" if outcome is None else "コードを確認")
@@ -271,13 +272,14 @@ class SpellInput:
                 if outcome.spell is None:
                     self.message = "正解！ 盾が外れました。次の反撃を1回防げます。"
                     return
-            spell = outcome.spell
-            if spell is None:
+            if not outcome.spells:
                 return
-            cost = game.spell_cost(spell)
-            if game.act(spell):
+            cost = game.spell_cost(outcome.spells)
+            if game.act(outcome.spells):
                 game.learning.apply_spell(outcome.spell_level)
-                self.message = f"{spell.name}が発動。威力 {spell.damage} / MP {cost}"
+                name = f"{outcome.spells[0].name}が" if len(outcome.spells) == 1 else f"連続魔法が{len(outcome.spells)}回"
+                power = sum(spell.damage for spell in outcome.spells)
+                self.message = f"{name}発動。威力 {power} / MP {cost}"
             else:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
             if opened_shield:
@@ -292,7 +294,9 @@ class SpellInput:
             return
         spell = None
         if game.scene == Scene.BATTLE and game.battle is not None:
-            spell = self.run_spell(game).spell
+            spells = self.run_spell(game).spells
+            if len(spells) == 1:
+                spell = spells[0]
         try:
             self.storage.save_spell(self.slot, source, spell)
         except (OSError, StorageError):

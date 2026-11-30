@@ -1,0 +1,45 @@
+{
+  "id": "loop-grove",
+  "name": "こだまの森",
+  "theme": "grove",
+  "campfires": [[4, 6], [18, 8]],
+  "tiles": [
+    "########################",
+    "#......................#",
+    "#.TT......~~.......TT..#",
+    "#...TT....~~...........#",
+    "#......TT.....TT.......#",
+    "#..............~.......#",
+    "#..............~.......#",
+    "#....~~............TT..#",
+    "#....~~...TT...........#",
+    "#...........TT.........#",
+    "#......................#",
+    "#....TT...........TT...#",
+    "########################"
+  ],
+  "start": [2, 6],
+  "npc": {
+    "name": "森の案内人ノノ",
+    "position": [6, 5],
+    "dialogue": [
+      "この森では、同じことを何度か繰り返すと道が開くよ。",
+      "魔導書の『繰り返す魔法』を学んでみよう。「守」の魔物をすべて倒したら、森の奥のボスに挑めるよ。"
+    ],
+    "after": [
+      "森が静かになったね。焚火でひと休みして、覚えた魔法を魔導書で復習していこう。"
+    ]
+  },
+  "encounter": [19, 6],
+  "enemy": {"name": "こだまの巨木", "hp": 62, "hit": 8, "element": "rock", "reward": 30, "lesson": 4},
+  "guardians": [
+    {"trial": "for", "position": [5, 10], "enemy": {"name": "みつごの芽", "hp": 18, "hit": 5, "element": "rock", "reward": 4, "lesson": 4}},
+    {"trial": "range", "position": [9, 3], "enemy": {"name": "数え枝", "hp": 20, "hit": 5, "element": "rock", "reward": 4, "lesson": 4}},
+    {"trial": "while", "position": [12, 8], "enemy": {"name": "こだま石", "hp": 20, "hit": 5, "element": "rock", "reward": 4, "lesson": 4}},
+    {"trial": "break", "position": [17, 3], "enemy": {"name": "足止めの木の実", "hp": 20, "hit": 5, "element": "rock", "reward": 4, "lesson": 4}},
+    {"trial": "continue", "position": [19, 10], "enemy": {"name": "とび石の木の実", "hp": 22, "hit": 5, "element": "rock", "reward": 4, "lesson": 4}}
+  ],
+  "exits": [
+    {"position": [1, 6], "destination": "frost", "arrival": [21, 6]}
+  ]
+}

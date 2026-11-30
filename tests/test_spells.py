@@ -28,6 +28,22 @@ def test_worker_reports_executed_features_without_altering_spell_power():
     assert other_path.spell == fire(10)
 
 
+def test_loop_casts_are_bounded_and_returned_together():
+    result = execute('for i in range(3):\n    cast("fire", 10)', 4)
+    assert result.spells == (fire(10),) * 3 and result.spell_level == 4
+    overflow = evaluate('for i in range(4):\n    cast("fire", 10)', 4)
+    assert overflow.error.kind == "発動回数の上限" and not overflow.spells
+    stalled = evaluate('cast("fire", 10)\nwhile True:\n    pass', 4)
+    assert stalled.error.kind == "実行制限" and not stalled.spells
+
+
+def test_loop_break_and_continue_target_the_innermost_loop():
+    result = evaluate("for i in range(2):\n    for j in range(3):\n        if j == 0:\n            continue\n"
+                      "        print(i, j)\n        break\n    print(i)", 4)
+    assert result.error is None and result.output == "0 1\n0\n1 1\n1\n"
+    assert {"for", "range", "break", "continue"}.issubset(result.features)
+
+
 @pytest.mark.parametrize(
     ("source", "kind", "line"),
     [
@@ -38,7 +54,7 @@ def test_worker_reports_executed_features_without_altering_spell_power():
         ("print(4 / 0)", "ZeroDivisionError", 1),
         ('print("Fire")\ncast("fire", 31)', "ValueError", 2),
         ('cast("fire", 10)\ncast("fire", 10)', "発動回数の上限", 2),
-        ("while True:\n    pass", "未解放", 1),
+        ("while True:\n    pass", "未習得", 1),
         ("import os", "使用不可", 1),
         ("print(x.real)", "使用不可", 1),
         ('open("records.json")', "未解放", 1),

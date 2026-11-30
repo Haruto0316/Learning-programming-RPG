@@ -22,6 +22,8 @@ LESSON_BASICS = {
     "power": EDITOR_BASICS[0],
     "branch": GuideCard("字下げで if の中に入れる", "Tab で4つぶん右へ、Shift＋Tab で左へ戻せます。if の最後の : のあとで Enter を押すと、自動で右にずれます。else は if と同じ位置にそろえます。",
                         'if 2 < 3:\n    print("当てはまる")\nelse:\n    print("当てはまらない")'),
+    "loops": GuideCard("繰り返す行を字下げする", "for の行の最後に : を書いて Enter を押します。繰り返したい行は空白4つぶん右に置きます。",
+                       "for i in range(3):\n    print(i)"),
 }
 RUN = GuideCard("F5  実行", "いま書いてあるコードを動かします。下の「出力結果」を見ると、画面に出した文字や数を確認できます。")
 CHECK = GuideCard("F5  判定", "いまの答えを試します。間違えたときは下の説明を読み、書き直して何度でも試せます。")

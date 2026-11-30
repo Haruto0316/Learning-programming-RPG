@@ -17,6 +17,7 @@ class Track(Enum):
     VILLAGE = "village.wav"
     ARCHIVE = "archive.wav"
     FROST = "frost.wav"
+    GROVE = "grove.wav"
     BATTLE = "battle.wav"
     VICTORY = "victory.wav"
     DEFEAT = "defeat.wav"
@@ -41,7 +42,7 @@ def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str
         return Track.VICTORY if won_battle else Track.DEFEAT
     if scene in (Scene.FIELD, Scene.DIALOGUE, Scene.PAUSE, Scene.QUESTS, Scene.INVENTORY,
                  Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR, Scene.BUILDER):
-        return {"archive": Track.ARCHIVE, "ice": Track.FROST}.get(theme, Track.VILLAGE)
+        return {"archive": Track.ARCHIVE, "ice": Track.FROST, "grove": Track.GROVE}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 
 

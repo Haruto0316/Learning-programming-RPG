@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 
+from interpreter.evaluator import LESSON_TITLES
 from magic.spells import ADVANTAGE, ELEMENT_NAMES, element_unlock_hint
 
 SECTIONS = ("関数・書き方", "魔法", "記号")
-LESSONS = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")
 PAGE_SIZE = 8
 
 
@@ -23,7 +23,7 @@ class Entry:
         if self.element is not None and (level < self.level or self.element not in elements):
             return element_unlock_hint(self.element)
         if level < self.level:
-            return f"魔導書の「{LESSONS[self.level - 1]}」に合格すると使えます。"
+            return f"魔導書の「{LESSON_TITLES[self.level - 1]}」に合格すると使えます。"
         return ""
 
 
@@ -50,6 +50,14 @@ FUNCTIONS = (
           "print(4 == 5)", "4と5は違うので False と出ます。", 3),
     Entry("enemy.element", "ゲーム専用の情報・戦闘", "print(enemy) で敵を調べたあと、その相手の属性をコードで使えます。",
           'print(enemy.element == "ice")', "相手が氷なら True、ほかの属性なら False と出ます。", 3),
+    Entry("for / range()", "Pythonの繰り返し", "回数が決まっているときに使います。このゲームでは for と range() を組み合わせます。",
+          "for i in range(3):\n    print(i)", "0、1、2を1行ずつ表示します。", 4),
+    Entry("while", "Pythonの繰り返し", "条件に合う間だけ繰り返します。中で数を変え、止まるようにします。",
+          "n = 1\nwhile n < 3:\n    print(n)\n    n = n + 1", "1と2を1行ずつ表示します。", 4),
+    Entry("break", "Pythonの書き方", "繰り返しの途中で、そこで終わりたいときに使います。",
+          "for i in range(3):\n    if i == 1:\n        break\n    print(i)", "1の前で終わるので、0だけ表示します。", 4),
+    Entry("continue", "Pythonの書き方", "今の回の残りを飛ばし、次の回へ進みます。",
+          "for i in range(3):\n    if i == 1:\n        continue\n    print(i)", "1だけ飛ばし、0と2を表示します。", 4),
     Entry("def / return", "Pythonの書き方・RPG制作", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
     Entry("min() / max()", "Pythonの関数・RPG制作", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",

@@ -14,6 +14,7 @@ class Trial:
     also: tuple[str, ...] = ()
     show_enemy_element: bool = False
     ignore_extra_spaces: bool = False
+    cast_count: int = 1
 
     def output_matches(self, output: str, enemy_element: str) -> bool:
         expected = enemy_element if self.show_enemy_element else self.output
@@ -30,8 +31,8 @@ class Trial:
         if not self.output_matches(outcome.output, enemy_element):
             return False
         if self.fire_power is not None:
-            spell = outcome.spell
-            return spell is not None and spell.element == "fire" and spell.damage == self.fire_power
+            return len(outcome.spells) == self.cast_count and all(
+                spell.element == "fire" and spell.damage == self.fire_power for spell in outcome.spells)
         return True
 
 
@@ -50,6 +51,11 @@ TRIALS = {
     "compare": Trial("equal", "4と4が等しいか == で比べ、その答え True を出そう。", "True"),
     "logic": Trial("and", "3が1より大きく、5が2より大きいかをandで調べてTrueと出そう。", "True"),
     "element": Trial("enemy.element", "敵を調べてから、print(enemy.element) で今の属性を1行で表示しよう。", show_enemy_element=True),
+    "for": Trial("for", "forで3回繰り返し、「こだま」と1行ずつ表示しよう。", "こだま\nこだま\nこだま"),
+    "range": Trial("range", "range(2, 5) を使って2、3、4を1行ずつ表示しよう。", "2\n3\n4"),
+    "while": Trial("while", "1から数え始め、whileで数が3以下の間、1、2、3を1行ずつ表示しよう。", "1\n2\n3"),
+    "break": Trial("break", "range(5)で数え、2になったらbreakで終わろう。0と1だけを1行ずつ表示しよう。", "0\n1"),
+    "continue": Trial("continue", "range(4)で数え、1の回だけcontinueで飛ばし、0、2、3を1行ずつ表示しよう。", "0\n2\n3"),
 }
 
 BOSS_FINALS = {
@@ -58,4 +64,6 @@ BOSS_FINALS = {
                      "18", fire_power=18, also=("multiply", "variable")),
     "frost": Trial("and", "ifとandで3が5より小さく、5が7より小さいか調べ、両方当てはまれば威力16の火を詠唱しよう。",
                    fire_power=16, also=("if",)),
+    "loop-grove": Trial("for", "0から3まで数え、1の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
+                        fire_power=12, also=("continue",), cast_count=3),
 }

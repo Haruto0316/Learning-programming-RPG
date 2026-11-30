@@ -63,6 +63,34 @@ else:
     cast("wind", 12)
 ```
 
+### 第3章「繰り返す魔法」
+
+- 練習1は **1番** の `0`。`range(3)` では0、1、2の順に数えます。
+- 練習2は **2番** の `continue`。今回だけ飛ばして次に進みます。
+
+実践では、威力10の火の魔法を3回使います。
+
+```python
+for i in range(3):
+    cast("fire", 10)
+```
+
+復習では、威力12の火の魔法を2回使います。
+
+```python
+for i in range(2):
+    cast("fire", 12)
+```
+
+こだまの森のボスの最後の問題では、1の回を飛ばして威力12の火の魔法を3回使います。
+
+```python
+for i in range(4):
+    if i == 1:
+        continue
+    cast("fire", 12)
+```
+
 ## RPG制作
 
 ### 課題1 `presentation.py`

@@ -540,7 +540,7 @@ def test_function_search_caret_blinks_from_activation(editing_app, monkeypatch):
     assert app.view.draw(app).get_at(point) != visible
     pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="cast"))
     app.frame(0)
-    assert app.journal.entries(app.game) == (0, 1, 2)
+    assert app.journal.entries(app.game) == (0, 1, 2, 3)
     assert app.view.editor_caret[0] > point[0]
     assert app.view.surface.get_at(app.view.editor_caret) == visible
 

@@ -34,7 +34,7 @@ LINE = "#335655"
 TEAL = "#72ccaa"
 TILE = 44
 ORIGIN = (112, 90)
-CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str)\b|\b\d+(?:\.\d+)?\b)""")
+CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str|range|for|in|while|break|continue)\b|\b\d+(?:\.\d+)?\b)""")
 CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
 BATTLE_TRIAL_CODE_AREA = pygame.Rect(478, 221, 667, 185)
@@ -325,7 +325,8 @@ class View:
 
     def build_map(self, world: World) -> pygame.Surface:
         board = pygame.Surface((len(world.tiles[0]) * TILE, len(world.tiles) * TILE))
-        grass = {"archive": ("#51525e", "#4d505c"), "ice": ("#38566f", "#3c5873")}.get(world.theme, ("#375f51", "#355e50"))
+        grass = {"archive": ("#51525e", "#4d505c"), "ice": ("#38566f", "#3c5873"),
+                 "grove": ("#355a4e", "#2c5148")}.get(world.theme, ("#375f51", "#355e50"))
         for y, row in enumerate(world.tiles):
             for x, char in enumerate(row):
                 left, top = x * TILE, y * TILE
@@ -981,13 +982,14 @@ class View:
         for position, index in enumerate(entries):
             lesson = journal.lessons[index]
             topic = game.learning.topics[lesson.id]
-            y = 150 + position * 60
-            rect = pygame.Rect(131, y, 287, 54)
+            y = 150 + position * 49
+            rect = pygame.Rect(131, y, 287, 45)
             self.click_targets.append(ClickTarget(rect, pygame.K_RETURN, index))
             self.panel(rect, "#254844" if index == journal.index else PANEL)
             self.text(("★ " if topic.favorite else "") + lesson.title, 145, y + 7, 19)
-            self.text(f"{lesson.category}   {game.learning.state(lesson, game.met_npc)}", 145, y + 32, 15, MUTED)
-        self.paragraph(journal.recommended(game), 131, 343, 15, 18, TEAL)
+            status = game.learning.state(lesson, game.met_npc, game.adventure.defeated)
+            self.text(f"{lesson.category}   {status}", 145, y + 27, 15, MUTED)
+        self.paragraph(journal.recommended(game), 131, 351, 15, 18, TEAL)
         if app.journal_parent == Scene.FIELD and game.world == game.home and game.won_battle and game.learning.level:
             self.button((132, 395, 170, 32), "T 詠唱の練習戦", pygame.K_t)
         self.text("クリックで開く    ↑ ↓ / W S 移動", 132, 542, 16, MUTED)
@@ -1020,7 +1022,7 @@ class View:
         self.text(lesson.title, 478, 157, 26, GOLD)
         y = self.paragraph(lesson.goal, 478, 202, 33, 21)
         self.paragraph(f"解放条件  {lesson.requirements}", 478, y + 12, 35, 18, MUTED)
-        if game.learning.available(lesson, game.met_npc):
+        if game.learning.available(lesson, game.met_npc, game.adventure.defeated):
             y = 277
             for note in lesson.notes_for(app.settings.detailed_explanations):
                 y = self.paragraph(note, 478, y, 38, 16) + 4

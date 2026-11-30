@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, field
 
 from learning.lessons import COMPLETED_STEP, Lesson
 
-LESSON_IDS = ("intro", "power", "branch")
+LESSON_IDS = ("intro", "power", "branch", "loops")
 
 
 @dataclass
@@ -42,12 +42,13 @@ class LearningProgress:
                 return level
         return len(LESSON_IDS)
 
-    def available(self, lesson: Lesson, met_npc: bool) -> bool:
-        return met_npc and (lesson.prerequisite is None or self.topics[lesson.prerequisite].learned)
+    def available(self, lesson: Lesson, met_npc: bool, cleared: set[str] | frozenset[str] = frozenset()) -> bool:
+        return (met_npc and (lesson.prerequisite is None or self.topics[lesson.prerequisite].learned)
+                and (lesson.required_clear is None or lesson.required_clear in cleared))
 
-    def state(self, lesson: Lesson, met_npc: bool) -> str:
+    def state(self, lesson: Lesson, met_npc: bool, cleared: set[str] | frozenset[str] = frozenset()) -> str:
         topic = self.topics[lesson.id]
-        if not self.available(lesson, met_npc):
+        if not self.available(lesson, met_npc, cleared):
             return "未習得"
         if not topic.learned:
             return "学習中"
@@ -87,8 +88,8 @@ class LearningProgress:
             topics[key] = topic
         if (
             (not met_npc and any(topic.step for topic in topics.values()))
-            or (topics["power"].step and not topics["intro"].learned)
-            or (topics["branch"].step and not topics["power"].learned)
+            or any(topics[current].step and not topics[previous].learned
+                   for previous, current in zip(LESSON_IDS, LESSON_IDS[1:]))
         ):
             raise ValueError("レッスンの順番が不正です。")
         return cls(topics)

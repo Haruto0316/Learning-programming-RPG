@@ -17,7 +17,10 @@ NODE_LIMIT = 512
 DEPTH_LIMIT = 32
 STEP_LIMIT = 1000
 TIME_LIMIT = 0.1
+LOOP_LIMIT = 64
+CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法")
 BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
@@ -38,12 +41,24 @@ class Diagnostic:
 @dataclass(frozen=True)
 class Outcome:
     output: str = ""
-    spell: Spell | None = None
+    spells: tuple[Spell, ...] = ()
     error: Diagnostic | None = None
     spell_level: int = 0
     variable_power: bool = False
     features: tuple[str, ...] = ()
     analyzes_enemy: bool = False
+
+    @property
+    def spell(self) -> Spell | None:
+        return self.spells[0] if self.spells else None
+
+
+class BreakLoop(Exception):
+    pass
+
+
+class ContinueLoop(Exception):
+    pass
 
 
 class Rejected(Exception):
@@ -73,7 +88,7 @@ class Evaluator:
                  enemy_analyzed: bool | None = None) -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
-        self.spell: Spell | None = None
+        self.spells: list[Spell] = []
         self.level = level
         self.enemy_element = enemy_element
         # None は魔導書など、練習用の属性を使う評価。
@@ -81,6 +96,8 @@ class Evaluator:
         self.analyzes_enemy = False
         self.elements = elements if elements is not None else ELEMENTS if level >= 3 else (FIRE_NAME,)
         self.used_branch = False
+        self.loop_depth = 0
+        self.iterations = 0
         self.variable_reads = 0
         self.variable_power = False
         self.features: set[str] = set()
@@ -112,11 +129,13 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spell and self.level >= 3 and (self.used_branch or self.spell.element != FIRE_NAME):
+        if self.spells and self.iterations:
+            level = 4
+        elif self.spells and self.level >= 3 and (self.used_branch or self.spells[0].element != FIRE_NAME):
             level = 3
         else:
-            level = min(2, self.level) if self.spell else 0
-        return Outcome(self.output, self.spell, spell_level=level, variable_power=self.variable_power,
+            level = min(2, self.level) if self.spells else 0
+        return Outcome(self.output, tuple(self.spells), spell_level=level, variable_power=self.variable_power,
                        features=tuple(sorted(self.features)), analyzes_enemy=self.analyzes_enemy)
 
     def statements(self, statements: list[ast.stmt]) -> None:
@@ -125,8 +144,7 @@ class Evaluator:
             match statement:
                 case ast.Assign(targets=[ast.Name(id=name)], value=expression):
                     self.require(2, statement)
-                    if name in APIS or name == "enemy" or name.startswith("_"):
-                        fail("使用できない名前", statement, "その名前は変数に使用できません。", "power などの名前を使ってください。")
+                    self.check_variable(name, statement)
                     self.values[name] = self.value(expression)
                 case ast.Expr(value=expression):
                     self.value(expression)
@@ -134,8 +152,62 @@ class Evaluator:
                     self.require(3, statement)
                     self.used_branch = True
                     self.branch(statement)
+                case ast.For(target=ast.Name(id=name), iter=ast.Call(func=ast.Name(id="range"), args=args, keywords=[]), orelse=[]):
+                    self.require(4, statement)
+                    self.check_variable(name, statement)
+                    self.features.update(("for", "range"))
+                    for value in self.numbers(args, statement):
+                        self.values[name] = value
+                        if not self.loop_body(statement):
+                            break
+                case ast.While(test=test, orelse=[]):
+                    self.require(4, statement)
+                    self.features.add("while")
+                    while self.value(test):
+                        if not self.loop_body(statement):
+                            break
+                case ast.Break() | ast.Continue():
+                    self.require(4, statement)
+                    if not self.loop_depth:
+                        fail("SyntaxError", statement, "break と continue は繰り返しの中で使います。", "for や while の下で字下げして書きましょう。")
+                    if isinstance(statement, ast.Break):
+                        self.features.add("break")
+                        raise BreakLoop
+                    self.features.add("continue")
+                    raise ContinueLoop
+                case ast.Pass() if self.loop_depth:
+                    continue
                 case _:
                     self.unsupported(statement)
+
+    @staticmethod
+    def check_variable(name: str, node: ast.AST) -> None:
+        if name in APIS or name in ("enemy", "range") or name.startswith("_"):
+            fail("使用できない名前", node, "その名前は変数に使用できません。", "power などの名前を使ってください。")
+
+    def numbers(self, args: list[ast.expr], node: ast.AST) -> range:
+        values = [self.value(arg) for arg in args]
+        if not 1 <= len(values) <= 3 or any(type(value) is not int for value in values):
+            fail("TypeError", node, "range() には整数を1〜3個書きます。", "range(3) は 0、1、2 の順に使います。")
+        if len(values) == 3 and values[2] == 0:
+            fail("ValueError", node, "range() の3つ目は0にできません。", "1なら1ずつ増え、-1なら1ずつ減ります。")
+        return range(*values)
+
+    def loop_body(self, node: ast.For | ast.While) -> bool:
+        self.iterations += 1
+        if self.iterations > LOOP_LIMIT:
+            fail("実行制限", node, "繰り返しは1回の実行で合計64回までです。", "回数を減らすか、while が終わる条件を確認しましょう。")
+        self.tick(node)
+        self.loop_depth += 1
+        try:
+            self.statements(node.body)
+        except BreakLoop:
+            return False
+        except ContinueLoop:
+            pass
+        finally:
+            self.loop_depth -= 1
+        return True
 
     def branch(self, statement: ast.If, kind: str = "if") -> None:
         self.features.add(kind)
@@ -152,7 +224,7 @@ class Evaluator:
 
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
-            lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[level - 1]
+            lesson = LESSON_TITLES[level - 1]
             fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "Gキーで魔導書を開き、レッスンを確認します。")
 
     def value(self, node: ast.expr) -> Value:
@@ -261,10 +333,11 @@ class Evaluator:
             element = args[0].casefold()
             if element not in self.elements:
                 fail("未解放の属性", node, element_unlock_hint(element), "クエストの画面で章の目的を確認できます。")
-            if self.spell is not None:
-                fail("発動回数の上限", node, "1ターンに発動できる魔法は1回です。", "cast() を1回にしてください。")
+            if len(self.spells) >= CAST_LIMIT or (self.spells and not self.loop_depth):
+                fail("発動回数の上限", node, "繰り返しで発動できる魔法は3回までです。" if self.loop_depth else
+                     "繰り返しの外では発動できる魔法は1回です。", "cast() の回数を減らしてください。")
             try:
-                self.spell = elemental_spell(element, args[1])
+                self.spells.append(elemental_spell(element, args[1]))
             except ValueError as error:
                 fail("ValueError", node, str(error), "威力を入れた変数、または 1〜30 の整数を使えます。")
             return None

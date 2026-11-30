@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from core.adventure import Adventure
-from interpreter.evaluator import Outcome
+from interpreter.evaluator import LESSON_TITLES, Outcome
 from learning.battle_trials import BOSS_FINALS, TRIALS, Trial
 from learning.lessons import COMPLETED_STEP
 from learning.progress import LearningProgress
@@ -16,6 +16,7 @@ MAX_MP = 12
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
+CHAPTER_AREAS = ("archive", "frost", "loop-grove")
 
 
 class Scene(Enum):
@@ -132,13 +133,13 @@ class Game:
 
     @property
     def finished(self) -> bool:
-        return "frost" in self.adventure.defeated
+        return CHAPTER_AREAS[-1] in self.adventure.defeated
 
     @property
     def unlocked_elements(self) -> tuple[str, ...]:
         if self.debug_elements:
             return ELEMENTS
-        clears = (self.won_battle, "archive" in self.adventure.defeated, self.finished)
+        clears = (self.won_battle, *(area in self.adventure.defeated for area in CHAPTER_AREAS[:2]))
         return (FIRE_NAME, *(element for cleared, reward in zip(clears, CHAPTER_REWARDS) if cleared for element in reward))
 
     def objective(self) -> str:
@@ -157,7 +158,13 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第2章クリア。サブクエや復習に挑戦できる"
+            return "第3章クリア。サブクエや復習に挑戦できる"
+        if "frost" in self.adventure.defeated:
+            if self.world.id != "loop-grove":
+                return "氷の回廊の東からこだまの森へ進む"
+            if self.learning.level < 4:
+                return "魔導書の「繰り返す魔法」に合格する"
+            return "こだまの森のボスを倒す"
         if self.learning.level < 2:
             return "魔導書の「威力を変える」に合格する"
         if "archive" not in self.adventure.defeated:
@@ -173,7 +180,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第2章クリア"
+            return "第3章クリア"
+        if "frost" in self.adventure.defeated:
+            return "第3章・こだまの森"
         if "archive" in self.adventure.defeated:
             return "第2章・氷の回廊"
         return "第1章・封印書庫" if self.won_battle else "序章・東の結界"
@@ -194,7 +203,7 @@ class Game:
                 self.field_message = "番人を倒すと、この出口が開きます。"
                 return
             if self.learning.level < portal.lesson:
-                self.field_message = "魔導書の「威力を変える」に合格すると、先へ進めます。"
+                self.field_message = f"魔導書の「{LESSON_TITLES[portal.lesson - 1]}」に合格すると、先へ進めます。"
                 return
             self.world = self.worlds[portal.destination]
             self.player.position = portal.arrival
@@ -207,7 +216,7 @@ class Game:
         if guardian is not None or boss:
             enemy = guardian.enemy if guardian is not None else self.world.enemy
             if self.learning.level < enemy.lesson:
-                lesson = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ")[enemy.lesson - 1]
+                lesson = LESSON_TITLES[enemy.lesson - 1]
                 self.field_message = f"魔導書の「{lesson}」に合格してから挑戦しましょう。"
                 return
             trials = (TRIALS[guardian.trial],) if guardian is not None else tuple(
@@ -259,7 +268,7 @@ class Game:
                            "敵の盾が外れました！" if battle.trial is None else "次のコード問題に進みます。"]
         return True
 
-    def act(self, action: Action | Spell) -> bool:
+    def act(self, action: Action | Spell | tuple[Spell, ...]) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -271,17 +280,21 @@ class Game:
                 self.player.facing = (previous_x - x, previous_y - y)
             self.leave_result()
             return True
-        if battle.trial is not None and (isinstance(action, Spell) or action == Action.ATTACK):
+        spells = action if isinstance(action, tuple) else (action,) if isinstance(action, Spell) else ()
+        if isinstance(action, tuple) and not spells:
+            return False
+        if battle.trial is not None and (spells or action == Action.ATTACK):
             battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
             return False
-        if isinstance(action, Spell) and self.player.mp < self.spell_cost(action):
+        if spells and self.player.mp < self.spell_cost(spells):
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
-        if isinstance(action, Spell) and action.element not in self.unlocked_elements:
-            battle.messages = [element_unlock_hint(action.element) if action.element in ELEMENTS else "この属性は使えません。"]
+        locked = next((spell.element for spell in spells if spell.element not in self.unlocked_elements), None)
+        if locked is not None:
+            battle.messages = [element_unlock_hint(locked) if locked in ELEMENTS else "この属性は使えません。"]
             return False
 
-        damage = action.damage if isinstance(action, Spell) else 0
+        damage = 0
         if action == Action.ATTACK:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
@@ -303,14 +316,15 @@ class Game:
             self.player.mp = min(MAX_MP, self.player.mp + 2)
             battle.messages.append("身を守り、魔力を整えた。")
         else:
-            if isinstance(action, Spell):
-                self.player.mp -= self.spell_cost(action)
-                factor = damage_factor(action.element, battle.element)
-                damage = damage * factor // 2
-                if battle.analyzed and factor != 2:
+            if spells:
+                self.player.mp -= self.spell_cost(spells)
+                for spell in spells:
+                    factor = damage_factor(spell.element, battle.element)
+                    damage += spell.damage * factor // 2
+                if battle.analyzed and len(spells) == 1 and factor != 2:
                     battle.messages.append("有利な属性（1.5倍）" if factor == 3 else "不利な属性（0.5倍）")
             battle.enemy_hp = max(0, battle.enemy_hp - damage)
-            attack = action.name if isinstance(action, Spell) else "杖"
+            attack = "連続魔法" if len(spells) > 1 else spells[0].name if spells else "杖"
             battle.messages.append(f"{attack}で {damage} ダメージ！" if battle.analyzed else f"{attack}が当たった！")
 
         if battle.enemy_hp == 0:
@@ -334,7 +348,7 @@ class Game:
                 remaining = len(self.remaining_guardians)
                 self.result = f"守護モンスターを倒した！ 残り{remaining}体" if remaining else "結界が破れた！ ボスに挑戦できます。"
             else:
-                chapter = {self.home.id: "序章", "archive": "第1章", "frost": "第2章"}[self.world.id]
+                chapter = "序章" if self.world == self.home else f"第{CHAPTER_AREAS.index(self.world.id) + 1}章"
                 self.result = f"{chapter}クリア！"
             self.result_won = True
             self.scene = Scene.RESULT
@@ -357,8 +371,11 @@ class Game:
             battle.turn += 1
         return True
 
-    def spell_cost(self, spell: Spell) -> int:
-        return max(1, spell.mp - int("focus" in self.adventure.skills))
+    def spell_cost(self, spells: Spell | tuple[Spell, ...]) -> int:
+        if isinstance(spells, Spell):
+            spells = (spells,)
+        reduction = int("focus" in self.adventure.skills)
+        return sum(max(1, spell.mp - reduction) for spell in spells)
 
     def use_herb(self) -> str:
         if not self.adventure.herbs:
@@ -388,14 +405,14 @@ class Game:
 
     def prepare_developer_stage(self, world_id: str) -> None:
         area = self.worlds[world_id]
-        chapter = {self.home.id: 0, "archive": 1, "frost": 2}[world_id]
+        chapter = (self.home.id, *CHAPTER_AREAS).index(world_id)
         learning = LearningProgress()
         if chapter:
             for name in ("intro", "power"):
                 learning.topics[name].step = COMPLETED_STEP
-        if chapter == 2:
+        if chapter >= 2:
             learning.topics["branch"].step = COMPLETED_STEP
-        adventure = Adventure(defeated={"archive"} if chapter == 2 else set())
+        adventure = Adventure(defeated=set(CHAPTER_AREAS[:max(0, chapter - 1)]))
         self.resume(Player(area.start), chapter > 0, chapter > 0, learning, world_id, adventure)
 
     def leave_result(self) -> None:
