@@ -23,6 +23,7 @@
     "sample_output": "Hello\n3\n",
     "references": [
       {"code": "print(表示したいもの)", "description": "かっこの中身を画面に表示します。"},
+      {"code": "print(enemy)", "description": "戦闘中に敵の名前・HP・属性を調べます。"},
       {"code": "cast(\"fire\", 14)", "description": "威力14の火の魔法を使います。"},
       {"code": "引数", "description": "print(3) なら、かっこの中の3です。"},
       {"code": "\"文字\" と数", "description": "文字は \"Sun\"、数は 3 のように書きます。"},

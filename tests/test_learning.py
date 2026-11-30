@@ -22,7 +22,10 @@ def test_code_index_examples_and_unlock_information():
     assert "ゲーム専用" in next(entry.kind for entry in FUNCTIONS if entry.name == "cast()")
     for entry in FUNCTIONS:
         if "RPG制作" not in entry.kind:
-            assert evaluate(entry.example, entry.level, "ice").error is None, entry.name
+            result = evaluate(entry.example, entry.level, "ice", enemy_analyzed=entry.name != "print(enemy)")
+            assert result.error is None, entry.name
+            if entry.name == "print(enemy)":
+                assert result.analyzes_enemy and result.spell is None
     assert tuple(entry.element for entry in SPELLS) == ELEMENTS
     assert "序章をクリア" in next(entry.requirement(0, ()) for entry in SPELLS if entry.element == "ice")
     for entry in SPELLS:

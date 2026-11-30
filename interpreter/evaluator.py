@@ -43,6 +43,7 @@ class Outcome:
     spell_level: int = 0
     variable_power: bool = False
     features: tuple[str, ...] = ()
+    analyzes_enemy: bool = False
 
 
 class Rejected(Exception):
@@ -68,12 +69,16 @@ def read_source(source: str) -> bytes:
 
 
 class Evaluator:
-    def __init__(self, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> None:
+    def __init__(self, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None,
+                 enemy_analyzed: bool | None = None) -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
         self.spell: Spell | None = None
         self.level = level
         self.enemy_element = enemy_element
+        # None は魔導書など、練習用の属性を使う評価。
+        self.enemy_analyzed = enemy_analyzed
+        self.analyzes_enemy = False
         self.elements = elements if elements is not None else ELEMENTS if level >= 3 else (FIRE_NAME,)
         self.used_branch = False
         self.variable_reads = 0
@@ -112,7 +117,7 @@ class Evaluator:
         else:
             level = min(2, self.level) if self.spell else 0
         return Outcome(self.output, self.spell, spell_level=level, variable_power=self.variable_power,
-                       features=tuple(sorted(self.features)))
+                       features=tuple(sorted(self.features)), analyzes_enemy=self.analyzes_enemy)
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for statement in statements:
@@ -160,6 +165,8 @@ class Evaluator:
                 return value
             case ast.Attribute(value=ast.Name(id="enemy"), attr="element"):
                 self.require(3, node)
+                if self.enemy_analyzed is False and not self.analyzes_enemy:
+                    fail("未分析", node, "敵の属性はまだ分かりません。", "先に print(enemy) を実行して、敵を調べましょう。")
                 self.features.add("enemy.element")
                 return self.enemy_element
             case ast.Compare(left=left, ops=ops, comparators=right):
@@ -209,6 +216,11 @@ class Evaluator:
                 if isinstance(op, ast.Mult):
                     self.features.add("multiply")
                 return self.binary(node, op, self.value(lhs), self.value(rhs))
+            case ast.Call(func=ast.Name(id="print"), args=[ast.Name(id="enemy")], keywords=[]):
+                if self.enemy_analyzed is None:
+                    fail("戦闘専用", node, "print(enemy) は戦闘中に使います。", "文字を表示するには print() のかっこに文字を書きましょう。")
+                self.analyzes_enemy = True
+                return None
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
                     self.unsupported(node)
@@ -280,8 +292,9 @@ class Evaluator:
         fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
 
 
-def evaluate(source: str, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> Outcome:
-    evaluator = Evaluator(level, enemy_element, elements)
+def evaluate(source: str, level: int = 2, enemy_element: str = "neutral",
+             elements: tuple[str, ...] | None = None, enemy_analyzed: bool | None = None) -> Outcome:
+    evaluator = Evaluator(level, enemy_element, elements, enemy_analyzed)
     try:
         read_source(source)
         return evaluator.run(source)

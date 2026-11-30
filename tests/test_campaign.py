@@ -73,7 +73,7 @@ def walk_to(app, target):
 
 def cast(app, source):
     game = app.game
-    result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements)
+    result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements, game.battle.analyzed)
     assert result.error is None and result.spell is not None
     if game.player.mp < game.spell_cost(result.spell):
         assert game.act(Action.GUARD)
@@ -83,7 +83,7 @@ def cast(app, source):
 
 
 def clear(app, source, attempts):
-    solve_trials(app.game)
+    solve_trials(app)
     for _ in range(attempts):
         cast(app, source)
         if app.game.scene == Scene.RESULT:
@@ -95,12 +95,23 @@ def clear(app, source, attempts):
     app.frame(0)
 
 
-def solve_trials(game):
+def solve_trials(app):
+    game = app.game
     battle = game.battle
     while battle.trial:
         final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
         source = FINALS[game.world.id] if final else ANSWERS[battle.trial.skill]
-        result = evaluate(source, game.learning.level, battle.element, game.unlocked_elements)
+        if battle.trial.skill == "enemy.element" and not battle.analyzed:
+            index = battle.trial_index
+            app.editor.start()
+            app.editor.code.seek(len(app.editor.code.text))
+            app.editor.code.anchor = 0
+            app.editor.insert("print(enemy)\n" + source)
+            app.editor.shortcut(pygame.K_F5, game)
+            app.editor.close()
+            assert battle.analyzed and battle.trial_index == index + 1
+            continue
+        result = evaluate(source, game.learning.level, battle.element, game.unlocked_elements, battle.analyzed)
         assert game.answer_trial(result), battle.trial.prompt
 
 
@@ -221,6 +232,67 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     app.editor.insert(ANSWERS["cast"])
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.code.text == ANSWERS["cast"]
+
+
+def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app, monkeypatch):
+    game = app.game
+    game.prepare_developer_stage("frost")
+    guardian = game.remaining_guardians[0]
+    walk_to(app, guardian.position)
+    battle = game.battle
+    original_turn = (battle.turn, game.player.hp, game.player.mp, battle.enemy_hp, battle.trial_index)
+
+    texts = []
+    draw = app.view.text
+
+    def remember(value, *args, **kwargs):
+        texts.append(value)
+        return draw(value, *args, **kwargs)
+
+    monkeypatch.setattr(app.view, "text", remember)
+    app.view.draw(app)
+    assert "未分析の敵" in texts and battle.enemy.name not in texts
+    app.editor.start()
+    app.open_matchups()
+    texts.clear()
+    app.view.draw(app)
+    assert any("敵の属性は未分析" in value for value in texts)
+    assert f"HP  {battle.enemy.hp} / {battle.enemy.hp}" not in texts
+    assert battle.enemy.name not in texts and "属性  氷" not in texts
+    app.key(pygame.K_ESCAPE)
+
+    app.editor.insert("print(enemy.element)")
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.error.kind == "未分析" and not battle.analyzed
+    app.editor.code.anchor = 0
+    app.editor.insert('print("enemy")')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.output == "enemy\n" and not battle.analyzed
+    app.editor.code.anchor = 0
+    app.editor.insert("print(enemy)\nprint(1 / 0)")
+    app.editor.shortcut(pygame.K_F5, game)
+    assert app.editor.error.kind == "ZeroDivisionError" and not battle.analyzed
+    app.editor.code.anchor = 0
+    app.editor.insert("print(enemy)")
+    app.editor.shortcut(pygame.K_F6, game)
+    assert not battle.analyzed
+    app.editor.shortcut(pygame.K_F5, game)
+    assert battle.analyzed and "敵の情報" in app.editor.message
+    assert (battle.turn, game.player.hp, game.player.mp, battle.enemy_hp, battle.trial_index) == original_turn
+
+    app.open_matchups()
+    texts.clear()
+    app.view.draw(app)
+    assert f"HP  {battle.enemy.hp} / {battle.enemy.hp}" in texts
+    assert battle.enemy.name in texts and "現在の敵の属性  氷" in texts
+    app.key(pygame.K_ESCAPE)
+    app.editor.close()
+    texts.clear()
+    app.view.draw(app)
+    assert battle.enemy.name in texts and "属性  氷" in texts
+    assert game.act(Action.FLEE)
+    walk_to(app, guardian.position)
+    assert game.battle is not battle and not game.battle.analyzed
 
 
 def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
@@ -420,7 +492,7 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     game.player.position = game.world.start
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(game)
+    solve_trials(app)
     assert not game.rest_at_campfire()
     game.act(Action.GUARD)
     assert game.battle.element == "fire"
@@ -453,7 +525,7 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     game.prepare_developer_stage("archive")
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(game)
+    solve_trials(app)
     app.editor.start()
     app.editor.insert('cast("lightning", 15)')
     app.editor.shortcut(pygame.K_F5, game)
@@ -472,7 +544,7 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     game.prepare_developer_stage("frost")
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(game)
+    solve_trials(app)
     app.editor.start()
     app.editor.insert('cast("rock", 15)')
     app.editor.shortcut(pygame.K_F5, game)

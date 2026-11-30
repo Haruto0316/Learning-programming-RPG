@@ -14,25 +14,27 @@ WORKER_TIMEOUT = 1.5
 REPLY_LIMIT = 8192
 
 
-def _worker(source: bytes, level: int, enemy_element: str, elements: tuple[str, ...] | None, outbound: Connection) -> None:
+def _worker(source: bytes, level: int, enemy_element: str, elements: tuple[str, ...] | None,
+            enemy_analyzed: bool | None, outbound: Connection) -> None:
     with outbound:
         try:
             apply_memory_limit()
         except (OSError, ValueError):
             result = Outcome(error=Diagnostic("実行環境エラー", None, "メモリ上限を設定できません。", "ゲームを起動し直してください。"))
         else:
-            result = evaluate(source.decode("utf-8"), level, enemy_element, elements)
+            result = evaluate(source.decode("utf-8"), level, enemy_element, elements, enemy_analyzed)
         outbound.send_bytes(json.dumps(asdict(result)).encode("ascii"))
 
 
-def execute(source: str, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None) -> Outcome:
+def execute(source: str, level: int = 2, enemy_element: str = "neutral",
+            elements: tuple[str, ...] | None = None, enemy_analyzed: bool | None = None) -> Outcome:
     try:
         raw = read_source(source)
     except Rejected as error:
         return Outcome(error=error.diagnostic)
 
     try:
-        data = bounded_request(_worker, (raw, level, enemy_element, elements))
+        data = bounded_request(_worker, (raw, level, enemy_element, elements, enemy_analyzed))
         return Outcome(
             output=data["output"],
             spell=Spell(**data["spell"]) if data["spell"] is not None else None,
@@ -40,6 +42,7 @@ def execute(source: str, level: int = 2, enemy_element: str = "neutral", element
             spell_level=data["spell_level"],
             variable_power=data["variable_power"],
             features=tuple(data["features"]),
+            analyzes_enemy=data["analyzes_enemy"],
         )
     except TimeoutError:
         return Outcome(error=Diagnostic("実行制限", None, "実行時間の上限を超えました。", "文や式を減らしてください。"))

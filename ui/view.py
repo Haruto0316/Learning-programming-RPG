@@ -445,6 +445,11 @@ class View:
         if value:
             pygame.draw.rect(self.surface, color, (x, y + 30, 244 * value // limit, 11), border_radius=4)
 
+    def analysis_prompt(self, x: int, y: int) -> None:
+        self.text("未分析の敵", x, y, 22, MUTED)
+        self.code_text("print(enemy)", x, y + 36, 20, TEAL)
+        self.text("コードを書いて F5 で調べる", x, y + 65, 16, MUTED)
+
     def battle(self, app: "App") -> None:
         game = app.game
         battle = game.battle
@@ -464,19 +469,29 @@ class View:
         self.panel((112, 90 + offset, 1056, 344 - offset), "#19343c")
         self.text("見習い魔法使い", 156, 118 + offset, 25)
         enemy_x = 890 if battle.trial else 872
-        self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
         self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6")
-        self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
-        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
+        if battle.analyzed:
+            self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
+            self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
+            self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
+        else:
+            self.analysis_prompt(enemy_x, 118 + offset)
         if battle.ward:
             self.text("反撃を1回防げます", enemy_x, 250 + offset, 18, TEAL)
         hero_center, enemy_center = (478, 792) if battle.trial else (402, 864)
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
         self.surface.blit(self.hero, self.hero.get_rect(midbottom=(hero_center, 387)))
-        art = self.boss_sprites.get(battle.element, self.slime)
-        self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
+        if battle.analyzed:
+            art = self.boss_sprites.get(battle.element, self.slime)
+            self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
+        else:
+            center = (enemy_center, 343)
+            pygame.draw.circle(self.surface, "#273c4b", center, 43)
+            pygame.draw.circle(self.surface, LINE, center, 43, 2)
+            label = self.label("?", 40, MUTED)
+            self.surface.blit(label, label.get_rect(center=center))
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
@@ -505,16 +520,21 @@ class View:
         self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
         self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6")
-        self.text(battle.enemy.name, 133, 251 + offset, 22)
-        self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
-        self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334 + offset, 17, MUTED)
+        if battle.analyzed:
+            self.text(battle.enemy.name, 133, 251 + offset, 22)
+            self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
+            self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334 + offset, 17, MUTED)
+        else:
+            self.analysis_prompt(133, 251 + offset)
         pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
         self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
         for index, element in enumerate(game.unlocked_elements):
             x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
             self.text(ELEMENT_NAMES[element], x, y, 17)
             self.code_text(element, x + 28, y, 17, TEAL)
-        if battle.element in ADVANTAGE:
+        if not battle.analyzed:
+            self.text("敵を調べると有利な属性が分かります。", 133, 500 + offset, 16, MUTED)
+        elif battle.element in ADVANTAGE:
             strong = next(attack for attack, defender in ADVANTAGE.items() if defender == battle.element)
             weak = ADVANTAGE[battle.element]
             self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16, GOLD)
@@ -1077,8 +1097,12 @@ class View:
         self.panel((250, 102, 780, 510), "#162b36")
         self.text("属性相性表", 279, 125, 30, GOLD)
         assert app.game.battle is not None
-        enemy = app.game.battle.element
-        self.text(f"現在の敵の属性  {ENEMY_ELEMENTS[enemy]}", 279, 171, 19)
+        battle = app.game.battle
+        enemy = battle.element if battle.analyzed else None
+        if enemy is None:
+            self.text("敵の属性は未分析です。print(enemy) で調べられます。", 279, 171, 19, MUTED)
+        else:
+            self.text(f"現在の敵の属性  {ENEMY_ELEMENTS[enemy]}", 279, 171, 19)
         for x, label in ((279, "使う魔法"), (531, "有利な相手  ×1.5"), (763, "不利な相手  ×0.5")):
             self.text(label, x, 208, 18, MUTED)
         for index, (attack, strong_against) in enumerate(ADVANTAGE.items()):

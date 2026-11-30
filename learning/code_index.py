@@ -30,6 +30,8 @@ class Entry:
 FUNCTIONS = (
     Entry("print()", "Pythonの関数", "文字や数を画面に出します。かっこの中に出したいものを書きます。",
           'print("こんにちは")', "画面に「こんにちは」と出ます。", 1),
+    Entry("print(enemy)", "ゲーム専用の書き方・戦闘", "戦闘中にこのコードを書いて F5 を押すと、今の敵を調べられます。",
+          "print(enemy)", "敵の名前・今のHP・属性が見えるようになります。HPやMPは使いません。"),
     Entry("cast()", "ゲーム専用の関数・戦闘", "威力を決めて魔法を使います。かっこの左に魔法名、右に1〜30の数を書きます。",
           'cast("fire", 10)', "威力10の火の魔法を使います。", 1),
     Entry("int()", "Pythonの関数", "小数点のない数に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
@@ -46,7 +48,7 @@ FUNCTIONS = (
           "print(3 > 1 and 5 > 2)", "両方とも当てはまるので True と出ます。", 3),
     Entry("True / False", "Pythonの値", "True は当てはまる、False は当てはまらないという意味です。",
           "print(4 == 5)", "4と5は違うので False と出ます。", 3),
-    Entry("enemy.element", "ゲーム専用の情報・戦闘", "いま戦っている相手の属性を調べるときに使います。",
+    Entry("enemy.element", "ゲーム専用の情報・戦闘", "print(enemy) で敵を調べたあと、その相手の属性をコードで使えます。",
           'print(enemy.element == "ice")', "相手が氷なら True、ほかの属性なら False と出ます。", 3),
     Entry("def / return", "Pythonの書き方・RPG制作", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),

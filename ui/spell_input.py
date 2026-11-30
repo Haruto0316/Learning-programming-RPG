@@ -26,7 +26,7 @@ REPEAT_DELAY = 350
 REPEAT_INTERVAL = 45
 REPEAT_KEYS = (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_BACKSPACE)
 ESTIMATE_DELAY = 220
-type SpellContext = tuple[str, int, str, tuple[str, ...]]
+type SpellContext = tuple[str, int, str, tuple[str, ...], bool | None]
 
 
 @lru_cache(maxsize=8)
@@ -152,8 +152,9 @@ class SpellInput:
             self.message = "保存した魔法を読み込めませんでした。"
 
     def context(self, game: Game) -> SpellContext:
-        return (self.code.text, game.learning.level, game.battle.element if game.battle else "neutral",
-                game.unlocked_elements)
+        battle = game.battle
+        return (self.code.text, game.learning.level, battle.element if battle else "neutral",
+                game.unlocked_elements, battle.analyzed if battle else None)
 
     def update_estimate(self, game: Game, elapsed_ms: int) -> None:
         context = self.context(game)
@@ -193,7 +194,7 @@ class SpellInput:
             warning = "  MP不足" if cost > game.player.mp else ""
             return f"消費MP {cost}  ／  威力 {spell.damage}{warning}"
         if outcome is not None and outcome.error is None:
-            return "消費MP 0  ／  詠唱なし"
+            return "消費MP 0  ／  敵を分析" if outcome.analyzes_enemy else "消費MP 0  ／  詠唱なし"
         status = ("未入力" if not self.code.text.strip() else "計算中" if outcome is None else "コードを確認")
         return f"消費MP —  ／  {status}"
 
@@ -246,6 +247,12 @@ class SpellInput:
             if outcome.error:
                 return
             battle = game.battle
+            if battle is not None and outcome.analyzes_enemy:
+                battle.analyzed = True
+                if not outcome.output and outcome.spell is None and not outcome.features:
+                    self.message = "敵の情報を表示しました。"
+                    battle.messages = [self.message]
+                    return
             opened_shield = False
             if battle is not None and battle.trial is not None:
                 if not game.answer_trial(outcome):

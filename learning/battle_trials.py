@@ -49,7 +49,7 @@ TRIALS = {
     "else": Trial("else", 'ifで3が1か調べ、elseの行から「残り」と出そう。', "残り"),
     "compare": Trial("equal", "4と4が等しいか == で比べ、その答え True を出そう。", "True"),
     "logic": Trial("and", "3が1より大きく、5が2より大きいかをandで調べてTrueと出そう。", "True"),
-    "element": Trial("enemy.element", "enemy.element を print() に入れて、今の敵の属性を1行で表示しよう。", show_enemy_element=True),
+    "element": Trial("enemy.element", "敵を調べてから、print(enemy.element) で今の属性を1行で表示しよう。", show_enemy_element=True),
 }
 
 BOSS_FINALS = {

@@ -35,6 +35,9 @@ if __name__ == "__main__":
             outcome = execute('cast("fire", 14)')
             if outcome.spell is None:
                 raise RuntimeError(outcome.error)
+            analysis = execute("print(enemy)", enemy_analyzed=False)
+            if not analysis.analyzes_enemy:
+                raise RuntimeError(analysis.error)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)
