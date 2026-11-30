@@ -8,6 +8,7 @@ from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, App
+from ui.battle_effects import PHASE_MS
 from ui.journal import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
 from ui.spell_input import ESTIMATE_DELAY
@@ -157,6 +158,41 @@ def editing_app(monkeypatch, tmp_path):
         yield app
     finally:
         pygame.quit()
+
+
+def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, monkeypatch):
+    app = editing_app
+    game = app.game
+    game.learning.topics["intro"].step = 4
+    battle = game.battle
+    app.editor.close()
+    effects = []
+    monkeypatch.setattr("ui.view.draw_effect", lambda surface, kind, progress, source, target, scale:
+                        effects.append((kind, scale)))
+
+    assert game.act(Action.ATTACK)
+    app.frame(0)
+    assert effects[-1] == ("staff", 1.0)
+    app.frame(PHASE_MS["staff"])
+    assert effects[-1] == ("counter", 1.0)
+
+    app.editor.start()
+    app.editor.insert('cast("fire", 14)')
+    app.editor_key(pygame.K_F5, 0)
+    app.frame(0)
+    assert app.editor.active and effects[-1] == ("fire", 0.36)
+    app.frame(PHASE_MS["fire"] + PHASE_MS["counter"])
+    assert game.scene == Scene.BATTLE
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
+    app.frame(0)
+    assert game.scene == Scene.RESULT and not app.editor.active
+    assert battle.effects == ("fire", "defeat")
+    assert effects[-1] == ("fire", 1.0)
+    app.frame(PHASE_MS["fire"])
+    assert effects[-1] == ("defeat", 1.0) and not app.view.click_targets
+    app.frame(PHASE_MS["defeat"])
+    assert any(target.key == pygame.K_RETURN for target in app.view.click_targets)
 
 
 def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_app):
@@ -738,7 +774,7 @@ def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_a
 
     monkeypatch.setattr(app.view, "code_text", record_code)
     app.frame(0)
-    assert ('if enemy.element == "ice":' in drawn_code and '    print("氷の相手")' in drawn_code
+    assert ('if enemy.element == "water":' in drawn_code and '    print("水の相手")' in drawn_code
             and "else:" in drawn_code and "    □" in drawn_code)
     app.journal.choice = 1
     app.key(pygame.K_RETURN)
@@ -758,7 +794,7 @@ def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_a
     assert app.editor_guide_page == 1
     app.key(pygame.K_ESCAPE)
     assert app.active_editor.active and app.journal.page == Page.CODE
-    app.active_editor.insert('if enemy.element == "ice":')
+    app.active_editor.insert('if enemy.element == "water":')
     app.editor_key(pygame.K_RETURN, 0)
     assert app.active_editor.code.text.endswith("\n    ")
     app.editor_key(pygame.K_TAB, pygame.KMOD_SHIFT)

@@ -53,6 +53,7 @@ def test_loop_break_and_continue_target_the_innermost_loop():
         ('print("x" + 4)', "TypeError", 1),
         ("print(4 / 0)", "ZeroDivisionError", 1),
         ('print("Fire")\ncast("fire", 31)', "ValueError", 2),
+        ('cast("ice", 14)', "ValueError", 1),
         ('cast("fire", 10)\ncast("fire", 10)', "発動回数の上限", 2),
         ("while True:\n    pass", "未習得", 1),
         ("import os", "使用不可", 1),

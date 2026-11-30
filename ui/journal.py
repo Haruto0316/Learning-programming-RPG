@@ -6,6 +6,7 @@ from core.game import Game
 from editor.buffer import CodeBuffer
 from interpreter.worker import execute
 from learning.lessons import COMPLETED_STEP, EXAM_STEP, Lesson, Task
+from magic.spells import FIRE_NAME, WATER_NAME
 from persistence.storage import Storage
 from ui.spell_input import SpellInput
 
@@ -139,7 +140,7 @@ class Journal:
     def advance(self, game: Game) -> None:
         topic = game.learning.topics[self.lesson.id]
         if self.page == Page.SAMPLE:
-            result = execute(self.lesson.sample, self.lesson.level, self.lesson.sample_enemy)
+            result = execute(self.lesson.sample, self.lesson.level, self.lesson.sample_enemy or FIRE_NAME)
             if result.error:
                 self.feedback = result.error.message
                 return
@@ -165,7 +166,7 @@ class Journal:
             self.index_page()
 
     def submit(self, game: Game) -> None:
-        cases = ("ice", "fire") if self.task.match_weakness else ("neutral",)
+        cases = (WATER_NAME, FIRE_NAME) if self.task.match_weakness else (FIRE_NAME,)
         for element in cases:
             result = execute(self.editor.code.text, self.lesson.level, element)
             mismatch = self.task.mismatch(result, element) if result.error is None else None

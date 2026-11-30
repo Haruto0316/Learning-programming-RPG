@@ -4,15 +4,14 @@ from dataclasses import dataclass
 
 FIRE_NAME = "fire"
 WIND_NAME = "wind"
-ELEMENT_NAMES = {FIRE_NAME: "火", "ice": "氷", WIND_NAME: "風", "lightning": "雷",
-                 "light": "光", "rock": "岩", "dark": "闇", "water": "水"}
+WATER_NAME = "water"
+ELEMENT_NAMES = {FIRE_NAME: "火", WATER_NAME: "水", WIND_NAME: "風"}
 ELEMENTS = tuple(ELEMENT_NAMES)
 SPELL_LABELS = {element: f"{name}の魔法" for element, name in ELEMENT_NAMES.items()}
-CHAPTER_REWARDS = (("ice", WIND_NAME), ("lightning", "rock", "water"), ("light", "dark"))
+CHAPTER_REWARDS = ((WIND_NAME,), (WATER_NAME,))
 
-# 得意と苦手を1つずつにする。左隣が右隣に有利。
-_MATCHUP_RING = (WIND_NAME, FIRE_NAME, "ice", "rock", "lightning", "water", "light", "dark")
-ADVANTAGE = dict(zip(_MATCHUP_RING, _MATCHUP_RING[1:] + _MATCHUP_RING[:1]))
+ADVANTAGE = {FIRE_NAME: WIND_NAME, WIND_NAME: WATER_NAME, WATER_NAME: FIRE_NAME}
+COUNTER = {defender: attack for attack, defender in ADVANTAGE.items()}
 
 
 def damage_factor(attack: str, defender: str) -> int:
@@ -55,7 +54,7 @@ def fire(power: int) -> Spell:
 
 def elemental_spell(element: str, power: int) -> Spell:
     if element not in ELEMENTS:
-        raise ValueError("指定できる魔法の属性は8種類です。")
+        raise ValueError("魔法の属性は火（fire）、水（water）、風（wind）です。")
     if type(power) is not int or not 1 <= power <= MAX_POWER:
         raise ValueError("威力には 1〜30 の整数を指定してください。")
     return Spell(power, 2 + (power + 6) // 7, element)

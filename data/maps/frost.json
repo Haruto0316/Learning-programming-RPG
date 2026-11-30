@@ -44,18 +44,18 @@
     "name": "氷環の守護者",
     "hp": 56,
     "hit": 8,
-    "element": "ice",
+    "element": "water",
     "alternate": "fire",
     "reward": 24,
     "lesson": 3
   },
   "guardians": [
-    {"trial": "if", "position": [5, 8], "enemy": {"name": "もしもの雪玉", "hp": 15, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
-    {"trial": "elif", "position": [8, 6], "enemy": {"name": "次の雪玉", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
-    {"trial": "else", "position": [12, 4], "enemy": {"name": "残りの雪玉", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
-    {"trial": "compare", "position": [16, 9], "enemy": {"name": "くらべ雪", "hp": 18, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
-    {"trial": "logic", "position": [20, 5], "enemy": {"name": "両方の雪", "hp": 20, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}},
-    {"trial": "element", "position": [13, 7], "enemy": {"name": "属性を映す雪", "hp": 20, "hit": 5, "element": "ice", "reward": 3, "lesson": 3}}
+    {"trial": "if", "position": [5, 8], "enemy": {"name": "もしもの雪玉", "hp": 15, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "elif", "position": [8, 6], "enemy": {"name": "次の雪玉", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "else", "position": [12, 4], "enemy": {"name": "残りの雪玉", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "compare", "position": [16, 9], "enemy": {"name": "くらべ雪", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "logic", "position": [20, 5], "enemy": {"name": "両方の雪", "hp": 20, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "element", "position": [13, 7], "enemy": {"name": "属性を映す雪", "hp": 20, "hit": 5, "element": "water", "reward": 3, "lesson": 3}}
   ],
   "exits": [
     {

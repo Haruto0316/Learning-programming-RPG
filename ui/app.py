@@ -162,6 +162,8 @@ class App:
             pygame.quit()
 
     def frame(self, elapsed_ms: int) -> None:
+        if self.game.battle is not None and self.game.scene in (Scene.BATTLE, Scene.RESULT):
+            self.game.battle.effect_ms += elapsed_ms
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.confirmation = "quit"

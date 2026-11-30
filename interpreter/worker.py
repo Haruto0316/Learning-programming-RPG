@@ -8,7 +8,7 @@ from multiprocessing.connection import Connection
 
 from interpreter.evaluator import Diagnostic, Outcome, Rejected, evaluate, read_source
 from interpreter.limits import apply_memory_limit
-from magic.spells import Spell
+from magic.spells import FIRE_NAME, Spell
 
 WORKER_TIMEOUT = 1.5
 REPLY_LIMIT = 8192
@@ -26,7 +26,7 @@ def _worker(source: bytes, level: int, enemy_element: str, elements: tuple[str, 
         outbound.send_bytes(json.dumps(asdict(result)).encode("ascii"))
 
 
-def execute(source: str, level: int = 2, enemy_element: str = "neutral",
+def execute(source: str, level: int = 2, enemy_element: str = FIRE_NAME,
             elements: tuple[str, ...] | None = None, enemy_analyzed: bool | None = None) -> Outcome:
     try:
         raw = read_source(source)

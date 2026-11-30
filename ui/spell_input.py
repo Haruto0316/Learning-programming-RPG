@@ -9,6 +9,7 @@ from core.game import Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
+from magic.spells import FIRE_NAME
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -153,7 +154,7 @@ class SpellInput:
 
     def context(self, game: Game) -> SpellContext:
         battle = game.battle
-        return (self.code.text, game.learning.level, battle.element if battle else "neutral",
+        return (self.code.text, game.learning.level, battle.element if battle else FIRE_NAME,
                 game.unlocked_elements, battle.analyzed if battle else None)
 
     def update_estimate(self, game: Game, elapsed_ms: int) -> None:

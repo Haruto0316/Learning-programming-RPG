@@ -7,7 +7,7 @@
     "requirements": "「威力を変える」に合格する",
     "prerequisite": "power",
     "level": 3,
-    "sample_enemy": "ice",
+    "sample_enemy": "water",
     "notes": [
       "if は「もし〜なら」です。当てはまるときだけ、次の行に書いた命令を使います。その行は先頭に空白を入れて右にずらします。",
       "戦闘では print(enemy) で調べてから enemy.element で相手の属性を読みます。",
@@ -20,31 +20,31 @@
       "== は等しいかを比べます。比べた結果は bool 型の True または False です。",
       "戦闘では print(enemy) の実行後に enemy.element を読めます。魔導書の練習では例の属性が入っています。"
     ],
-    "sample": "if enemy.element == \"ice\":\n    print(\"ice\")\nelse:\n    print(\"fire\")",
-    "sample_output": "ice\n",
+    "sample": "if enemy.element == \"water\":\n    print(\"water\")\nelse:\n    print(\"fire\")",
+    "sample_output": "water\n",
     "references": [
-      {"code": "enemy.element", "description": "相手の属性。氷は ice、火は fire。"},
+      {"code": "enemy.element", "description": "相手の属性。水は water、火は fire。"},
       {"code": "==", "description": "左と右が同じかを調べます。"},
       {"code": "if / elif / else", "description": "もし〜なら／次の条件／それ以外。"},
       {"code": ": と字下げ", "description": ": の次の行を空白4つぶん右へ。"},
-      {"code": "cast(魔法名, 威力)", "description": "火は fire、風は wind と書きます。"},
-      {"code": "cast(\"fire\", 16)", "description": "火の魔法を威力16で使います。"}
+      {"code": "cast(魔法名, 威力)", "description": "火は fire、水は water、風は wind と書きます。"},
+      {"code": "cast(\"wind\", 16)", "description": "風の魔法を威力16で使います。"}
     ],
     "questions": [
       {
-        "prompt": "相手が氷（ice）のときだけ、2行目を動かします。1行目の □ に入る条件を選んでください。",
-        "context": "if □:\n    print(\"氷の相手\")",
+        "prompt": "相手が水（water）のときだけ、2行目を動かします。1行目の □ に入る条件を選んでください。",
+        "context": "if □:\n    print(\"水の相手\")",
         "options": [
-          "enemy.element = \"ice\"",
-          "enemy.element == \"ice\"",
-          "\"enemy.element\" == \"ice\""
+          "enemy.element = \"water\"",
+          "enemy.element == \"water\"",
+          "\"enemy.element\" == \"water\""
         ],
         "answer": 1,
         "hint": "同じかどうかは、等号を2つ使って調べます。"
       },
       {
-        "prompt": "相手が氷ではないときに「氷ではない」と出したいです。どこに書きますか？",
-        "context": "if enemy.element == \"ice\":\n    print(\"氷の相手\")\nelse:\n    □",
+        "prompt": "相手が水ではないときに「水ではない」と出したいです。どこに書きますか？",
+        "context": "if enemy.element == \"water\":\n    print(\"水の相手\")\nelse:\n    □",
         "options": [
           "2行目（if の下）",
           "4行目（else の下）",
@@ -55,29 +55,29 @@
       }
     ],
     "exam": {
-      "prompt": "氷の相手には fire、火の相手には wind を威力16で使いましょう。",
-      "context": "if enemy.element == \"ice\":\n    □\nelse:\n    □",
+      "prompt": "水の相手には wind、火の相手には water を威力16で使いましょう。",
+      "context": "if enemy.element == \"water\":\n    □\nelse:\n    □",
       "output": null,
       "power": 16,
       "match_weakness": true,
       "hints": [
         "相手の属性を調べて、使う魔法を切り替えます。",
-        "if enemy.element == \"ice\": と書き、次の行を字下げします。",
-        "if の下では cast(\"fire\", 16) を使います。else の下では風を使います。",
-        "else: の次の行を4文字ぶん下げて cast(\"wind\", 16) と書きます。"
+        "if enemy.element == \"water\": と書き、次の行を字下げします。",
+        "if の下では cast(\"wind\", 16) を使います。else の下では水を使います。",
+        "else: の次の行を4文字ぶん下げて cast(\"water\", 16) と書きます。"
       ]
     },
     "review": {
-      "prompt": "同じ条件を使い、威力12の魔法に切り替えましょう。氷には火、火には風です。",
-      "context": "if enemy.element == \"ice\":\n    □\nelse:\n    □",
+      "prompt": "同じ条件を使い、威力12の魔法に切り替えましょう。水には風、火には水です。",
+      "context": "if enemy.element == \"water\":\n    □\nelse:\n    □",
       "output": null,
       "power": 12,
       "match_weakness": true,
       "hints": [
-        "氷の相手と火の相手の両方で実行して判定します。",
-        "if に氷との比較、else にもう一方の魔法を書きます。",
-        "氷の相手には cast(\"fire\", 12) を選びます。",
-        "else の字下げした行では cast(\"wind\", 12) を使います。"
+        "水の相手と火の相手の両方で実行して判定します。",
+        "if に水との比較、else にもう一方の魔法を書きます。",
+        "水の相手には cast(\"wind\", 12) を選びます。",
+        "else の字下げした行では cast(\"water\", 12) を使います。"
       ]
     }
   }

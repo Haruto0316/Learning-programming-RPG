@@ -34,7 +34,7 @@
     ],
     "after": [
       "番人が残した記録によると、結界の異変は北の回廊から来ている。",
-      "東の出口が開いた。火と氷が入れ替わる回廊では、条件分岐が役に立つ。"
+      "東の出口が開いた。火と水が入れ替わる回廊では、条件分岐が役に立つ。"
     ]
   },
   "encounter": [
@@ -45,15 +45,15 @@
     "name": "書庫の石番",
     "hp": 42,
     "hit": 7,
-    "element": "rock",
+    "element": "water",
     "reward": 18
   },
   "guardians": [
-    {"trial": "variable", "position": [5, 8], "enemy": {"name": "記憶の小石", "hp": 14, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
-    {"trial": "arithmetic", "position": [8, 6], "enemy": {"name": "計算の小石", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
-    {"trial": "int", "position": [12, 4], "enemy": {"name": "整数の司書", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
-    {"trial": "float", "position": [16, 9], "enemy": {"name": "小数の司書", "hp": 16, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}},
-    {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 18, "hit": 4, "element": "rock", "reward": 3, "lesson": 2}}
+    {"trial": "variable", "position": [5, 8], "enemy": {"name": "記憶の小石", "hp": 14, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
+    {"trial": "arithmetic", "position": [8, 6], "enemy": {"name": "計算の小石", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
+    {"trial": "int", "position": [12, 4], "enemy": {"name": "整数の司書", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
+    {"trial": "float", "position": [16, 9], "enemy": {"name": "小数の司書", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
+    {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 18, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}}
   ],
   "exits": [
     {

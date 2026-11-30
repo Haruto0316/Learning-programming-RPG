@@ -67,6 +67,8 @@ class Battle:
     trial_index: int = 0
     ward: bool = False
     analyzed: bool = False
+    effects: tuple[str, ...] = ()
+    effect_ms: int = 0
 
     @property
     def trial(self) -> Trial | None:
@@ -139,7 +141,7 @@ class Game:
     def unlocked_elements(self) -> tuple[str, ...]:
         if self.debug_elements:
             return ELEMENTS
-        clears = (self.won_battle, *(area in self.adventure.defeated for area in CHAPTER_AREAS[:2]))
+        clears = (self.won_battle, "archive" in self.adventure.defeated)
         return (FIRE_NAME, *(element for cleared, reward in zip(clears, CHAPTER_REWARDS) if cleared for element in reward))
 
     def objective(self) -> str:
@@ -295,6 +297,7 @@ class Game:
             return False
 
         damage = 0
+        effects = tuple(spell.element for spell in spells)
         if action == Action.ATTACK:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
@@ -305,6 +308,7 @@ class Game:
                 battle.messages = [message + "魔法で攻撃しよう。"]
                 return False
             battle.staff_attacks += 1
+            effects = ("staff",)
 
         battle.messages = []
         if action == Action.HERB:
@@ -328,6 +332,8 @@ class Game:
             battle.messages.append(f"{attack}で {damage} ダメージ！" if battle.analyzed else f"{attack}が当たった！")
 
         if battle.enemy_hp == 0:
+            battle.effects = (*effects, "defeat")
+            battle.effect_ms = 0
             self.result_quest = ""
             self.result_unlocks = ()
             if battle.guardian_id:
@@ -360,6 +366,8 @@ class Game:
         damage = 0 if battle.ward else max(1, damage - int(self.adventure.charm_equipped))
         battle.ward = False
         self.player.hp = max(0, self.player.hp - damage)
+        battle.effects = (*effects, "counter" if damage else "block")
+        battle.effect_ms = 0
         battle.messages.append(f"{battle.visible_name}の反撃。{damage} ダメージを受けた。" if damage else "コード問題の力で反撃を防ぎました！")
         if self.player.hp == 0:
             self.result_won = False

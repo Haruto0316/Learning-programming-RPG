@@ -42,25 +42,25 @@ cast("fire", power)
 
 ### 第2章「相手に合わせて選ぶ」
 
-- 練習1は **2番** の `enemy.element == "ice"`。同じかどうかは `==` で調べます。
+- 練習1は **2番** の `enemy.element == "water"`。同じかどうかは `==` で調べます。
 - 練習2は **2番** の「else の下」。
 
-実践では相手に応じて、威力16の火か風を使います。
+実践では水の相手に風、火の相手に水を威力16で使います。
 
 ```python
-if enemy.element == "ice":
-    cast("fire", 16)
-else:
+if enemy.element == "water":
     cast("wind", 16)
+else:
+    cast("water", 16)
 ```
 
 復習では威力を12にします。
 
 ```python
-if enemy.element == "ice":
-    cast("fire", 12)
-else:
+if enemy.element == "water":
     cast("wind", 12)
+else:
+    cast("water", 12)
 ```
 
 ### 第3章「繰り返す魔法」

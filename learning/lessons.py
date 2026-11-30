@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from interpreter.evaluator import Outcome
-from magic.spells import FIRE_NAME
+from magic.spells import COUNTER, ELEMENT_NAMES, FIRE_NAME, WATER_NAME
 
 EXAM_STEP = 3
 COMPLETED_STEP = 4
@@ -33,7 +33,7 @@ class Task:
     def accepts(self, result: Outcome) -> bool:
         return result.error is None and self.mismatch(result) is None
 
-    def mismatch(self, result: Outcome, enemy_element: str = "ice") -> str | None:
+    def mismatch(self, result: Outcome, enemy_element: str = WATER_NAME) -> str | None:
         """実行できたコードが満たさなかった課題条件を返す。"""
         if self.repeat_casts:
             if not {"for", "range"}.issubset(result.features):
@@ -59,8 +59,8 @@ class Task:
                 return "出力の大文字と小文字が違います。問題文と同じにしましょう。"
             return "出力された文字が違います。つづりを問題文と見比べましょう。"
         if self.match_weakness:
-            expected = "fire" if enemy_element == "ice" else "wind"
-            opponent = "氷" if enemy_element == "ice" else "火"
+            expected = COUNTER[enemy_element]
+            opponent = ELEMENT_NAMES[enemy_element]
             if result.spell is None or result.spell.element != expected:
                 return f"相手が{opponent}のときは {expected} を選びましょう。"
             if result.spell.damage != self.power:
@@ -96,7 +96,7 @@ class Lesson:
     questions: tuple[Question, ...]
     exam: Task
     review: Task
-    sample_enemy: str = "neutral"
+    sample_enemy: str | None = None
     references: tuple[CodeReference, ...] = ()
     detailed_notes: tuple[str, ...] = ()
     required_clear: str | None = None

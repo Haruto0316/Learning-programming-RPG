@@ -84,7 +84,7 @@ def read_source(source: str) -> bytes:
 
 
 class Evaluator:
-    def __init__(self, level: int = 2, enemy_element: str = "neutral", elements: tuple[str, ...] | None = None,
+    def __init__(self, level: int = 2, enemy_element: str = FIRE_NAME, elements: tuple[str, ...] | None = None,
                  enemy_analyzed: bool | None = None) -> None:
         self.values: dict[str, Value] = {}
         self.output = ""
@@ -329,7 +329,7 @@ class Evaluator:
             return None
         if name == "cast":
             if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() not in ELEMENTS:
-                fail("ValueError", node, "cast() のかっこには8属性の魔法名と威力を書きます。", 'cast("fire", power) の形で書きます。')
+                fail("ValueError", node, "魔法の属性は火（fire）、水（water）、風（wind）です。", 'cast("fire", power) の形で書きます。')
             element = args[0].casefold()
             if element not in self.elements:
                 fail("未解放の属性", node, element_unlock_hint(element), "クエストの画面で章の目的を確認できます。")
@@ -365,7 +365,7 @@ class Evaluator:
         fail(kind, node, "この構文・関数は現在の戦闘では使えません。", "変数、数値の計算、print()、cast() を使ってください。")
 
 
-def evaluate(source: str, level: int = 2, enemy_element: str = "neutral",
+def evaluate(source: str, level: int = 2, enemy_element: str = FIRE_NAME,
              elements: tuple[str, ...] | None = None, enemy_analyzed: bool | None = None) -> Outcome:
     evaluator = Evaluator(level, enemy_element, elements, enemy_analyzed)
     try:

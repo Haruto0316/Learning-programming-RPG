@@ -232,8 +232,9 @@ class Storage:
                     raise StorageError("保存した魔法の内容に不正な値があります。")
                 source, damage, mp = item.get("source"), item.get("damage"), item.get("mp")
                 element = item.get("element", FIRE_NAME)
+                legacy_element = element in ("ice", "lightning", "rock", "light", "dark")
                 has_spell = (type(damage) is int and 1 <= damage <= MAX_COMBAT_POWER
-                             and type(mp) is int and 1 <= mp <= MAX_MP and element in ELEMENTS)
+                             and type(mp) is int and 1 <= mp <= MAX_MP and (element in ELEMENTS or legacy_element))
                 is_draft = damage is None and mp is None and element is None
                 if not isinstance(source, str) or not (has_spell or is_draft):
                     raise StorageError("保存した魔法の内容に不正な値があります。")
@@ -241,7 +242,8 @@ class Storage:
                     read_source(source)
                 except Rejected as error:
                     raise StorageError("保存したコードの形式を確認できません。") from error
-                records.append(SavedSpell(source, damage, mp, element))
+                records.append(SavedSpell(source, None, None, None) if legacy_element
+                               else SavedSpell(source, damage, mp, element))
             result.append(records)
         return result
 

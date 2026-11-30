@@ -15,7 +15,8 @@ from core.game import MAX_HP, MAX_MP, Scene
 from editor.buffer import CodeBuffer
 from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
-from magic.spells import ADVANTAGE, CHAPTER_REWARDS, ELEMENT_NAMES
+from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
+from ui.battle_effects import active_effect, draw_effect
 from ui.journal import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
 from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, result_rows
@@ -118,7 +119,6 @@ CRYSTAL = (
     "..ogwgoggo..", ".oggggggggo.", "ogogwgggoggo", ".oogggggooo.",
     "..oggggggo..", "...oggggo...", "....oooo....",
 )
-ENEMY_ELEMENTS = {"neutral": "無属性", **ELEMENT_NAMES}
 
 
 def japanese_font() -> str | None:
@@ -163,11 +163,16 @@ class View:
         self.npc = pygame.transform.scale_by(npc, 3)
         self.hero = pygame.transform.scale_by(player, 11)
         self.slime = pygame.transform.scale_by(slime, 13)
-        self.boss_sprites = {
-            "rock": pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12),
+        golem = pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12)
+        self.battle_sprites = {
+            "archive": golem,
+            "grove": golem,
             "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
-            "fire": pygame.transform.scale_by(sprite(CRYSTAL, "#e58e74"), 12),
         }
+        self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
+        self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
+        self.small_battle_sprites = {theme: pygame.transform.scale_by(art, 0.36)
+                                     for theme, art in self.battle_sprites.items()}
         self.map_surface = self.build_map(world)
         self.map_world_id = world.id
 
@@ -451,6 +456,33 @@ class View:
         self.code_text("print(enemy)", x, y + 36, 20, TEAL)
         self.text("コードを書いて F5 で調べる", x, y + 65, 16, MUTED)
 
+    def combat_art(self, app: "App", hero_x: int, enemy_x: int, floor: int, *, small: bool = False) -> None:
+        battle = app.game.battle
+        assert battle is not None
+        effect = active_effect(battle.effects, battle.effect_ms)
+        kind, progress = effect if effect else ("", 0.0)
+        theme = app.game.world.theme
+        scale = 0.36 if small else 1.0
+        hero = self.small_hero if small else self.hero
+        enemy = (self.small_battle_sprites.get(theme, self.small_slime) if small
+                 else self.battle_sprites.get(theme, self.slime))
+        if kind == "staff":
+            hero_x += round(67 * scale * min(progress, 1 - progress) * 2)
+        if kind == "counter":
+            hero_x -= round(11 * scale * (1 - progress))
+        self.surface.blit(hero, hero.get_rect(midbottom=(hero_x, floor)))
+        if effect or battle.enemy_hp > 0:
+            if kind == "defeat":
+                enemy = enemy.copy()
+                enemy.set_alpha(round(255 * (1 - progress)))
+            self.surface.blit(enemy, enemy.get_rect(midbottom=(enemy_x, floor)))
+        if effect:
+            source = hero_x + round(35 * scale), floor - hero.get_height() // 2
+            target = enemy_x, floor - enemy.get_height() // 2
+            if kind in ("counter", "block"):
+                target = hero_x, source[1]
+            draw_effect(self.surface, kind, progress, source, target, scale)
+
     def battle(self, app: "App") -> None:
         game = app.game
         battle = game.battle
@@ -475,7 +507,7 @@ class View:
         if battle.analyzed:
             self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
-            self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
+            self.text(f"属性  {ELEMENT_NAMES[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
         else:
             self.analysis_prompt(enemy_x, 118 + offset)
         if battle.ward:
@@ -483,9 +515,7 @@ class View:
         hero_center, enemy_center = (478, 792) if battle.trial else (402, 864)
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
-        self.surface.blit(self.hero, self.hero.get_rect(midbottom=(hero_center, 387)))
-        art = self.boss_sprites.get(battle.enemy.element, self.slime)
-        self.surface.blit(art, art.get_rect(midbottom=(enemy_center, 388)))
+        self.combat_art(app, hero_center, enemy_center, 388)
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
@@ -500,6 +530,9 @@ class View:
         self.button((876, 672, 142, 34), "F11 コード図鑑", pygame.K_F11)
         self.button((1030, 672, 138, 34), "G 魔導書", pygame.K_g)
         if game.scene == Scene.RESULT:
+            if active_effect(battle.effects, battle.effect_ms):
+                self.click_targets.clear()
+                return
             details = [game.result_quest] if game.result_quest else []
             if game.result_unlocks:
                 unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
@@ -517,7 +550,7 @@ class View:
         if battle.analyzed:
             self.text(battle.enemy.name, 133, 251 + offset, 22)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
-            self.text(f"属性  {ENEMY_ELEMENTS[battle.element]}", 133, 334 + offset, 17, MUTED)
+            self.text(f"属性  {ELEMENT_NAMES[battle.element]}", 133, 334 + offset, 17, MUTED)
         else:
             self.analysis_prompt(133, 251 + offset)
         pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
@@ -526,14 +559,16 @@ class View:
             x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
             self.text(ELEMENT_NAMES[element], x, y, 17)
             self.code_text(element, x + 28, y, 17, TEAL)
+        if active_effect(battle.effects, battle.effect_ms):
+            self.panel((127, 447 + offset, 295, 121), "#102b37")
+            self.combat_art(app, 177, 369, 550 + offset, small=True)
+            return
         if not battle.analyzed:
             self.text("敵を調べると有利な属性が分かります。", 133, 500 + offset, 16, MUTED)
-        elif battle.element in ADVANTAGE:
-            strong = next(attack for attack, defender in ADVANTAGE.items() if defender == battle.element)
+        else:
+            strong = COUNTER[battle.element]
             weak = ADVANTAGE[battle.element]
             self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16, GOLD)
-        else:
-            self.text("無属性の敵にはすべて等倍です。", 133, 500 + offset, 16, MUTED)
         if battle.trial:
             return
         self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
@@ -970,8 +1005,8 @@ class View:
             self.code_text(line, 527, top, 17, TEAL)
         for index, line in enumerate(lesson.sample_output.splitlines()):
             self.code_text(line, 884, y + 33 + index * 22, 17)
-        if lesson.sample_enemy != "neutral":
-            self.text(f"この例の相手  {ENEMY_ELEMENTS[lesson.sample_enemy]}", 884, y + height - 30, 15, MUTED)
+        if lesson.sample_enemy is not None:
+            self.text(f"この例の相手  {ELEMENT_NAMES[lesson.sample_enemy]}", 884, y + height - 30, 15, MUTED)
 
     def journal_index(self, app: "App") -> None:
         journal = app.journal
@@ -1089,27 +1124,27 @@ class View:
 
     def matchups(self, app: "App") -> None:
         self.veil()
-        self.panel((250, 102, 780, 510), "#162b36")
-        self.text("属性相性表", 279, 125, 30, GOLD)
+        self.panel((250, 132, 780, 394), "#162b36")
+        self.text("属性相性表", 279, 155, 30, GOLD)
         assert app.game.battle is not None
         battle = app.game.battle
         enemy = battle.element if battle.analyzed else None
         if enemy is None:
-            self.text("敵の属性は未分析です。print(enemy) で調べられます。", 279, 171, 19, MUTED)
+            self.text("敵の属性は未分析です。print(enemy) で調べられます。", 279, 201, 19, MUTED)
         else:
-            self.text(f"現在の敵の属性  {ENEMY_ELEMENTS[enemy]}", 279, 171, 19)
+            self.text(f"現在の敵の属性  {ELEMENT_NAMES[enemy]}", 279, 201, 19)
         for x, label in ((279, "使う魔法"), (531, "有利な相手  ×1.5"), (763, "不利な相手  ×0.5")):
-            self.text(label, x, 208, 18, MUTED)
+            self.text(label, x, 243, 18, MUTED)
         for index, (attack, strong_against) in enumerate(ADVANTAGE.items()):
-            weak_against = next(element for element, target in ADVANTAGE.items() if target == attack)
-            y = 238 + index * 34
+            weak_against = COUNTER[attack]
+            y = 277 + index * 45
             if enemy in (strong_against, weak_against):
                 self.panel((269, y - 3, 744, 31), "#254844")
             self.text(f"{ELEMENT_NAMES[attack]}   {attack}", 279, y, 18)
             self.text(ELEMENT_NAMES[strong_against], 531, y, 18, TEAL)
             self.text(ELEMENT_NAMES[weak_against], 763, y, 18, "#f0ad92")
-        self.text("同じ属性・無属性を含むその他の組み合わせは等倍です。", 279, 526, 17, MUTED)
-        self.button((803, 559, 194, 36), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
+        self.text("同じ属性どうしは等倍（×1.0）です。", 279, 425, 17, MUTED)
+        self.button((803, 466, 194, 36), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
 
     def code_index(self, app: "App") -> None:
         self.veil()
@@ -1204,7 +1239,7 @@ class View:
             y = self.paragraph(detail, 773, y, 20, 17) + 12
         if game.scene == Scene.QUESTS:
             self.text("章クリアで解放される属性", 773, y + 4, 20, GOLD)
-            for index, (chapter, elements) in enumerate(zip(("序章", "第1章", "第2章"), CHAPTER_REWARDS)):
+            for index, (chapter, elements) in enumerate(zip(("序章", "第1章"), CHAPTER_REWARDS)):
                 names = "・".join(ELEMENT_NAMES[element] for element in elements)
                 status = "解放済み" if all(element in game.unlocked_elements for element in elements) else "未解放"
                 self.text(f"{chapter}   {names}   {status}", 773, y + 36 + index * 25, 17, INK)

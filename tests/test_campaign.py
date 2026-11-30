@@ -7,13 +7,13 @@ from core.game import MAX_HP, MAX_MP, Action, Scene
 from interpreter.evaluator import evaluate
 from learning.battle_trials import BOSS_FINALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
-from magic.spells import ELEMENTS, damage_factor
+from magic.spells import COUNTER, ELEMENTS, damage_factor
 from persistence.storage import Storage
 from ui.app import App
 from ui.journal import Page
 from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
 
-BRANCH_SOURCE = 'if enemy.element == "ice":\n    cast("fire", 16)\nelse:\n    cast("wind", 16)'
+BRANCH_SOURCE = 'if enemy.element == "water":\n    cast("wind", 16)\nelse:\n    cast("water", 16)'
 ANSWERS = {
     "print": 'print("ひかり")',
     "cast": 'cast("fire", 14)',
@@ -131,7 +131,10 @@ def clear_guardians(app):
         assert game.rest_at_campfire()
         walk_to(app, guardian.position)
         assert game.battle.guardian_id == f"{game.world.id}:{guardian.trial}"
-        clear(app, 'cast("fire", 24)', 1)
+        element = COUNTER[guardian.enemy.element]
+        if element not in game.unlocked_elements:
+            element = "fire"
+        clear(app, f'cast("{element}", 24)', 1)
         assert game.result_unlocks == ()
     assert not game.remaining_guardians and "結界が破れた" in game.result
     walk_to(app, game.world.campfires[0])
@@ -260,7 +263,7 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
 
     monkeypatch.setattr(app.view, "text", remember)
     frame = app.view.draw(app)
-    art = app.view.boss_sprites[battle.enemy.element]
+    art = app.view.battle_sprites[game.world.theme]
     art_box = art.get_rect(midbottom=(792, 388))
     assert frame.get_at(art_box.center) == art.get_at(art.get_rect().center)
     assert "未分析の敵" in texts and battle.enemy.name not in texts
@@ -270,7 +273,7 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
     app.view.draw(app)
     assert any("敵の属性は未分析" in value for value in texts)
     assert f"HP  {battle.enemy.hp} / {battle.enemy.hp}" not in texts
-    assert battle.enemy.name not in texts and "属性  氷" not in texts
+    assert battle.enemy.name not in texts and "属性  水" not in texts
     app.key(pygame.K_ESCAPE)
 
     app.editor.insert("print(enemy.element)")
@@ -296,12 +299,12 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
     texts.clear()
     app.view.draw(app)
     assert f"HP  {battle.enemy.hp} / {battle.enemy.hp}" in texts
-    assert battle.enemy.name in texts and "現在の敵の属性  氷" in texts
+    assert battle.enemy.name in texts and "現在の敵の属性  水" in texts
     app.key(pygame.K_ESCAPE)
     app.editor.close()
     texts.clear()
     app.view.draw(app)
-    assert battle.enemy.name in texts and "属性  氷" in texts
+    assert battle.enemy.name in texts and "属性  水" in texts
     assert game.act(Action.FLEE)
     walk_to(app, guardian.position)
     assert game.battle is not battle and not game.battle.analyzed
@@ -351,7 +354,7 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     clear(app, 'cast("fire", 14)', 3)
-    assert game.result_unlocks == ("ice", "wind")
+    assert game.result_unlocks == ("wind",)
     assert game.result_quest.startswith("メインクエ達成")
     assert "威力を変える" in game.objective()
 
@@ -399,8 +402,8 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     assert game.battle.enemy.name == "書庫の石番"
-    clear(app, 'cast("fire", 30)', 2)
-    assert game.result_unlocks == ("lightning", "rock", "water")
+    clear(app, 'cast("wind", 30)', 2)
+    assert game.result_unlocks == ("water",)
     walk_to(app, (22, 6))
     assert game.world.id == "frost"
     walk_to(app, game.world.encounter)
@@ -409,7 +412,7 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     app.journal.index = 2
     game.learning.topics["branch"].step = EXAM_STEP
     app.journal.open_lesson(game)
-    app.journal.editor.insert('cast("fire", 16)')
+    app.journal.editor.insert('cast("wind", 16)')
     app.journal.submit(game)
     assert app.journal.page == Page.CODE and "火のとき" in app.journal.editor.message
     app.journal.editor.code.anchor = 0
@@ -421,10 +424,10 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     walk_to(app, (22, 6))
     assert game.world.id == "frost" and "番人" in app.notice
     walk_to(app, game.world.encounter)
-    assert game.battle.element == "ice"
+    assert game.battle.element == "water"
     clear(app, BRANCH_SOURCE, 15)
     assert not game.finished and "第3章" in game.chapter
-    assert game.result_unlocks == ("light", "dark")
+    assert game.result_unlocks == ()
     assert game.learning.level == 3
     previous_save = json.loads(app.storage.autosave_path.read_bytes())
     del previous_save["learning"]["loops"]
@@ -453,6 +456,7 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert not app.editor.code.text and game.battle.trial is None
     assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (26, 2, MAX_HP, 3)
+    assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
     app.editor.insert(finish)
     app.editor.shortcut(pygame.K_F5, game)
@@ -472,9 +476,9 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
 
 
 def test_conditions_change_spell_without_exposing_host_objects():
-    assert evaluate(BRANCH_SOURCE, 2, "ice").error.kind == "未習得"
-    assert evaluate(BRANCH_SOURCE, 3, "ice").spell.element == "fire"
-    assert evaluate(BRANCH_SOURCE, 3, "fire").spell.element == "wind"
+    assert evaluate(BRANCH_SOURCE, 2, "water").error.kind == "未習得"
+    assert evaluate(BRANCH_SOURCE, 3, "water").spell.element == "wind"
+    assert evaluate(BRANCH_SOURCE, 3, "fire").spell.element == "water"
     assert evaluate("print(enemy.name)", 3, "fire").error.kind == "使用不可"
     result = evaluate('if not False and (True or missing):\n    print("yes")\nelif True:\n    print("no")', 3)
     assert result.error is None and result.output == "yes\n"
@@ -543,8 +547,7 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     walk_to(app, game.world.encounter)
     solve_trials(app)
     assert not game.rest_at_campfire()
-    game.act(Action.GUARD)
-    assert game.battle.element == "fire"
+    assert game.battle.element == "water"
     app.editor.start()
     app.editor.insert('cast("wind", 16)')
     app.editor.shortcut(pygame.K_F6, game)
@@ -556,17 +559,16 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     app.editor.code.anchor = 0
     app.editor.insert('cast("wind", 14)')
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 18
+    assert game.battle.enemy_hp == 25
     assert game.learning.topics["branch"].applied
 
 
-def test_element_matchups_are_balanced_and_reciprocal():
-    assert len(ELEMENTS) == 8
-    for attack in ELEMENTS:
-        assert sorted(damage_factor(attack, defend) for defend in ELEMENTS) == [1, 2, 2, 2, 2, 2, 2, 3]
-        assert damage_factor(attack, attack) == damage_factor(attack, "neutral") == 2
-        for defend in ELEMENTS:
-            assert damage_factor(attack, defend) + damage_factor(defend, attack) == 4
+def test_element_matchups_follow_the_three_element_cycle():
+    assert set(ELEMENTS) == {"fire", "water", "wind"}
+    for attack, defend in (("fire", "wind"), ("water", "fire"), ("wind", "water")):
+        assert damage_factor(attack, defend) == 3
+        assert damage_factor(defend, attack) == 1
+        assert damage_factor(attack, attack) == 2
 
 
 def test_chapter_lock_and_disadvantage_in_combat(app):
@@ -576,7 +578,7 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     walk_to(app, game.world.encounter)
     solve_trials(app)
     app.editor.start()
-    app.editor.insert('cast("lightning", 15)')
+    app.editor.insert('cast("water", 15)')
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.error.kind == "未解放の属性" and "第1章" in app.editor.error.message
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (42, 1, MAX_MP)
@@ -586,7 +588,7 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     assert app.editor.output == "lightning\n"
     assert game.battle.turn == 1 and game.battle.enemy_hp == 42 and game.player.mp == MAX_MP
     app.editor.code.anchor = 0
-    app.editor.insert('cast("ice", 14)')
+    app.editor.insert('cast("wind", 14)')
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 21
 
@@ -595,7 +597,7 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     walk_to(app, game.world.encounter)
     solve_trials(app)
     app.editor.start()
-    app.editor.insert('cast("rock", 15)')
+    app.editor.insert('cast("fire", 15)')
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 49
     assert "不利な属性（0.5倍）" in game.battle.messages
@@ -634,6 +636,6 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
         developer.storage.load(developer.game)
         assert developer.game.world.id == "frost"
         assert not developer.game.debug_elements
-        assert "dark" not in developer.game.unlocked_elements
+        assert set(developer.game.unlocked_elements) == set(ELEMENTS)
     finally:
         pygame.quit()

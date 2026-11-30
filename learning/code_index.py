@@ -49,7 +49,7 @@ FUNCTIONS = (
     Entry("True / False", "Pythonの値", "True は当てはまる、False は当てはまらないという意味です。",
           "print(4 == 5)", "4と5は違うので False と出ます。", 3),
     Entry("enemy.element", "ゲーム専用の情報・戦闘", "print(enemy) で敵を調べたあと、その相手の属性をコードで使えます。",
-          'print(enemy.element == "ice")', "相手が氷なら True、ほかの属性なら False と出ます。", 3),
+          'print(enemy.element == "water")', "相手が水なら True、ほかの属性なら False と出ます。", 3),
     Entry("for / range()", "Pythonの繰り返し", "回数が決まっているときに使います。このゲームでは for と range() を組み合わせます。",
           "for i in range(3):\n    print(i)", "0、1、2を1行ずつ表示します。", 4),
     Entry("while", "Pythonの繰り返し", "条件に合う間だけ繰り返します。中で数を変え、止まるようにします。",

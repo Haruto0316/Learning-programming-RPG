@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from magic.spells import FIRE_NAME
+
 Position = tuple[int, int]
 
 
@@ -20,7 +22,7 @@ class Enemy:
     name: str = "結界スライム"
     hp: int = 30
     hit: int = 6
-    element: str = "neutral"
+    element: str = FIRE_NAME
     alternate: str = ""
     reward: int = 10
     lesson: int = 0
