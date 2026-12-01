@@ -162,6 +162,23 @@ def grove() -> Score:
     return score
 
 
+def district(place: str) -> Score:
+    bpm, root, melody, backing = {
+        "canal": (88, 50, "flute", "harp"),
+        "workshop": (112, 45, "glass", "reed"),
+        "forge": (96, 43, "harp", "pad"),
+    }[place]
+    score = Score(bpm, 32, 0.50)
+    for bar, offset in enumerate((0, 5, 2, 7, 0, 9, 5, 7)):
+        start = 4 * bar
+        note = root + offset
+        score.add(start, note, 2.9, backing, 0.16)
+        score.add(start + 1.5, note + 7, 1.8, backing, 0.10)
+        for beat, pitch, length in ((0.25, 12, 0.62), (1, 16, 0.38), (2, 19, 0.7), (3.25, 16, 0.48)):
+            score.add(start + beat, note + pitch, length, melody, 0.22 if beat == 2 else 0.16)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -244,6 +261,7 @@ if __name__ == "__main__":
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
         "archive": dungeon(False), "frost": dungeon(True), "grove": grove(),
+        **{place: district(place) for place in ("canal", "workshop", "forge")},
     }
     for name, score in scores.items():
         path = OUTPUT / f"{name}.wav"

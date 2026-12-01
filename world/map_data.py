@@ -15,6 +15,12 @@ class NPC:
     position: Position
     dialogue: tuple[str, ...]
     after: tuple[str, ...]
+    merchant: bool = False
+
+    @classmethod
+    def load(cls, data: dict) -> "NPC":
+        return cls(data["name"], tuple(data["position"]), tuple(data["dialogue"]),
+                   tuple(data.get("after", data["dialogue"])), data.get("merchant", False))
 
 
 @dataclass(frozen=True)
@@ -51,21 +57,25 @@ class World:
     tiles: tuple[str, ...]
     start: Position
     npc: NPC
-    encounter: Position
+    encounter: Position | None
     enemy: Enemy = Enemy()
     exits: tuple[Portal, ...] = ()
     theme: str = "village"
     campfires: tuple[Position, ...] = ()
     guardians: tuple[Guardian, ...] = ()
+    residents: tuple[NPC, ...] = ()
+
+    @property
+    def people(self) -> tuple[NPC, ...]:
+        return (self.npc, *self.residents)
 
     @classmethod
     def load(cls, path: Path) -> "World":
         data = json.loads(path.read_text(encoding="utf-8"))
-        npc = data["npc"]
         return cls(
             data["id"], data["name"], tuple(data["tiles"]), tuple(data["start"]),
-            NPC(npc["name"], tuple(npc["position"]), tuple(npc["dialogue"]), tuple(npc["after"])),
-            tuple(data["encounter"]),
+            NPC.load(data["npc"]),
+            tuple(data["encounter"]) if "encounter" in data else None,
             Enemy(**data.get("enemy", {})),
             tuple(Portal(tuple(row["position"]), row["destination"], tuple(row["arrival"]),
                          row.get("guard", ""), row.get("lesson", 0)) for row in data.get("exits", [])),
@@ -73,19 +83,23 @@ class World:
             tuple(tuple(position) for position in data.get("campfires", [])),
             tuple(Guardian(row["trial"], tuple(row["position"]), Enemy(**row["enemy"]))
                   for row in data.get("guardians", [])),
+            tuple(NPC.load(row) for row in data.get("residents", [])),
         )
 
     def walkable(self, position: Position) -> bool:
         x, y = position
         return (
             0 <= y < len(self.tiles) and 0 <= x < len(self.tiles[y])
-            and self.tiles[y][x] == "." and position != self.npc.position
+            and self.tiles[y][x] == "." and all(position != person.position for person in self.people)
         )
 
     def near_npc(self, position: Position) -> bool:
+        return bool(self.nearby_people(position))
+
+    def nearby_people(self, position: Position) -> tuple[NPC, ...]:
         x, y = position
-        nx, ny = self.npc.position
-        return abs(x - nx) + abs(y - ny) == 1
+        return tuple(person for person in self.people
+                     if abs(x - person.position[0]) + abs(y - person.position[1]) == 1)
 
     def near_campfire(self, position: Position) -> bool:
         x, y = position

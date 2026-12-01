@@ -115,7 +115,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     try:
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
         guardians = {f"{area.id}:{guardian.trial}" for area in game.worlds.values() for guardian in area.guardians}
-        adventure = Adventure.from_json(data.get("adventure", {}), set(game.worlds) - {game.home.id}, won_battle, guardians)
+        battle_areas = {area.id for area in game.worlds.values() if area.encounter is not None and area != game.home}
+        adventure = Adventure.from_json(data.get("adventure", {}), battle_areas, won_battle, guardians)
     except ValueError as error:
         raise StorageError(str(error)) from error
     cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated
@@ -123,6 +124,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         world_id != game.home.id and (not won_battle or learning.level < 1) or
         world_id == "frost" and ("archive" not in adventure.defeated or learning.level < 2) or
         world_id == "loop-grove" and ("frost" not in adventure.defeated or learning.level < 3) or
+        world_id == "canal-town" and ("frost" not in adventure.defeated or learning.level < 3) or
+        world_id == "forge-town" and ("spell-vault" not in adventure.defeated or learning.level < 5) or
         world_id == "spell-vault" and ("loop-grove" not in adventure.defeated or learning.level < 4)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure

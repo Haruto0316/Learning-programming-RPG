@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from builder.missions import MISSIONS
+from core.adventure import GEAR, ITEMS
 from core.game import MAX_HP, MAX_MP, Scene
 from editor.buffer import CodeBuffer
 from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
@@ -161,12 +162,15 @@ class View:
             (-1, 0): pygame.transform.scale_by(pygame.transform.flip(right, True, False), 3),
         }
         self.npc = pygame.transform.scale_by(npc, 3)
+        self.merchant = pygame.transform.scale_by(sprite(MAGE, "#c7a85f"), 3)
+        self.resident = pygame.transform.scale_by(sprite(MAGE, "#a995c9"), 3)
         self.hero = pygame.transform.scale_by(player, 11)
         self.slime = pygame.transform.scale_by(slime, 13)
         golem = pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12)
         self.battle_sprites = {
             "archive": golem,
             "grove": golem,
+            "workshop": pygame.transform.scale_by(sprite(GOLEM, "#dd9160"), 12),
             "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
         }
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
@@ -330,8 +334,21 @@ class View:
 
     def build_map(self, world: World) -> pygame.Surface:
         board = pygame.Surface((len(world.tiles[0]) * TILE, len(world.tiles) * TILE))
-        grass = {"archive": ("#51525e", "#4d505c"), "ice": ("#38566f", "#3c5873"),
-                 "grove": ("#355a4e", "#2c5148")}.get(world.theme, ("#375f51", "#355e50"))
+        floors = {
+            "archive": ("#514636", "#574a3c"), "ice": ("#41637e", "#486d87"),
+            "grove": ("#274e3c", "#2f5a43"), "workshop": ("#523d42", "#60464a"),
+            "canal": ("#405a60", "#4c6567"), "forge": ("#624838", "#705441"),
+        }
+        barriers = {
+            "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
+            "ice": ("#28455a", "#6f9eb3", "#b7d6e1"),
+            "grove": ("#183626", "#3d6145", "#7fa573"),
+            "workshop": ("#372931", "#a66950", "#dd9e66"),
+            "canal": ("#263e43", "#597277", "#92aaa6"),
+            "forge": ("#442e2d", "#93624b", "#dda875"),
+        }
+        grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
+        base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
         for y, row in enumerate(world.tiles):
             for x, char in enumerate(row):
                 left, top = x * TILE, y * TILE
@@ -342,13 +359,35 @@ class View:
                     pygame.draw.polygon(board, "#25463d", [(left + 22, top + 3), (left + 5, top + 34), (left + 39, top + 34)])
                     pygame.draw.polygon(board, "#65936a", [(left + 22, top + 5), (left + 9, top + 26), (left + 34, top + 26)])
                 elif char == "#":
-                    pygame.draw.rect(board, "#2a3e3c", (left, top, TILE, TILE))
-                    pygame.draw.rect(board, "#4b6760", (left + 2, top + 4, 40, 31), border_radius=3)
-                    pygame.draw.line(board, "#789184", (left + 4, top + 7), (left + 39, top + 7), 2)
+                    pygame.draw.rect(board, base, (left, top, TILE, TILE))
+                    pygame.draw.rect(board, wall, (left + 2, top + 4, 40, 31), border_radius=3)
+                    pygame.draw.line(board, ridge, (left + 4, top + 7), (left + 39, top + 7), 2)
+                    if world.theme == "archive":
+                        for book in (8, 15, 24, 31):
+                            pygame.draw.rect(board, ridge if book % 2 else base, (left + book, top + 14, 4, 15))
+                    elif world.theme == "workshop":
+                        for rivet in (8, 35):
+                            pygame.draw.circle(board, ridge, (left + rivet, top + 25), 2)
                 elif char == "~":
-                    pygame.draw.rect(board, "#315f74", (left, top, TILE, TILE))
-                    pygame.draw.line(board, "#6398a1", (left + 5, top + 14), (left + 27, top + 14), 2)
-                    pygame.draw.line(board, "#6398a1", (left + 19, top + 30), (left + 39, top + 30), 2)
+                    water = "#5284a0" if world.theme == "ice" else "#235970" if world.theme == "canal" else "#315f74"
+                    pygame.draw.rect(board, water, (left, top, TILE, TILE))
+                    pygame.draw.line(board, "#8abac2", (left + 5, top + 14), (left + 27, top + 14), 2)
+                    pygame.draw.line(board, "#8abac2", (left + 19, top + 30), (left + 39, top + 30), 2)
+                elif char in ("H", "M"):
+                    roof = "#588b96" if world.theme == "canal" else "#aa6652"
+                    pygame.draw.rect(board, base, (left, top, TILE, TILE))
+                    pygame.draw.rect(board, GOLD if char == "M" else roof, (left + 2, top + 1, 40, 22), border_radius=4)
+                    pygame.draw.rect(board, wall, (left + 3, top + 25, 38, 15))
+                    pygame.draw.rect(board, ridge, (left + 16, top + 27, 12, 10))
+                elif world.theme == "canal" and y == 6 and world.tiles[y - 1][x] == "~" and world.tiles[y + 1][x] == "~":
+                    pygame.draw.rect(board, "#927552", (left, top + 3, TILE, TILE - 6))
+                    for plank in (9, 20, 31):
+                        pygame.draw.line(board, "#654f42", (left, top + plank), (left + TILE, top + plank), 2)
+                elif world.theme in ("archive", "workshop", "canal", "forge"):
+                    pygame.draw.line(board, base, (left, top + TILE - 1), (left + TILE - 1, top + TILE - 1))
+                    pygame.draw.line(board, base, (left + TILE - 1, top), (left + TILE - 1, top + TILE - 1))
+                elif world.theme == "ice" and (x + 2 * y) % 3 == 0:
+                    pygame.draw.circle(board, "#a5c8d5", (left + 9, top + 28), 2)
                 elif (x * 3 + y * 7) % 5 == 0:
                     pygame.draw.rect(board, "#779668", (left + 7, top + 29, 4, 8))
                     pygame.draw.rect(board, "#779668", (left + 13, top + 33, 4, 4))
@@ -372,13 +411,14 @@ class View:
             label = self.label("学" if guardian == game.training_guardian else "守", 17, GOLD)
             self.surface.blit(label, label.get_rect(center=center))
 
-        tx, ty = game.world.encounter
-        cx, cy = ORIGIN[0] + tx * TILE + TILE // 2, ORIGIN[1] + ty * TILE + TILE // 2
-        pygame.draw.circle(self.surface, "#283e45", (cx, cy), 20)
-        color = TEAL if game.area_cleared else (MUTED if guardians else GOLD)
-        pygame.draw.circle(self.surface, color, (cx, cy), 17, 2)
-        mark = "✓" if game.area_cleared else ("×" if guardians else "!")
-        self.surface.blit(self.label(mark, 22, color), self.label(mark, 22, color).get_rect(center=(cx, cy)))
+        if game.world.encounter is not None:
+            tx, ty = game.world.encounter
+            cx, cy = ORIGIN[0] + tx * TILE + TILE // 2, ORIGIN[1] + ty * TILE + TILE // 2
+            pygame.draw.circle(self.surface, "#283e45", (cx, cy), 20)
+            color = TEAL if game.area_cleared else (MUTED if guardians else GOLD)
+            pygame.draw.circle(self.surface, color, (cx, cy), 17, 2)
+            mark = "✓" if game.area_cleared else ("×" if guardians else "!")
+            self.surface.blit(self.label(mark, 22, color), self.label(mark, 22, color).get_rect(center=(cx, cy)))
         for link in game.world.exits:
             if link.destination not in game.worlds:
                 continue
@@ -406,21 +446,25 @@ class View:
             if game.scene == Scene.FIELD and abs(px - fx) + abs(py - fy) <= 1:
                 self.click_targets.append(ClickTarget(tile.union(tag_box), pygame.K_c))
 
-        player_sprite = self.player_sprites[game.player.facing]
-        for position, art in ((game.world.npc.position, self.npc), (game.player.position, player_sprite)):
-            x, y = position
-            self.surface.blit(art, (ORIGIN[0] + x * TILE + 4, ORIGIN[1] + y * TILE))
-        nx, ny = game.world.npc.position
-        name = self.label(game.world.npc.name, 16, GOLD)
-        tag = name.get_rect(midbottom=(ORIGIN[0] + nx * TILE + TILE // 2, ORIGIN[1] + ny * TILE))
-        pygame.draw.rect(self.surface, "#283e45", tag.inflate(12, 4), border_radius=4)
-        self.surface.blit(name, tag)
+        px, py = game.player.position
+        self.surface.blit(self.player_sprites[game.player.facing], (ORIGIN[0] + px * TILE + 4, ORIGIN[1] + py * TILE))
+        nearby = game.world.nearby_people(game.player.position)
+        for index, person in enumerate(game.world.people):
+            nx, ny = person.position
+            x, y = ORIGIN[0] + nx * TILE, ORIGIN[1] + ny * TILE
+            art = self.merchant if person.merchant else self.npc if index == 0 else self.resident
+            self.surface.blit(art, (x + 4, y))
+            name = self.label(f"店  {person.name}" if person.merchant else person.name, 16, GOLD)
+            tag = name.get_rect(midbottom=(x + TILE // 2, y))
+            pygame.draw.rect(self.surface, "#283e45", tag.inflate(12, 4), border_radius=4)
+            self.surface.blit(name, tag)
+            if game.scene == Scene.FIELD and person in nearby:
+                self.click_targets.append(ClickTarget(pygame.Rect(x, y, TILE, TILE).union(tag), pygame.K_e, index))
         if game.scene != Scene.FIELD:
             return
-        if game.world.near_npc(game.player.position):
-            self.button((112, 672, 195, 34), "E  話す", pygame.K_e, primary=True)
-            npc_box = pygame.Rect(ORIGIN[0] + nx * TILE, ORIGIN[1] + ny * TILE, TILE, TILE)
-            self.click_targets.append(ClickTarget(npc_box.union(tag), pygame.K_e))
+        if nearby:
+            self.button((112, 672, 195, 34), "E  店を利用" if all(person.merchant for person in nearby) else "E  話す",
+                        pygame.K_e, primary=True)
         elif game.world.near_campfire(game.player.position):
             self.button((112, 672, 195, 34), "C 焚火で休む", pygame.K_c, primary=True)
         self.text("矢印 / WASD 移動", 544 if app.dev_mode else 736, 678, 18, MUTED)
@@ -437,7 +481,7 @@ class View:
         pages = self.dialogue_pages(game.dialogue[game.dialogue_index])
         self.panel(DIALOGUE_BOX, "#162b36")
         self.click_targets.append(ClickTarget(DIALOGUE_BOX, pygame.K_RETURN))
-        self.text(game.world.npc.name, 139, 481, 23, GOLD)
+        self.text((game.speaker or game.world.npc).name, 139, 481, 23, GOLD)
         for index, line in enumerate(pages[app.dialogue_page]):
             self.text(line, 139, 518 + index * 28, DIALOGUE_FONT)
         if len(pages) > 1:
@@ -568,6 +612,11 @@ class View:
             weak = ADVANTAGE[battle.element]
             self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16, GOLD)
         if battle.trial:
+            self.panel((128, 479 + offset, 294, 133), "#102b37")
+            self.text("書き始めの例", 140, 489 + offset, 17, GOLD)
+            self.text("□を埋めて書く", 292, 491 + offset, 14, MUTED)
+            for index, example in enumerate(battle.trial.guide):
+                self.code_text(example, 140, 516 + offset + index * 21, 15, TEAL)
             return
         self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
         self.text("火の魔法の例", 298, 530, 15, MUTED)
@@ -1137,12 +1186,19 @@ class View:
         self.panel((750, 134, 418, 380))
         if game.scene == Scene.SHOP:
             title = f"所持金  {adventure.gold}G"
-            details = ("薬草を使うとHPが18回復します。", "護符を装備すると反撃の被害が1減ります。",
-                       "休むとHPとMPが全回復します。")
+            if game.world.encounter is None:
+                details = ("薬草はHPを18回復します。", "旅人の外套は受けるダメージを1軽減。",
+                           "職人の杖は杖攻撃の威力が2上がります。", "購入した装備はアイテム一覧で装備します。",
+                           "休むとHPとMPが全回復します。")
+            else:
+                details = ("薬草を使うとHPが18回復します。", "護符を装備すると反撃の被害が1減ります。",
+                           "休むとHPとMPが全回復します。")
         elif game.scene == Scene.INVENTORY:
             title = f"アイテム一覧  {adventure.gold}G"
             equipped = "装備中" if adventure.charm_equipped else "所持" if adventure.charm_owned else "未所持"
-            details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", "薬草はHPを18回復します。")
+            gear = tuple(f"{ITEMS[item][0]}  {'装備中' if item in adventure.gear_equipped else '所持'}"
+                         for item in GEAR if item in adventure.gear_owned)
+            details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", *gear, "薬草はHPを18回復します。")
         elif game.scene == Scene.SKILLS:
             title = f"スキル点  {adventure.points(game.won_battle)}"
             focus = "習得済み" if "focus" in adventure.skills else "未習得"

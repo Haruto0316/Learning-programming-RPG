@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass, field
 
-ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12)}
+ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
+         "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
+GEAR = ("armor", "staff")
 SKILLS = ("focus", "guard")
 
 
@@ -16,6 +18,8 @@ class Adventure:
     defeated: set[str] = field(default_factory=set)
     skills: set[str] = field(default_factory=set)
     guardians_defeated: set[str] = field(default_factory=set)
+    gear_owned: set[str] = field(default_factory=set)
+    gear_equipped: set[str] = field(default_factory=set)
 
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
@@ -23,14 +27,28 @@ class Adventure:
             return "護符はすでに持っています。"
         if item == "herb" and self.herbs >= 99:
             return "薬草は99個まで持てます。"
+        if item in self.gear_owned:
+            return f"{name}はすでに持っています。"
         if self.gold < price:
             return "所持金が足りません。"
         self.gold -= price
         if item == "herb":
             self.herbs += 1
-        else:
+        elif item == "charm":
             self.charm_owned = True
+        else:
+            self.gear_owned.add(item)
         return f"{name}を買いました。"
+
+    def equip_gear(self, item: str) -> str:
+        name = ITEMS[item][0]
+        if item not in self.gear_owned:
+            return f"街の店で{name}を買えます。"
+        if item in self.gear_equipped:
+            self.gear_equipped.remove(item)
+            return f"{name}を外しました。"
+        self.gear_equipped.add(item)
+        return f"{name}を装備しました。"
 
     def points(self, prologue_won: bool) -> int:
         return int(prologue_won) + len(self.defeated) - len(self.skills)
@@ -51,6 +69,7 @@ class Adventure:
             "charm_equipped": self.charm_equipped, "side_reward": self.side_reward,
             "defeated": sorted(self.defeated), "skills": sorted(self.skills),
             "guardians_defeated": sorted(self.guardians_defeated),
+            "gear_owned": sorted(self.gear_owned), "gear_equipped": sorted(self.gear_equipped),
         }
 
     @classmethod
@@ -69,7 +88,8 @@ class Adventure:
             if type(value) is not bool:
                 raise ValueError("装備の記録が不正です。")
             setattr(result, field_name, value)
-        for field_name, known in (("defeated", worlds), ("skills", set(SKILLS)), ("guardians_defeated", guardians)):
+        for field_name, known in (("defeated", worlds), ("skills", set(SKILLS)), ("guardians_defeated", guardians),
+                                  ("gear_owned", GEAR), ("gear_equipped", GEAR)):
             values = data.get(field_name, [])
             if not isinstance(values, list) or any(type(value) is not str or value not in known for value in values):
                 raise ValueError("討伐またはスキルの記録が不正です。")
@@ -78,6 +98,7 @@ class Adventure:
             setattr(result, field_name, set(values))
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
+            or not result.gear_equipped.issubset(result.gear_owned)
             or not prologue_won and result.defeated
             or "frost" in result.defeated and "archive" not in result.defeated
             or "loop-grove" in result.defeated and "frost" not in result.defeated

@@ -114,3 +114,16 @@ def test_staff_stops_at_half_hp_even_with_attacks_left(game: Game) -> None:
     assert battle.enemy_hp == 1
     assert not game.act(Action.ATTACK)
     assert game.act(SPARK) and game.won_battle
+
+
+def test_town_gear_changes_staff_damage_and_protection(game: Game) -> None:
+    game.adventure.gear_owned.update(("staff", "armor"))
+    game.adventure.equip_gear("staff")
+    game.adventure.equip_gear("armor")
+    enter_battle(game)
+    assert game.act(Action.ATTACK)
+    assert game.battle.enemy_hp == 23
+    assert game.player.hp == MAX_HP - 5
+    assert game.act(Action.ATTACK)
+    assert game.act(Action.ATTACK)
+    assert game.battle.enemy_hp == 15 and game.battle.staff_attacks == 3

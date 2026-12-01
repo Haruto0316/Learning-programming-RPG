@@ -4,6 +4,32 @@ from dataclasses import dataclass
 
 from interpreter.evaluator import Outcome
 
+WRITING_STARTS = {
+    "print": ('print("表示する文字")',),
+    "cast": ('cast("属性名", 威力)',),
+    "variable": ("number = □", "print(number)"),
+    "multiply": ("print(□ * □)",),
+    "int": ('number = int("数字")', "print(number + □)"),
+    "float": ('number = float("小数")', "print(number □ □)"),
+    "str": ('print("HP " + str(□))',),
+    "if": ("if □ < □:", '    print("□")'),
+    "elif": ("if □ == □:", '    print("□")', "elif □ == □:", '    print("□")'),
+    "else": ("if □ == □:", '    print("□")', "else:", '    print("□")'),
+    "equal": ("print(□ == □)",),
+    "and": ("if 条件 and 条件:", "    □"),
+    "enemy.element": ("print(enemy)", "print(enemy.element)"),
+    "for": ("for i in range(□):", "    □"),
+    "range": ("for i in range(開始, 終了):", "    print(i)"),
+    "while": ("n = □", "while 条件:", "    print(n)", "    n = n □ 1"),
+    "break": ("for i in range(□):", "    if i == □:", "        break", "    print(i)"),
+    "continue": ("for i in range(□):", "    if i == □:", "        continue", "    print(i)"),
+    "list": ('items = ["□", "□"]', "print(items[位置])"),
+    "dict": ('items = {"鍵": □}', 'print(items["鍵"])'),
+    "tuple": ("items = (□, □)", "print(items[位置])"),
+    "set": ("items = {□, □}", "print(□ in items)"),
+    "append": ("items = []", 'items.append("□")', "print(items[位置])"),
+    "in": ('items = ["□", "□"]', 'print("探す値" in items)'),
+}
 
 @dataclass(frozen=True)
 class Trial:
@@ -16,6 +42,11 @@ class Trial:
     ignore_extra_spaces: bool = False
     cast_count: int = 1
     spell_elements: tuple[str, ...] = ()
+    writing_start: tuple[str, ...] = ()
+
+    @property
+    def guide(self) -> tuple[str, ...]:
+        return self.writing_start or WRITING_STARTS[self.skill]
 
     def output_matches(self, output: str, enemy_element: str) -> bool:
         expected = enemy_element if self.show_enemy_element else self.output
@@ -51,14 +82,16 @@ TRIALS = {
     "elif": Trial("elif", 'ifで2が1か、次にelifで2が2か調べ、「二番」と出そう。', "二番"),
     "else": Trial("else", 'ifで3が1か調べ、elseの行から「残り」と出そう。', "残り"),
     "compare": Trial("equal", "4と4が等しいか == で比べ、その答え True を出そう。", "True"),
-    "logic": Trial("and", "3が1より大きく、5が2より大きいかをandで調べてTrueと出そう。", "True"),
+    "logic": Trial("and", "2つの大小を and でつなぎ、答えを print() に入れよう。3が1より大きく、5が2より大きければ True。",
+                   "True", writing_start=("print((□ > □) and (□ > □))",)),
     "element": Trial("enemy.element", "敵を調べてから、print(enemy.element) で今の属性を1行で表示しよう。", show_enemy_element=True),
     "for": Trial("for", "forで3回繰り返し、「こだま」と1行ずつ表示しよう。", "こだま\nこだま\nこだま"),
     "range": Trial("range", "range(2, 5) を使って2、3、4を1行ずつ表示しよう。", "2\n3\n4"),
     "while": Trial("while", "1から数え始め、whileで数が3以下の間、1、2、3を1行ずつ表示しよう。", "1\n2\n3"),
     "break": Trial("break", "range(5)で数え、2になったらbreakで終わろう。0と1だけを1行ずつ表示しよう。", "0\n1"),
     "continue": Trial("continue", "range(4)で数え、1の回だけcontinueで飛ばし、0、2、3を1行ずつ表示しよう。", "0\n2\n3"),
-    "list": Trial("list", 'リストに「赤」「青」「緑」を入れ、3番目を表示しよう。', "緑", also=("index",)),
+    "list": Trial("list", 'リストに「赤」「青」「緑」を入れ、3番目を表示しよう。', "緑", also=("index",),
+                  writing_start=('items = ["□", "□", "□"]', "print(items[位置])")),
     "dict": Trial("dict", '辞書で mana に24を対応させ、鍵 mana から値を表示しよう。', "24", also=("index",)),
     "tuple": Trial("tuple", "タプルに11と22を入れ、後ろの値を取り出して表示しよう。", "22", also=("index",)),
     "set": Trial("set", "集合に3と6を入れ、8があるか in で調べて答えを表示しよう。", "False", also=("in",)),
@@ -67,21 +100,26 @@ TRIALS = {
 }
 
 BOSS_FINALS = {
-    "ward-village": Trial("print", "「火」と表示し、次の行で威力14の火（fire）を詠唱しよう。", "火", spell_power=14),
+    "ward-village": Trial("print", "1行目で「火」を表示し、2行目で威力14の火（fire）を詠唱しよう。",
+                          "火", spell_power=14, writing_start=('print("□")', 'cast("fire", □)')),
     "archive": Trial("int", 'int()で "9" を整数に変えて2倍しよう。答えを変数に入れ、表示と火の威力に使おう。',
-                     "18", spell_power=18, also=("multiply", "variable")),
+                     "18", spell_power=18, also=("multiply", "variable"),
+                     writing_start=('power = int("□") * □', "print(power)", 'cast("fire", power)')),
     "frost": Trial("and", "ifとandで3が5より小さく、5が7より小さいか調べ、両方当てはまれば威力16の火を詠唱しよう。",
                    spell_power=16, also=("if",)),
     "loop-grove": Trial("for", "1から4まで数え、2の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
-                        spell_power=12, also=("continue",), cast_count=3),
+                        spell_power=12, also=("continue",), cast_count=3,
+                        writing_start=("for i in range(□, □):", "    if i == □:", "        continue", '    cast("fire", □)')),
     "spell-vault": Trial("list", "リストから火と水を順に取り出し、威力10の魔法を1回ずつ使おう。",
-                        spell_power=10, also=("index", "for"), spell_elements=("fire", "water")),
+                        spell_power=10, also=("index", "for"), spell_elements=("fire", "water"),
+                        writing_start=('spells = ["□", "□"]', "for i in range(□):", "    cast(spells[i], □)")),
 }
 
 BOSS_TRIALS = {
     "ward-village": (Trial("print", "合図として「門」と「ひらけ」を順番に1行ずつ表示しよう。", "門\nひらけ"),),
     "archive": (Trial("float", '文字の "2.5" を小数にして2倍し、答えを表示しよう。', "5.0", also=("multiply",)),),
-    "frost": (Trial("enemy.element", "敵を調べ、属性が水か火なら「準備」と表示しよう。", "準備", also=("if", "or")),),
+    "frost": (Trial("enemy.element", "敵を調べ、属性が水か火なら「準備」と表示しよう。", "準備", also=("if", "or"),
+                    writing_start=("print(enemy)", "if 条件 or 条件:", "    print(□)")),),
     "loop-grove": (Trial("while", "7から数を1ずつ減らし、5以上の間だけ1行ずつ表示しよう。", "7\n6\n5"),),
     "spell-vault": (Trial("dict", '鍵 shield に31を対応させ、その値を5増やして36と表示しよう。', "36", also=("index",)),),
 }

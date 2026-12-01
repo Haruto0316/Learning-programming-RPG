@@ -8,7 +8,8 @@ import pygame
 from audio.music import Music, track_for
 from builder.missions import MISSIONS
 from content_revision import content_revision
-from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
+from core.adventure import GEAR, ITEMS
+from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.worker import execute
 from learning.code_index import ENTRIES, PAGE_SIZE
@@ -20,7 +21,7 @@ from ui.battle_lesson import BattleLesson, Page
 from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
 from ui.view import LOGICAL_SIZE, View, editor_bounds
-from world.map_data import World
+from world.map_data import NPC, World
 
 PROJECT = Path(__file__).resolve().parents[1]
 DIRECTION = {
@@ -38,7 +39,7 @@ PAUSE_PRIMARY = (
     (Scene.QUESTS, "クエスト", "今の目的や、終わったおつかいを確認できます。"),
     (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
-    (Scene.SHOP, "商店（村）", "村のミラのそばで、薬草や護符を買ったり、休んだりできます。"),
+    (Scene.SHOP, "商店", "ミラや街の店員のそばで、道具や装備を買えます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
     (Scene.BUILDER, "RPG制作", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
     ("code_index", "コード図鑑", "関数の使い方、魔法の意味、コードで使う記号を調べられます。"),
@@ -81,7 +82,7 @@ class App:
         pygame.key.stop_text_input()
         maps = PROJECT / "data" / "maps"
         self.game = Game(World.load(maps / "village.json"),
-                         tuple(World.load(maps / f"{name}.json") for name in CHAPTER_AREAS))
+                         tuple(World.load(maps / f"{name}.json") for name in (*CHAPTER_AREAS, *TOWN_AREAS)))
         self.notice = ""
         try:
             self.settings = self.storage.load_settings()
@@ -106,6 +107,7 @@ class App:
         self.navigation_ms = 0
         self.navigation_context: tuple | None = None
         self.settings_parent = Scene.TITLE
+        self.shop_parent = Scene.PAUSE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
         self.explanation_choice = int(self.settings.detailed_explanations)
@@ -485,9 +487,7 @@ class App:
                 self.rest_at_campfire()
             elif key in (*CONFIRM_KEYS, pygame.K_e):
                 if self.game.world.near_npc(self.game.player.position):
-                    self.dialogue_page = 0
-                    self.game.talk()
-                    self.moving_key = None
+                    self.interact_npc()
                 elif self.game.world.near_campfire(self.game.player.position):
                     self.rest_at_campfire()
             elif key == pygame.K_ESCAPE:
@@ -506,6 +506,23 @@ class App:
                 self.selection = 0
         else:
             self.menu_key(scene, key)
+
+    def interact_npc(self, person: NPC | None = None) -> None:
+        self.dialogue_page = 0
+        self.game.talk(person)
+        self.moving_key = None
+        if self.game.scene == Scene.SHOP:
+            self.shop_parent = Scene.FIELD
+            self.switch(Scene.SHOP)
+
+    def shop_items(self) -> tuple[str, ...]:
+        return ("herb", "charm", *GEAR) if self.game.world.id in TOWN_AREAS else ("herb", "charm")
+
+    def leave_adventure_menu(self, scene: Scene) -> None:
+        if scene == Scene.SHOP and self.shop_parent == Scene.FIELD:
+            self.switch(Scene.FIELD)
+        else:
+            self.switch(Scene.PAUSE, self.pause_index(scene))
 
     def rest_at_campfire(self) -> None:
         game = self.game
@@ -527,10 +544,13 @@ class App:
                     "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "戻る")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
-            return ("薬草を買う（6G）", "護りの護符を買う（12G）", "休む（無料）", "戻る")
+            products = tuple(f"{ITEMS[item][0]}を買う（{ITEMS[item][1]}G）" for item in self.shop_items())
+            return (*products, "休む（無料）", "戻る")
         if scene == Scene.INVENTORY:
             charm = "護符を外す" if adventure.charm_equipped else "護符を装備する"
-            return (f"薬草を使う（{adventure.herbs}個）", charm, "戻る")
+            gear = tuple(f"{ITEMS[item][0]}を{'外す' if item in adventure.gear_equipped else '装備する'}"
+                         for item in GEAR if item in adventure.gear_owned)
+            return (f"薬草を使う（{adventure.herbs}個）", charm, *gear, "戻る")
         if scene == Scene.SKILLS:
             return ("集中（スキル点1）", "護身（スキル点1）", "戻る")
         if scene == Scene.QUESTS:
@@ -570,6 +590,9 @@ class App:
             return
         if self.confirmation:
             self.key(target.key)
+            return
+        if self.game.scene == Scene.FIELD and target.key == pygame.K_e and target.index is not None:
+            self.interact_npc(self.game.world.people[target.index])
             return
 
         if self.game.scene == Scene.BUILDER and target.index is not None:
@@ -644,7 +667,7 @@ class App:
             elif scene == Scene.TITLE:
                 self.confirmation = "quit"
             elif scene in ADVENTURE_MENUS:
-                self.switch(Scene.PAUSE, self.pause_index(scene))
+                self.leave_adventure_menu(scene)
             return
         if scene == Scene.SETTINGS and (horizontal or key in CONFIRM_KEYS):
             self.apply_setting(horizontal or 1, key in CONFIRM_KEYS)
@@ -725,8 +748,14 @@ class App:
             self.confirmation = "title"
         elif target == Scene.DEVELOPER:
             self.key(pygame.K_F12)
-        elif target == Scene.SHOP and (self.game.world != self.game.home or not self.game.world.near_npc(self.game.player.position)):
-            self.notice = "村でミラのそばに立つと商店を利用できます。"
+        elif target == Scene.SHOP:
+            game = self.game
+            nearby = game.world.nearby_people(game.player.position)
+            if any(person.merchant or (game.world == game.home and person == game.home.npc) for person in nearby):
+                self.shop_parent = Scene.PAUSE
+                self.switch(Scene.SHOP)
+            else:
+                self.notice = "店員か、村のミラの隣に立つと商店を利用できます。"
         else:
             if target == Scene.SETTINGS:
                 self.settings_parent = Scene.PAUSE
@@ -796,16 +825,23 @@ class App:
     def adventure_action(self, scene: Scene) -> None:
         game = self.game
         if self.selection == len(self.options(scene)) - 1:
-            self.switch(Scene.PAUSE, self.pause_index(scene))
+            self.leave_adventure_menu(scene)
         elif scene == Scene.SHOP:
-            if self.selection == 2:
+            products = self.shop_items()
+            if self.selection == len(products):
                 game.player.hp, game.player.mp = MAX_HP, MAX_MP
                 self.last_checkpoint = None
                 self.notice = "休んでHPとMPが回復しました。"
             else:
-                self.notice = game.adventure.buy(("herb", "charm")[self.selection])
+                self.notice = game.adventure.buy(products[self.selection])
         elif scene == Scene.INVENTORY:
-            self.notice = game.use_herb() if self.selection == 0 else game.equip_charm()
+            if self.selection == 0:
+                self.notice = game.use_herb()
+            elif self.selection == 1:
+                self.notice = game.equip_charm()
+            else:
+                gear = tuple(item for item in GEAR if item in game.adventure.gear_owned)
+                self.notice = game.adventure.equip_gear(gear[self.selection - 2])
         elif scene == Scene.SKILLS:
             self.notice = game.adventure.learn_skill(("focus", "guard")[self.selection], game.won_battle)
         elif scene == Scene.QUESTS:

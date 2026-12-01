@@ -1,7 +1,7 @@
 {
   "id": "spell-vault",
   "name": "魔法の工房",
-  "theme": "archive",
+  "theme": "workshop",
   "campfires": [
     [
       4,
@@ -42,7 +42,7 @@
       "覚えたら、六つの棚を守る魔物と戦ってみよう。"
     ],
     "after": [
-      "散らばっていた魔法を整理できたね。工房はまた使えるよ。"
+      "散らばっていた魔法を整理できたね。東の灯火の街では、道具や装備を買えるよ。"
     ]
   },
   "encounter": [
@@ -150,6 +150,7 @@
     }
   ],
   "exits": [
+    {"position": [22, 6], "destination": "forge-town", "arrival": [2, 6], "guard": "spell-vault", "lesson": 5},
     {
       "position": [
         1,

@@ -9,7 +9,7 @@ from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial
 from learning.lessons import COMPLETED_STEP
 from learning.progress import LESSON_IDS, LearningProgress
 from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
-from world.map_data import Enemy, Guardian, Position, World
+from world.map_data import Enemy, Guardian, NPC, Position, World
 
 MAX_HP = 36
 MAX_MP = 12
@@ -17,6 +17,7 @@ ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
 CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault")
+TOWN_AREAS = ("canal-town", "forge-town")
 
 
 class Scene(Enum):
@@ -94,6 +95,7 @@ class Game:
         self.won_battle = False
         self.battle: Battle | None = None
         self.dialogue: tuple[str, ...] = ()
+        self.speaker: NPC | None = None
         self.dialogue_index = 0
         self.result = ""
         self.result_won = False
@@ -169,13 +171,17 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第4章クリア。サブクエやコード図鑑を確認できる"
+            if self.world.id == "spell-vault":
+                return "工房の東にある灯火の街で旅支度をする"
+            return "第4章クリア。街で旅支度ができる"
         if "loop-grove" in self.adventure.defeated:
             return ("魔法の工房のボスを倒す" if self.world.id == "spell-vault" else
                     "こだまの森の東から魔法の工房へ進む")
         if "frost" in self.adventure.defeated:
+            if self.world.id == "canal-town":
+                return "街で旅支度をして、東からこだまの森へ進む"
             if self.world.id != "loop-grove":
-                return "氷の回廊の東からこだまの森へ進む"
+                return "氷の回廊の東から水路の街へ進む"
             return "こだまの森のボスを倒す"
         if "archive" not in self.adventure.defeated:
             return "封印書庫のボスを倒す" if self.world.id == "archive" else "村の東の出口から封印書庫へ進む"
@@ -249,12 +255,22 @@ class Game:
         self.scene = Scene.BATTLE
         return True
 
-    def talk(self) -> None:
-        if self.scene == Scene.FIELD and self.world.near_npc(self.player.position):
-            self.met_npc = True
-            self.dialogue = self.world.npc.after if self.area_cleared else self.world.npc.dialogue
-            self.dialogue_index = 0
-            self.scene = Scene.DIALOGUE
+    def talk(self, person: NPC | None = None) -> None:
+        if self.scene != Scene.FIELD:
+            return
+        nearby = self.world.nearby_people(self.player.position)
+        if not nearby or (person is not None and person not in nearby):
+            return
+        x, y = self.player.position
+        dx, dy = self.player.facing
+        self.speaker = person or next((npc for npc in nearby if npc.position == (x + dx, y + dy)), nearby[0])
+        self.met_npc = True
+        if self.speaker.merchant:
+            self.scene = Scene.SHOP
+            return
+        self.dialogue = self.speaker.after if self.area_cleared else self.speaker.dialogue
+        self.dialogue_index = 0
+        self.scene = Scene.DIALOGUE
 
     def rest_at_campfire(self) -> bool:
         if self.scene != Scene.FIELD or not self.world.near_campfire(self.player.position):
@@ -316,7 +332,8 @@ class Game:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
                 return False
-            damage = min(STAFF_DAMAGE, battle.enemy_hp - (battle.enemy.hp + 1) // 2)
+            power = STAFF_DAMAGE + 2 * int("staff" in self.adventure.gear_equipped)
+            damage = min(power, battle.enemy_hp - (battle.enemy.hp + 1) // 2)
             if damage <= 0:
                 message = "杖で削れるのは敵HPの半分まで。" if battle.analyzed else "杖ではこれ以上削れない。"
                 battle.messages = [message + "魔法で攻撃しよう。"]
@@ -377,7 +394,8 @@ class Game:
         heavy = battle.enemy.alternate and battle.turn % 3 == 0
         hit = battle.enemy.hit + (2 if heavy else 0)
         damage = 2 - int("guard" in self.adventure.skills) if action == Action.GUARD else hit
-        damage = 0 if battle.ward else max(1, damage - int(self.adventure.charm_equipped))
+        protection = int(self.adventure.charm_equipped) + int("armor" in self.adventure.gear_equipped)
+        damage = 0 if battle.ward else max(1, damage - protection)
         battle.ward = False
         self.player.hp = max(0, self.player.hp - damage)
         battle.effects = (*effects, "counter" if damage else "block")

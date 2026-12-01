@@ -460,6 +460,8 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     assert game.world.id == "frost" and not game.learning.topics["loops"].learned
 
     walk_to(app, (22, 6))
+    assert game.world.id == "canal-town"
+    walk_to(app, (22, 6))
     assert game.world.id == "loop-grove"
     clear_guardians(app)
     walk_to(app, game.world.encounter)
@@ -489,11 +491,14 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     assert game.battle.enemy_hp == 30 and game.battle.effects[:2] == ("fire", "water")
     clear(app, 'cast("fire", 24)', 2)
     assert game.finished and game.chapter == "第4章クリア"
+    walk_to(app, (22, 6))
+    assert game.world.id == "forge-town"
+    app.frame(0)
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "spell-vault" and game.finished
+    assert game.world.id == "forge-town" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
     assert game.learning.level == 5 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
     assert game.learning.topics["collections"].applied
@@ -523,7 +528,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(("archive", "frost", "loop-grove"))
+    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault"))
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():
@@ -540,7 +545,7 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
         assert "焚火" in app.notice
     game.player.hp = 2
     app.storage.load(game, automatic=True)
-    assert game.world.id == "spell-vault" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+    assert game.world.id == "forge-town" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
 
 
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
@@ -557,6 +562,52 @@ def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
     assert app.battle_lesson.hint_level == 1 and topic.hints == 4
     click_key(app, pygame.K_F1)
     assert app.battle_lesson.hint_level == 2 and topic.hints == 4
+
+
+def test_town_residents_merchants_and_equipment_survive_save(app):
+    game = app.game
+    game.prepare_developer_stage("loop-grove")
+    walk_to(app, (1, 6))
+    assert game.world.id == "canal-town" and game.world.encounter is None
+    assert len(game.world.people) >= 3
+    first = game.world.npc
+    x, y = first.position
+    walk_to(app, (x, y + 1))
+    app.key(pygame.K_e)
+    assert game.scene == Scene.DIALOGUE and game.speaker == first
+    while game.scene == Scene.DIALOGUE:
+        app.key(pygame.K_RETURN)
+
+    merchant = next(person for person in game.world.people if person.merchant)
+    x, y = merchant.position
+    walk_to(app, (x, y + 1))
+    app.frame(0)
+    target = next(entry for entry in app.view.click_targets
+                  if entry.key == pygame.K_e and entry.index == game.world.people.index(merchant))
+    app.click(target.rect.center)
+    assert game.scene == Scene.SHOP and game.speaker == merchant
+    assert all(any(name in option for option in app.options(Scene.SHOP)) for name in ("薬草", "外套", "杖"))
+    game.adventure.gold = 50
+    for index in (0, 2, 3, 3):
+        app.selection = index
+        app.key(pygame.K_RETURN)
+    assert game.adventure.herbs == 2 and game.adventure.gold == 6
+    assert game.adventure.gear_owned == {"armor", "staff"}
+    app.key(pygame.K_ESCAPE)
+    assert game.scene == Scene.FIELD
+    app.switch(Scene.PAUSE, app.pause_index(Scene.INVENTORY))
+    app.key(pygame.K_RETURN)
+    for index in (2, 3):
+        app.selection = index
+        app.key(pygame.K_RETURN)
+    assert game.adventure.gear_equipped == {"armor", "staff"}
+    app.key(pygame.K_ESCAPE)
+    app.key(pygame.K_ESCAPE)
+    app.storage.save(game)
+    game.new_game()
+    app.storage.load(game)
+    assert game.world.id == "canal-town"
+    assert game.adventure.gear_equipped == {"armor", "staff"} and game.adventure.herbs == 2
 
 
 def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):
