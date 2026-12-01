@@ -5,7 +5,7 @@ import pytest
 
 from core.game import MAX_HP, MAX_MP, Action, Scene
 from interpreter.evaluator import evaluate
-from learning.battle_trials import BOSS_FINALS, TRIALS
+from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
 from magic.spells import COUNTER, ELEMENTS, damage_factor
 from persistence.storage import Storage
@@ -33,12 +33,26 @@ ANSWERS = {
     "while": "n = 1\nwhile n <= 3:\n    print(n)\n    n = n + 1",
     "break": "for i in range(5):\n    if i == 2:\n        break\n    print(i)",
     "continue": "for i in range(4):\n    if i == 1:\n        continue\n    print(i)",
+    "list": 'print(["赤", "青", "緑"][2])',
+    "dict": 'print({"mana": 24}["mana"])',
+    "tuple": "print((11, 22)[1])",
+    "set": "print(8 in {3, 6})",
+    "append": 'items = []\nitems.append("かぎ")\nprint(items[0])',
+    "in": 'print("金" in ["木", "金"])',
+}
+BOSS_OPENERS = {
+    "ward-village": 'print("門")\nprint("ひらけ")',
+    "archive": 'print(float("2.5") * 2)',
+    "frost": 'if enemy.element == "water" or enemy.element == "fire":\n    print("準備")',
+    "loop-grove": "n = 7\nwhile n >= 5:\n    print(n)\n    n = n - 1",
+    "spell-vault": 'print({"shield": 31}["shield"] + 5)',
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
     "archive": 'power = int("9") * 2\nprint(power)\ncast("fire", power)',
     "frost": 'if 3 < 5 and 5 < 7:\n    cast("fire", 16)',
-    "loop-grove": 'for i in range(4):\n    if i == 1:\n        continue\n    cast("fire", 12)',
+    "loop-grove": 'for i in range(1, 5):\n    if i == 2:\n        continue\n    cast("fire", 12)',
+    "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -109,7 +123,8 @@ def solve_trials(app, *, leave_final=False):
         final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
         if final and leave_final:
             return
-        source = FINALS[game.world.id] if final else ANSWERS[battle.trial.skill]
+        source = ANSWERS[battle.trial.skill] if battle.guardian_id else (
+            FINALS[game.world.id] if final else BOSS_OPENERS[game.world.id])
         if battle.trial.skill == "enemy.element" and not battle.analyzed:
             index = battle.trial_index
             app.editor.start()
@@ -143,6 +158,7 @@ def clear_guardians(app):
                 "power": 'power = 9 * 2\ncast("fire", power)',
                 "branch": BRANCH_SOURCE,
                 "loops": 'for i in range(3):\n    cast("fire", 10)',
+                "collections": 'power = {"wind": 17}\nprint(power["wind"])',
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -194,7 +210,13 @@ def test_shield_question_is_above_the_editor_and_shifted_code_accepts_pointer(ap
     game = app.game
     game.learning.topics["intro"].step = COMPLETED_STEP
     walk_to(app, game.remaining_guardians[0].position)
-    trials = (*TRIALS.values(), *BOSS_FINALS.values())
+    trials = (*TRIALS.values(), *(trial for group in BOSS_TRIALS.values() for trial in group))
+    assert all(1 <= len(group) <= 4 for group in BOSS_TRIALS.values())
+    prompts = [trial.prompt for trial in trials]
+    for lesson in app.battle_lesson.lessons:
+        prompts.extend(question.prompt for question in lesson.questions)
+        prompts.append(lesson.exam.prompt)
+    assert len(set(prompts)) == len(prompts)
     assert all(len(app.view.wrapped_lines(trial.prompt, 1020, 20)) <= 2 for trial in trials)
     prompt = game.battle.trial.prompt
     text_positions = []
@@ -250,13 +272,13 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     app.editor.start()
-    for index, source in enumerate((ANSWERS["print"], ANSWERS["cast"], FINALS["ward-village"])):
+    for index, source in enumerate((BOSS_OPENERS["ward-village"], FINALS["ward-village"])):
         assert not app.editor.code.text
         app.editor.insert(source)
         app.editor.shortcut(pygame.K_F5, game)
         assert game.battle.trial_index == index + 1
         assert not app.editor.code.text
-        if index < 2:
+        if index == 0:
             assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (16, 2, 8)
     assert game.player.hp == MAX_HP
@@ -455,15 +477,27 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     assert "MP不足" in app.editor.message
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (26, 2, 3)
     clear(app, finish, 3)
-    assert game.finished and game.chapter == "第3章クリア"
+    assert not game.finished and "第4章" in game.chapter
+    walk_to(app, (22, 6))
+    assert game.world.id == "spell-vault"
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    app.editor.start()
+    app.editor.insert(FINALS["spell-vault"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 30 and game.battle.effects[:2] == ("fire", "water")
+    clear(app, 'cast("fire", 24)', 2)
+    assert game.finished and game.chapter == "第4章クリア"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "loop-grove" and game.finished
+    assert game.world.id == "spell-vault" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
-    assert game.learning.level == 4 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
-    assert len(game.adventure.guardians_defeated) == 18
+    assert game.learning.level == 5 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
+    assert game.learning.topics["collections"].applied
+    assert len(game.adventure.guardians_defeated) == 24
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
@@ -489,7 +523,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(("archive", "frost"))
+    game.adventure.defeated.update(("archive", "frost", "loop-grove"))
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():
@@ -506,7 +540,7 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
         assert "焚火" in app.notice
     game.player.hp = 2
     app.storage.load(game, automatic=True)
-    assert game.world.id == "loop-grove" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+    assert game.world.id == "spell-vault" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
 
 
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):

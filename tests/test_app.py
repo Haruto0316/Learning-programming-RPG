@@ -675,7 +675,7 @@ def test_explanation_style_can_be_selected_from_title_and_persists(editing_app):
     assert restarted.settings.detailed_explanations
     lesson = restarted.battle_lesson.lesson
     assert "引数" in lesson.notes_for(True)[0]
-    assert "Hello" in lesson.notes_for(False)[0]
+    assert "引用符" in lesson.notes_for(False)[0]
 
     restarted.key(pygame.K_F2)
     restarted.key(pygame.K_LEFT)

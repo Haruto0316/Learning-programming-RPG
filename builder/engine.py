@@ -16,6 +16,7 @@ ALLOWED = (
     ast.Load, ast.Store, ast.Constant, ast.Call, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
     ast.FloorDiv, ast.Mod, ast.UnaryOp, ast.UAdd, ast.USub, ast.Not,
     ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.BoolOp, ast.And, ast.Or, ast.For,
+    ast.Dict, ast.Subscript, ast.In, ast.NotIn,
 )
 FUNCTIONS = {"min": min, "max": max}
 
@@ -54,7 +55,9 @@ class ProjectEvaluator(Evaluator):
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
                     isinstance(node.ctx, ast.Store) and (node.id in FUNCTIONS or node.id == "range")):
                 self.unsupported(node)
-            if isinstance(node, (ast.If, ast.Compare, ast.BoolOp, ast.Not)) or (
+            if isinstance(node, (ast.Dict, ast.Subscript, ast.In, ast.NotIn)):
+                self.require(5, node)
+            elif isinstance(node, (ast.If, ast.Compare, ast.BoolOp, ast.Not)) or (
                 isinstance(node, ast.Constant) and type(node.value) is bool
             ):
                 self.require(3, node)
@@ -63,7 +66,7 @@ class ProjectEvaluator(Evaluator):
         self.function = function
         self.parameters = mission.parameters
 
-    def invoke(self, *inputs: int) -> Value:
+    def invoke(self, *inputs: int | str) -> Value:
         self.values = dict(zip(self.parameters, inputs))
         self.iterations = 0
         found, value = self.return_value(self.function.body)
@@ -151,12 +154,12 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience = tuple(
+    title, damage, outcome, experience, item_count = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
         hero, enemy = HERO_HP, ENEMY_HP
-        lines = [title(), f"あなた HP {hero} ／ スライム HP {enemy}"]
+        lines = [title(), f"薬草 {item_count('herb')}個", f"あなた HP {hero} ／ スライム HP {enemy}"]
         for guarding, expected in zip((True, False, False), ((18, 12, "ongoing"), (14, 6, "ongoing"), (14, 0, "victory"))):
             hero, enemy, state = advance(hero, enemy, guarding, damage, outcome)
             if (hero, enemy, state) != expected:

@@ -9,16 +9,12 @@
     "level": 3,
     "sample_enemy": "water",
     "notes": [
-      "if は「もし〜なら」です。当てはまるときだけ、次の行に書いた命令を使います。その行は先頭に空白を入れて右にずらします。",
-      "戦闘では print(enemy) で調べてから enemy.element で相手の属性を読みます。",
-      "次の条件を調べるときは elif、どの条件にも合わないときは else を使います。",
-      "True は条件に合う、False は合わないという値です。and は両方、or はどちらか、not は反対を調べます。"
+      "if は条件に合うとき、elif は次の条件、else は残りの場合です。",
+      "戦闘では print(enemy) で分析してから、enemy.element で属性を読みます。"
     ],
     "detailed_notes": [
-      "if、elif の条件は上から調べます。最初に当てはまった条件の内側だけが動きます。else は残りの場合です。",
-      "行の先頭の空白をインデントと呼びます。空白4つを使って条件の内側と外側を分けます。",
-      "== は等しいかを比べます。比べた結果は bool 型の True または False です。",
-      "戦闘では print(enemy) の実行後に enemy.element を読めます。この練習には例の属性が入っています。"
+      "== は同じかを調べ、結果を True か False で返します。",
+      "and は両方、or はどちらか、not は反対です。"
     ],
     "sample": "if enemy.element == \"water\":\n    print(\"water\")\nelse:\n    print(\"fire\")",
     "sample_output": "water\n",

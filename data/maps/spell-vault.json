@@ -1,0 +1,165 @@
+{
+  "id": "spell-vault",
+  "name": "魔法の工房",
+  "theme": "archive",
+  "campfires": [
+    [
+      4,
+      6
+    ],
+    [
+      17,
+      9
+    ]
+  ],
+  "tiles": [
+    "########################",
+    "#......................#",
+    "#...##........##.......#",
+    "#...##.........##......#",
+    "#........##............#",
+    "#..............~~......#",
+    "#......................#",
+    "#......##........##....#",
+    "#......##..............#",
+    "#...........##......#..#",
+    "#......................#",
+    "#......................#",
+    "########################"
+  ],
+  "start": [
+    2,
+    6
+  ],
+  "npc": {
+    "name": "工房の職人ソラ",
+    "position": [
+      6,
+      5
+    ],
+    "dialogue": [
+      "「学」の印の敵と、魔法の名前や数を入れ物に整理する練習をしよう。",
+      "覚えたら、六つの棚を守る魔物と戦ってみよう。"
+    ],
+    "after": [
+      "散らばっていた魔法を整理できたね。工房はまた使えるよ。"
+    ]
+  },
+  "encounter": [
+    19,
+    6
+  ],
+  "enemy": {
+    "name": "工房の魔法人形",
+    "hp": 50,
+    "hit": 7,
+    "element": "wind",
+    "reward": 35,
+    "lesson": 5
+  },
+  "guardians": [
+    {
+      "trial": "list",
+      "position": [
+        8,
+        6
+      ],
+      "enemy": {
+        "name": "並べ棚",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    },
+    {
+      "trial": "dict",
+      "position": [
+        10,
+        3
+      ],
+      "enemy": {
+        "name": "辞書の番人",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    },
+    {
+      "trial": "tuple",
+      "position": [
+        14,
+        8
+      ],
+      "enemy": {
+        "name": "双子の巻物",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    },
+    {
+      "trial": "set",
+      "position": [
+        18,
+        4
+      ],
+      "enemy": {
+        "name": "集め箱",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    },
+    {
+      "trial": "append",
+      "position": [
+        5,
+        9
+      ],
+      "enemy": {
+        "name": "追加の木箱",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    },
+    {
+      "trial": "membership",
+      "position": [
+        19,
+        10
+      ],
+      "enemy": {
+        "name": "見つけ屋",
+        "hp": 21,
+        "hit": 5,
+        "element": "wind",
+        "reward": 4,
+        "lesson": 5
+      }
+    }
+  ],
+  "exits": [
+    {
+      "position": [
+        1,
+        6
+      ],
+      "destination": "loop-grove",
+      "arrival": [
+        21,
+        6
+      ]
+    }
+  ]
+}

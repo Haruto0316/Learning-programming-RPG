@@ -7,6 +7,7 @@ import pygame
 
 from audio.music import Music, track_for
 from builder.missions import MISSIONS
+from content_revision import content_revision
 from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.worker import execute
@@ -64,7 +65,7 @@ class App:
         self.dev_mode = dev_mode
         if storage is None:
             directory = user_data_path()
-            storage = Storage(directory / "developer" if dev_mode else directory)
+            storage = Storage(directory / "developer" if dev_mode else directory, revision=content_revision())
         self.storage = storage
         self.editor = SpellInput(self.storage)
         self.menu_editor = SpellInput(self.storage)
@@ -74,7 +75,7 @@ class App:
         self.editor_guide_page = 0
         self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
-        lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json")
+        lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json", "chapter4.json")
                         for lesson in load_lessons(lesson_dir / file))
         self.battle_lesson = BattleLesson(lessons, self.storage)
         pygame.key.stop_text_input()
@@ -523,7 +524,7 @@ class App:
             return tuple(label for _, label, _ in self.pause_entries())
         if scene == Scene.DEVELOPER:
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "第3章へ移動", "全属性と構文を解放",
-                    "HPとMPを全回復", "所持金と薬草を追加", "戻る")
+                    "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "戻る")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
             return ("薬草を買う（6G）", "護りの護符を買う（12G）", "休む（無料）", "戻る")
@@ -768,8 +769,9 @@ class App:
     def developer_action(self) -> None:
         game = self.game
         match self.selection:
-            case 0 | 1 | 2 | 3:
-                game.prepare_developer_stage((game.home.id, *CHAPTER_AREAS)[self.selection])
+            case 0 | 1 | 2 | 3 | 7:
+                stage = 4 if self.selection == 7 else self.selection
+                game.prepare_developer_stage((game.home.id, *CHAPTER_AREAS)[stage])
                 self.battle_lesson.reset()
                 self.switch(Scene.FIELD)
                 self.notice = f"{game.chapter}の開始地点に移動しました。"
@@ -786,7 +788,7 @@ class App:
                 game.adventure.gold = min(10000, game.adventure.gold + 100)
                 game.adventure.herbs = min(99, game.adventure.herbs + 5)
                 self.notice = "所持金と薬草を追加しました。"
-            case 7:
+            case 8:
                 self.close_developer()
                 return
         self.last_checkpoint = None

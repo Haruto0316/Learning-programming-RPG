@@ -14,7 +14,7 @@ from ui.spell_input import SpellInput
 
 class Builder:
     def __init__(self, storage: Storage) -> None:
-        self.store = Projects(storage.save_path.parent)
+        self.store = Projects(storage.save_path.parent, revision=storage.content_revision)
         self.editor = SpellInput(storage)
         self.project = None
         self.index = 0

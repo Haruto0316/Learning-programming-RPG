@@ -652,13 +652,13 @@ class View:
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
         self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
         for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, 177 + 51 * index, 286, 46)
+            box = pygame.Rect(132, 177 + 41 * index, 286, 38)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
             self.code_text(mission.filename, 149, box.top + 5, 17, GOLD if current else INK)
             status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 25, 15, MUTED)
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 21, 15, MUTED)
 
         mission = MISSIONS[builder.index]
         self.text(mission.label, 134, 386, 20, GOLD)
@@ -902,8 +902,7 @@ class View:
         if journal.page in (Page.CODE, Page.QUESTION):
             reference_end = self.lesson_references(lesson)
         else:
-            y = self.paragraph(f"目標  {lesson.goal}", 132, 205, 15, 18)
-            self.paragraph(f"解放条件  {lesson.requirements}", 132, y + 16, 15, 18, MUTED)
+            self.paragraph(f"目標  {lesson.goal}", 132, 205, 15, 18)
         self.button((132, 630 if journal.page == Page.CODE else 618, 161, 34), "Esc いったん退く", pygame.K_ESCAPE)
 
         if journal.page == Page.CODE:

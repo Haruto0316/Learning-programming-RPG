@@ -2,7 +2,7 @@
 
 現在遊べる課題の動作確認に使う解答例です。同じ結果になる別の書き方も使えます。
 
-## 魔導書
+## 戦闘チュートリアル
 
 ### 序章「はじめての火花」
 
@@ -82,13 +82,31 @@ for i in range(2):
     cast("fire", 12)
 ```
 
-こだまの森のボスの最後の問題では、1の回を飛ばして威力12の火の魔法を3回使います。
+こだまの森のボスの最後の問題では、1から4まで数えて2の回を飛ばし、威力12の火の魔法を3回使います。
 
 ```python
-for i in range(4):
-    if i == 1:
+for i in range(1, 5):
+    if i == 2:
         continue
     cast("fire", 12)
+```
+
+### 第4章「魔法の管理」
+
+- 練習1は **2番** の `1`。リストの位置は0から数えます。
+- 練習2は **1番** の `append`。リストの最後に項目を足します。
+
+```python
+power = {"wind": 17}
+print(power["wind"])
+```
+
+工房のボスの最後の問題では、火と水をリストから順番に取り出します。
+
+```python
+spells = ["fire", "water"]
+for i in range(2):
+    cast(spells[i], 10)
 ```
 
 ## RPG制作
@@ -145,4 +163,14 @@ def experience(current, wins):
     for i in range(wins):
         current = current + 5
     return current
+```
+
+### 課題5 `inventory.py`
+
+```python
+def item_count(name):
+    items = {"herb": 2, "key": 1}
+    if name in items:
+        return items[name]
+    return 0
 ```

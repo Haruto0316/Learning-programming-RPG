@@ -16,11 +16,12 @@ ENTRY_POINT = """from presentation import title
 from combat import damage
 from outcome import battle_result
 from experience import experience
+from inventory import item_count
 from runtime import play
 
 
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience)
+    play(title, damage, battle_result, experience, item_count)
 """
 
 
@@ -46,10 +47,10 @@ class Project:
 
 
 class Projects:
-    def __init__(self, user_dir: Path) -> None:
+    def __init__(self, user_dir: Path, *, revision: str | None = None) -> None:
         self.user_dir = user_dir
         self.directory = user_dir / "projects"
-        self.path = self.directory / "project.json"
+        self.path = (self.directory / "versions" / revision if revision else self.directory) / "project.json"
         self.exports = self.directory / "exports"
 
     def check_paths(self, path: Path) -> None:
@@ -68,7 +69,7 @@ class Projects:
         revision, modules = data.get("revision"), data.get("modules")
         if (data.get("project_id") != "starter-rpg" or data.get("template_version") != 1
                 or type(revision) is not int or not 0 <= revision < 10**9
-                or not isinstance(modules, list) or len(modules) not in (3, len(MISSIONS))):
+                or not isinstance(modules, list) or not 3 <= len(modules) <= len(MISSIONS)):
             raise StorageError("制作プロジェクトの形式を確認できません。")
         restored = []
         for row in modules:
@@ -139,6 +140,7 @@ def export_tests() -> str:
 
 from combat import damage
 from experience import experience
+from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from runtime import advance
@@ -151,7 +153,7 @@ class GameTests(unittest.TestCase):
 
     def test_rules(self):
         for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
-                                (experience, {MISSIONS[3].cases!r})):
+                                (experience, {MISSIONS[3].cases!r}), (item_count, {MISSIONS[4].cases!r})):
             for inputs, expected in cases:
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)

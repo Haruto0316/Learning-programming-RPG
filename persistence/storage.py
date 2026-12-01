@@ -122,19 +122,21 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     if ((x, y) == world.encounter and not cleared or
         world_id != game.home.id and (not won_battle or learning.level < 1) or
         world_id == "frost" and ("archive" not in adventure.defeated or learning.level < 2) or
-        world_id == "loop-grove" and ("frost" not in adventure.defeated or learning.level < 3)):
+        world_id == "loop-grove" and ("frost" not in adventure.defeated or learning.level < 3) or
+        world_id == "spell-vault" and ("loop-grove" not in adventure.defeated or learning.level < 4)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure
 
 
 class Storage:
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, *, revision: str | None = None) -> None:
+        self.content_revision = revision
         self.save_path = directory / "save.json"
         self.backup_path = directory / "save.backup.json"
         self.autosave_path = directory / "autosave.json"
         self.autosave_backup = directory / "autosave.backup.json"
         self.settings_path = directory / "settings.json"
-        self.spells_path = directory / "spells.json"
+        self.spells_path = (directory / "versions" / revision if revision else directory) / "spells.json"
 
     def has_save(self, *, automatic: bool = False) -> bool:
         primary, backup = self.save_files(automatic)

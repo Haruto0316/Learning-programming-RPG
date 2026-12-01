@@ -1,0 +1,93 @@
+[
+  {
+    "id": "collections",
+    "title": "魔法の管理",
+    "category": "第4章 · データの入れ物",
+    "goal": "魔法の名前や威力をまとめて管理する",
+    "requirements": "第3章をクリアし、「繰り返す魔法」に合格する",
+    "prerequisite": "loops",
+    "required_clear": "loop-grove",
+    "level": 5,
+    "notes": [
+      "リスト [ ] やタプル ( ) は、値を順に並べます。最初の位置は0です。",
+      "辞書 {鍵: 値} は名前から値を取り出し、集合 {値, 値} は同じ値を一つにまとめます。",
+      "append() はリストの最後に足します。in は値が入っているか調べます。"
+    ],
+    "sample": "spells = [\"fire\", \"water\"]\nprint(spells[0])",
+    "sample_output": "fire\n",
+    "references": [
+      {
+        "code": "spells[0]",
+        "description": "リストやタプルの最初の値を取り出します。"
+      },
+      {
+        "code": "power[\"fire\"]",
+        "description": "辞書の fire という名前で値を探します。"
+      },
+      {
+        "code": "spells.append(\"wind\")",
+        "description": "リストの最後に wind を足します。"
+      },
+      {
+        "code": "\"wind\" in spells",
+        "description": "wind があれば True になります。"
+      },
+      {
+        "code": "{\"fire\", \"wind\"}",
+        "description": "同じ値を一つにまとめる集合です。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "このリストの2番目にある water を出すには、□ に何を書きますか？",
+        "context": "spells = [\"fire\", \"water\"]\nprint(spells[□])",
+        "options": [
+          "0",
+          "1",
+          "2"
+        ],
+        "answer": 1,
+        "hint": "位置は0から数えます。"
+      },
+      {
+        "prompt": "リストの最後に wind を足すには、□ に何を書きますか？",
+        "context": "spells = [\"fire\"]\nspells.□(\"wind\")",
+        "options": [
+          "append",
+          "print",
+          "cast"
+        ],
+        "answer": 0,
+        "hint": "データをリストの最後に足す命令は append です。"
+      }
+    ],
+    "exam": {
+      "prompt": "辞書に風の威力17を入れて、鍵 wind から取り出して表示しましょう。",
+      "context": "power = {\"wind\": □}\nprint(power[□])",
+      "output": "17\n",
+      "power": null,
+      "required_features": [
+        "dict",
+        "index"
+      ],
+      "hints": [
+        "辞書は {鍵: 値} の形です。",
+        "鍵は \"wind\"、値は17です。",
+        "print(power[\"wind\"]) で風の威力を出せます。"
+      ]
+    },
+    "review": {
+      "prompt": "タプルに9と18を順に入れ、最初の9を表示しましょう。",
+      "context": "powers = (□, □)\nprint(powers[□])",
+      "output": "9\n",
+      "power": null,
+      "required_features": [
+        "tuple",
+        "index"
+      ],
+      "hints": [
+        "最初の値の位置は0です。"
+      ]
+    }
+  }
+]

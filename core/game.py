@@ -5,9 +5,9 @@ from enum import Enum, auto
 
 from core.adventure import Adventure
 from interpreter.evaluator import LESSON_TITLES, Outcome
-from learning.battle_trials import BOSS_FINALS, TRIALS, Trial
+from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial
 from learning.lessons import COMPLETED_STEP
-from learning.progress import LearningProgress
+from learning.progress import LESSON_IDS, LearningProgress
 from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
 from world.map_data import Enemy, Guardian, Position, World
 
@@ -16,7 +16,7 @@ MAX_MP = 12
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault")
 
 
 class Scene(Enum):
@@ -169,7 +169,10 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第3章クリア。サブクエや復習に挑戦できる"
+            return "第4章クリア。サブクエやコード図鑑を確認できる"
+        if "loop-grove" in self.adventure.defeated:
+            return ("魔法の工房のボスを倒す" if self.world.id == "spell-vault" else
+                    "こだまの森の東から魔法の工房へ進む")
         if "frost" in self.adventure.defeated:
             if self.world.id != "loop-grove":
                 return "氷の回廊の東からこだまの森へ進む"
@@ -185,7 +188,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第3章クリア"
+            return "第4章クリア"
+        if "loop-grove" in self.adventure.defeated:
+            return "第4章・魔法の工房"
         if "frost" in self.adventure.defeated:
             return "第3章・こだまの森"
         if "archive" in self.adventure.defeated:
@@ -225,10 +230,8 @@ class Game:
                 lesson = LESSON_TITLES[enemy.lesson - 1]
                 self.field_message = f"「学」の印の敵と「{lesson}」を練習してから挑戦しましょう。"
                 return
-            trials = (TRIALS[guardian.trial],) if guardian is not None else tuple(
-                TRIALS[entry.trial] for entry in self.world.guardians)
-            if guardian is None and trials and self.world.id in BOSS_FINALS:
-                trials += (BOSS_FINALS[self.world.id],)
+            trials = (TRIALS[guardian.trial],) if guardian is not None else (
+                BOSS_TRIALS[self.world.id] if self.world.guardians else ())
             self.battle = Battle(enemy_hp=enemy.hp, messages=["敵が現れた！"],
                                  retreat_position=(x, y), enemy=enemy, trials=trials,
                                  guardian_id=f"{self.world.id}:{guardian.trial}" if guardian else "")
@@ -426,11 +429,8 @@ class Game:
         area = self.worlds[world_id]
         chapter = (self.home.id, *CHAPTER_AREAS).index(world_id)
         learning = LearningProgress()
-        if chapter:
-            for name in ("intro", "power"):
-                learning.topics[name].step = COMPLETED_STEP
-        if chapter >= 2:
-            learning.topics["branch"].step = COMPLETED_STEP
+        for name in LESSON_IDS[:chapter + 1 if chapter in (1, 2) else chapter]:
+            learning.topics[name].step = COMPLETED_STEP
         adventure = Adventure(defeated=set(CHAPTER_AREAS[:max(0, chapter - 1)]))
         self.resume(Player(area.start), chapter > 0, chapter > 0, learning, world_id, adventure)
 

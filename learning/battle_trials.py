@@ -10,11 +10,12 @@ class Trial:
     skill: str
     prompt: str
     output: str | None = None
-    fire_power: int | None = None
+    spell_power: int | None = None
     also: tuple[str, ...] = ()
     show_enemy_element: bool = False
     ignore_extra_spaces: bool = False
     cast_count: int = 1
+    spell_elements: tuple[str, ...] = ()
 
     def output_matches(self, output: str, enemy_element: str) -> bool:
         expected = enemy_element if self.show_enemy_element else self.output
@@ -30,15 +31,16 @@ class Trial:
             return False
         if not self.output_matches(outcome.output, enemy_element):
             return False
-        if self.fire_power is not None:
-            return len(outcome.spells) == self.cast_count and all(
-                spell.element == "fire" and spell.damage == self.fire_power for spell in outcome.spells)
+        if self.spell_power is not None:
+            elements = self.spell_elements or ("fire",) * self.cast_count
+            return (tuple(spell.element for spell in outcome.spells) == elements
+                    and all(spell.damage == self.spell_power for spell in outcome.spells))
         return True
 
 
 TRIALS = {
     "print": Trial("print", 'print() で「ひかり」と1行表示しよう。', "ひかり"),
-    "cast": Trial("cast", "cast() で威力14の火（fire）を詠唱しよう。", fire_power=14),
+    "cast": Trial("cast", "cast() で威力14の火（fire）を詠唱しよう。", spell_power=14),
     "variable": Trial("variable", "変数に7を覚えさせ、その名前をprint()に入れて7と出そう。", "7"),
     "arithmetic": Trial("multiply", "6と2を掛け算して、print()で12と出そう。", "12"),
     "int": Trial("int", '文字の "12" をint()で整数に変え、3を足して15と出そう。', "15"),
@@ -56,14 +58,31 @@ TRIALS = {
     "while": Trial("while", "1から数え始め、whileで数が3以下の間、1、2、3を1行ずつ表示しよう。", "1\n2\n3"),
     "break": Trial("break", "range(5)で数え、2になったらbreakで終わろう。0と1だけを1行ずつ表示しよう。", "0\n1"),
     "continue": Trial("continue", "range(4)で数え、1の回だけcontinueで飛ばし、0、2、3を1行ずつ表示しよう。", "0\n2\n3"),
+    "list": Trial("list", 'リストに「赤」「青」「緑」を入れ、3番目を表示しよう。', "緑", also=("index",)),
+    "dict": Trial("dict", '辞書で mana に24を対応させ、鍵 mana から値を表示しよう。', "24", also=("index",)),
+    "tuple": Trial("tuple", "タプルに11と22を入れ、後ろの値を取り出して表示しよう。", "22", also=("index",)),
+    "set": Trial("set", "集合に3と6を入れ、8があるか in で調べて答えを表示しよう。", "False", also=("in",)),
+    "append": Trial("append", "リストの最後に「かぎ」を足し、足した値を表示しよう。", "かぎ", also=("index",)),
+    "membership": Trial("in", '「金」がリスト ["木", "金"] に入っているか調べ、答えを表示しよう。', "True", also=("list",)),
 }
 
 BOSS_FINALS = {
-    "ward-village": Trial("print", "「火」と表示し、次の行で威力14の火（fire）を詠唱しよう。", "火", fire_power=14),
+    "ward-village": Trial("print", "「火」と表示し、次の行で威力14の火（fire）を詠唱しよう。", "火", spell_power=14),
     "archive": Trial("int", 'int()で "9" を整数に変えて2倍しよう。答えを変数に入れ、表示と火の威力に使おう。',
-                     "18", fire_power=18, also=("multiply", "variable")),
+                     "18", spell_power=18, also=("multiply", "variable")),
     "frost": Trial("and", "ifとandで3が5より小さく、5が7より小さいか調べ、両方当てはまれば威力16の火を詠唱しよう。",
-                   fire_power=16, also=("if",)),
-    "loop-grove": Trial("for", "0から3まで数え、1の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
-                        fire_power=12, also=("continue",), cast_count=3),
+                   spell_power=16, also=("if",)),
+    "loop-grove": Trial("for", "1から4まで数え、2の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
+                        spell_power=12, also=("continue",), cast_count=3),
+    "spell-vault": Trial("list", "リストから火と水を順に取り出し、威力10の魔法を1回ずつ使おう。",
+                        spell_power=10, also=("index", "for"), spell_elements=("fire", "water")),
 }
+
+BOSS_TRIALS = {
+    "ward-village": (Trial("print", "合図として「門」と「ひらけ」を順番に1行ずつ表示しよう。", "門\nひらけ"),),
+    "archive": (Trial("float", '文字の "2.5" を小数にして2倍し、答えを表示しよう。', "5.0", also=("multiply",)),),
+    "frost": (Trial("enemy.element", "敵を調べ、属性が水か火なら「準備」と表示しよう。", "準備", also=("if", "or")),),
+    "loop-grove": (Trial("while", "7から数を1ずつ減らし、5以上の間だけ1行ずつ表示しよう。", "7\n6\n5"),),
+    "spell-vault": (Trial("dict", '鍵 shield に31を対応させ、その値を5増やして36と表示しよう。', "36", also=("index",)),),
+}
+BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

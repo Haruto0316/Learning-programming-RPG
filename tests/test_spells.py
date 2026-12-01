@@ -37,6 +37,17 @@ def test_loop_casts_are_bounded_and_returned_together():
     assert stalled.error.kind == "実行制限" and not stalled.spells
 
 
+def test_collections_are_unlocked_and_bounded():
+    source = 'spells = ["fire"]\nspells.append("water")\nprint(spells[1])'
+    assert evaluate(source, 4).error.kind == "未習得"
+    result = execute(source, 5)
+    assert result.output == "water\n" and {"list", "append", "index"}.issubset(result.features)
+    assert evaluate("print([1][2])", 5).error.kind == "取り出せない値"
+    assert evaluate("items = []\nitems.append(items)", 5).error.kind == "TypeError"
+    oversized = "items = []\nfor i in range(17):\n    items.append(i)"
+    assert evaluate(oversized, 5).error.kind == "実行制限"
+
+
 def test_loop_break_and_continue_target_the_innermost_loop():
     result = evaluate("for i in range(2):\n    for j in range(3):\n        if j == 0:\n            continue\n"
                       "        print(i, j)\n        break\n    print(i)", 4)

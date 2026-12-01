@@ -24,6 +24,8 @@ LESSON_BASICS = {
                         'if 2 < 3:\n    print("当てはまる")\nelse:\n    print("当てはまらない")'),
     "loops": GuideCard("繰り返す行を字下げする", "for の行の最後に : を書いて Enter を押します。繰り返したい行は空白4つぶん右に置きます。",
                        "for i in range(3):\n    print(i)"),
+    "collections": GuideCard("入れ物から値を取り出す", "名前の後ろに [ ] を書きます。リストは0から数え、辞書は鍵を使います。",
+                             'power = {"wind": 17}\nprint(power["wind"])'),
 }
 RUN = GuideCard("F5  実行", "いま書いてあるコードを動かします。下の「出力結果」を見ると、画面に出した文字や数を確認できます。")
 CHECK = GuideCard("F5  判定", "いまの答えを試します。間違えたときは下の説明を読み、書き直して何度でも試せます。")

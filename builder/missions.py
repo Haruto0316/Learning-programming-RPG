@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
-                  ("第3章", "繰り返す魔法"))
+                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"))
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class Mission:
     starter: str
     hints: tuple[str, ...]
     writing: str
-    cases: tuple[tuple[tuple[int, ...], int | str], ...] = ()
+    cases: tuple[tuple[tuple[int | str, ...], int | str], ...] = ()
 
     @property
     def signature(self) -> str:
@@ -67,10 +67,19 @@ MISSIONS = (
              "繰り返しの中で current = current + 5 と書き、最後に current を返します。"),
             "def / return / for / range() / +",
             (((0, 1), 5), ((8, 3), 23), ((2, 0), 2), ((10, 4), 30))),
+    Mission("inventory.py", "道具の個数を調べる", "item_count", ("name",), 5,
+            ("herb は2個、key は1個です。", "道具の名前を鍵にして個数を探し、",
+             "ない道具のときは0を返します。"),
+            'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    return 0\n',
+            ("name in items で、その道具があるか調べます。",
+             "あれば items[name]、なければ0を返します。"),
+            "def / return / dict / in / [鍵]",
+            ((("herb",), 2), (("key",), 1), (("potion",), 0), (("",), 0))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "def damage(hp, amount):\n    return max(0, hp - max(0, amount))\n",
              'def battle_result(hero_hp, enemy_hp):\n    if hero_hp <= 0:\n        return "defeat"\n'
              '    if enemy_hp <= 0:\n        return "victory"\n    return "ongoing"\n',
-             "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n")
+             "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n",
+             'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n')

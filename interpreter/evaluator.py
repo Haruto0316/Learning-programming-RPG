@@ -20,14 +20,16 @@ TIME_LIMIT = 0.1
 LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
-LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法")
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理")
+COLLECTION_LIMIT = 16
 BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
 }
 COMPARISONS = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
                ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
-type Value = int | float | str | bool | None
+type Scalar = int | float | str | bool | None
+type Value = Scalar | list[Scalar] | tuple[Scalar, ...] | set[Scalar] | dict[Scalar, Scalar]
 
 
 @dataclass(frozen=True)
@@ -129,7 +131,9 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and self.iterations:
+        if self.spells and self.features.intersection(("list", "tuple", "dict", "set", "index", "append", "in")):
+            level = 5
+        elif self.spells and self.iterations:
             level = 4
         elif self.spells and self.level >= 3 and (self.used_branch or self.spells[0].element != FIRE_NAME):
             level = 3
@@ -241,10 +245,50 @@ class Evaluator:
                     fail("未分析", node, "敵の属性はまだ分かりません。", "先に print(enemy) を実行して、敵を調べましょう。")
                 self.features.add("enemy.element")
                 return self.enemy_element
+            case ast.List(elts=items) | ast.Tuple(elts=items) | ast.Set(elts=items):
+                self.require(5, node)
+                values = [self.scalar(item) for item in items]
+                self.check_collection_size(len(values), node)
+                if isinstance(node, ast.List):
+                    self.features.add("list")
+                    return values
+                if isinstance(node, ast.Tuple):
+                    self.features.add("tuple")
+                    return tuple(values)
+                self.features.add("set")
+                return set(values)
+            case ast.Dict(keys=keys, values=items) if all(key is not None for key in keys):
+                self.require(5, node)
+                self.check_collection_size(len(items), node)
+                self.features.add("dict")
+                return {self.scalar(key): self.scalar(item) for key, item in zip(keys, items)}
+            case ast.Subscript(value=collection, slice=index):
+                self.require(5, node)
+                values = self.value(collection)
+                key = self.scalar(index)
+                self.features.add("index")
+                try:
+                    if isinstance(values, dict):
+                        return values[key]
+                    if isinstance(values, (list, tuple)) and type(key) is int:
+                        return values[key]
+                except (IndexError, KeyError):
+                    fail("取り出せない値", node, "指定した位置や名前がありません。", "位置は0から数え、辞書の鍵は登録済みの名前を指定します。")
+                fail("TypeError", node, "この書き方では値を取り出せません。", "リストには整数の位置、辞書には鍵を指定します。")
             case ast.Compare(left=left, ops=ops, comparators=right):
                 self.require(3, node)
                 first = self.value(left)
                 for op, expression in zip(ops, right):
+                    if isinstance(op, (ast.In, ast.NotIn)):
+                        self.require(5, node)
+                        second = self.value(expression)
+                        if isinstance(first, (list, tuple, dict, set)) or not isinstance(second, (list, tuple, dict, set)):
+                            fail("TypeError", node, "in で探す値と、探す先を確認しましょう。", "例は 2 in [1, 2] です。")
+                        self.features.add("in")
+                        if (first in second) == isinstance(op, ast.NotIn):
+                            return False
+                        first = second
+                        continue
                     compare = COMPARISONS.get(type(op))
                     if compare is None:
                         self.unsupported(node)
@@ -260,8 +304,7 @@ class Evaluator:
                 return True
             case ast.BoolOp(op=op, values=expressions):
                 self.require(3, node)
-                if isinstance(op, ast.And):
-                    self.features.add("and")
+                self.features.add("and" if isinstance(op, ast.And) else "or")
                 for expression in expressions[:-1]:
                     value = self.value(expression)
                     if bool(value) == isinstance(op, ast.Or):
@@ -293,6 +336,15 @@ class Evaluator:
                     fail("戦闘専用", node, "print(enemy) は戦闘中に使います。", "文字を表示するには print() のかっこに文字を書きましょう。")
                 self.analyzes_enemy = True
                 return None
+            case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="append"), args=[item], keywords=[]):
+                self.require(5, node)
+                values = self.values.get(name)
+                if not isinstance(values, list):
+                    fail("TypeError", node, "append() はリストに値を足します。", "先に items = [] のようにリストを作ります。")
+                self.check_collection_size(len(values) + 1, node)
+                values.append(self.scalar(item))
+                self.features.add("append")
+                return None
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
                     self.unsupported(node)
@@ -308,6 +360,17 @@ class Evaluator:
                 return self.call(node, name, [self.value(arg) for arg in args])
             case _:
                 self.unsupported(node)
+
+    def scalar(self, node: ast.expr) -> Scalar:
+        value = self.value(node)
+        if isinstance(value, (list, tuple, dict, set)):
+            fail("TypeError", node, "入れ物の中には文字や数などを入れます。", "この章では、入れ物の中に別の入れ物は作れません。")
+        return value
+
+    @staticmethod
+    def check_collection_size(size: int, node: ast.AST) -> None:
+        if size > COLLECTION_LIMIT:
+            fail("実行制限", node, "入れ物に入れられる値は16個までです。", "使う値を減らして実行しましょう。")
 
     def binary(self, node: ast.AST, op: ast.operator, left: Value, right: Value) -> Value:
         both_numbers = type(left) in (int, float) and type(right) in (int, float)

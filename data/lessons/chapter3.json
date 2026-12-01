@@ -9,10 +9,8 @@
     "required_clear": "frost",
     "level": 4,
     "notes": [
-      "for i in range(3): と書くと、i に0、1、2が順に入り、右にずらした命令を3回使います。",
-      "range(2, 5) は2から始まり、5の手前で止まります。2、3、4の順です。",
-      "while は条件が合う間、繰り返します。中で数を変えて、いつか止まるようにしましょう。",
-      "break は繰り返しを終わります。continue は今回だけ残りを飛ばし、次に進みます。"
+      "for と range() で回数を決め、while で条件が合う間に繰り返します。",
+      "break は途中で終わり、continue は今の回を飛ばします。"
     ],
     "sample": "for i in range(3):\n    print(i)",
     "sample_output": "0\n1\n2\n",
