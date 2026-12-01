@@ -27,7 +27,7 @@ class Scene(Enum):
     RESULT = auto()
     PAUSE = auto()
     SETTINGS = auto()
-    LEARNING = auto()
+    BATTLE_LESSON = auto()
     SHOP = auto()
     INVENTORY = auto()
     SKILLS = auto()
@@ -134,6 +134,13 @@ class Game:
                      if f"{self.world.id}:{guardian.trial}" not in self.adventure.guardians_defeated)
 
     @property
+    def training_guardian(self) -> Guardian | None:
+        if not self.world.guardians or self.area_cleared:
+            return None
+        first = self.world.guardians[0]
+        return first if self.learning.level + 1 == first.enemy.lesson else None
+
+    @property
     def finished(self) -> bool:
         return CHAPTER_AREAS[-1] in self.adventure.defeated
 
@@ -145,6 +152,8 @@ class Game:
         return (FIRE_NAME, *(element for cleared, reward in zip(clears, CHAPTER_REWARDS) if cleared for element in reward))
 
     def objective(self) -> str:
+        if self.scene == Scene.BATTLE_LESSON:
+            return "最初の敵との戦闘で、新しいコードを練習する"
         if self.battle is not None:
             if self.scene == Scene.RESULT:
                 return "戦闘結果を確認する"
@@ -153,8 +162,8 @@ class Game:
             return f"{self.battle.visible_name}を倒す" if self.practice_stats is None else "詠唱を練習する"
         if not self.met_npc:
             return "村で記録係ミラに話しかける"
-        if not self.learning.level:
-            return "魔導書の「はじめての火花」に合格する"
+        if self.training_guardian is not None:
+            return "「学」の印へ行き、最初の敵との練習を始める"
         if self.remaining_guardians and self.learning.level >= self.remaining_guardians[0].enemy.lesson:
             return f"{self.world.name}の結界を守る魔物を倒す（残り{len(self.remaining_guardians)}体）"
         if not self.won_battle:
@@ -164,15 +173,9 @@ class Game:
         if "frost" in self.adventure.defeated:
             if self.world.id != "loop-grove":
                 return "氷の回廊の東からこだまの森へ進む"
-            if self.learning.level < 4:
-                return "魔導書の「繰り返す魔法」に合格する"
             return "こだまの森のボスを倒す"
-        if self.learning.level < 2:
-            return "魔導書の「威力を変える」に合格する"
         if "archive" not in self.adventure.defeated:
             return "封印書庫のボスを倒す" if self.world.id == "archive" else "村の東の出口から封印書庫へ進む"
-        if self.learning.level < 3:
-            return "魔導書の「相手に合わせて選ぶ」に合格する"
         if self.world.id == "frost":
             return "氷の回廊のボスを倒す"
         if self.world == self.home:
@@ -205,7 +208,7 @@ class Game:
                 self.field_message = "番人を倒すと、この出口が開きます。"
                 return
             if self.learning.level < portal.lesson:
-                self.field_message = f"魔導書の「{LESSON_TITLES[portal.lesson - 1]}」に合格すると、先へ進めます。"
+                self.field_message = f"戦闘チュートリアルの「{LESSON_TITLES[portal.lesson - 1]}」を終えると、先へ進めます。"
                 return
             self.world = self.worlds[portal.destination]
             self.player.position = portal.arrival
@@ -217,9 +220,10 @@ class Game:
             return
         if guardian is not None or boss:
             enemy = guardian.enemy if guardian is not None else self.world.enemy
-            if self.learning.level < enemy.lesson:
+            training = guardian is not None and guardian == self.training_guardian
+            if self.learning.level < enemy.lesson and not training:
                 lesson = LESSON_TITLES[enemy.lesson - 1]
-                self.field_message = f"魔導書の「{lesson}」に合格してから挑戦しましょう。"
+                self.field_message = f"「学」の印の敵と「{lesson}」を練習してから挑戦しましょう。"
                 return
             trials = (TRIALS[guardian.trial],) if guardian is not None else tuple(
                 TRIALS[entry.trial] for entry in self.world.guardians)
@@ -228,7 +232,9 @@ class Game:
             self.battle = Battle(enemy_hp=enemy.hp, messages=["敵が現れた！"],
                                  retreat_position=(x, y), enemy=enemy, trials=trials,
                                  guardian_id=f"{self.world.id}:{guardian.trial}" if guardian else "")
-            self.scene = Scene.BATTLE
+            self.scene = Scene.BATTLE_LESSON if training else Scene.BATTLE
+            if training:
+                self.met_npc = True
         self.player.position = target
 
     def begin_practice(self) -> bool:
@@ -257,6 +263,11 @@ class Game:
         self.dialogue_index += 1
         if self.dialogue_index >= len(self.dialogue):
             self.scene = Scene.FIELD
+
+    def leave_battle_lesson(self) -> None:
+        if self.scene == Scene.BATTLE_LESSON and self.battle is not None:
+            self.player.position = self.battle.retreat_position or self.world.start
+            self.leave_result()
 
     def answer_trial(self, outcome: Outcome) -> bool:
         battle = self.battle

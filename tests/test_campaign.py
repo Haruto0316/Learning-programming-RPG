@@ -10,7 +10,7 @@ from learning.lessons import COMPLETED_STEP, EXAM_STEP
 from magic.spells import COUNTER, ELEMENTS, damage_factor
 from persistence.storage import Storage
 from ui.app import App
-from ui.journal import Page
+from ui.battle_lesson import Page
 from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
 
 BRANCH_SOURCE = 'if enemy.element == "water":\n    cast("wind", 16)\nelse:\n    cast("water", 16)'
@@ -130,6 +130,25 @@ def clear_guardians(app):
         walk_to(app, game.world.campfires[0])
         assert game.rest_at_campfire()
         walk_to(app, guardian.position)
+        if game.scene == Scene.BATTLE_LESSON:
+            lesson = app.battle_lesson
+            assert lesson.page == Page.SAMPLE
+            app.key(pygame.K_F5)
+            for question in lesson.lesson.questions:
+                lesson.choice = question.answer
+                app.key(pygame.K_RETURN)
+            assert lesson.page == Page.CODE
+            solutions = {
+                "intro": 'print("fire")',
+                "power": 'power = 9 * 2\ncast("fire", power)',
+                "branch": BRANCH_SOURCE,
+                "loops": 'for i in range(3):\n    cast("fire", 10)',
+            }
+            lesson.editor.insert(solutions[lesson.lesson.id])
+            app.editor_key(pygame.K_F5, 0)
+            assert lesson.page == Page.SUCCESS
+            app.key(pygame.K_RETURN)
+            assert game.scene == Scene.BATTLE
         assert game.battle.guardian_id == f"{game.world.id}:{guardian.trial}"
         element = COUNTER[guardian.enemy.element]
         if element not in game.unlocked_elements:
@@ -348,7 +367,6 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     game.talk()
     while game.scene == Scene.DIALOGUE:
         game.advance_dialogue()
-    game.learning.topics["intro"].step = 4
     walk_to(app, game.world.encounter)
     assert game.scene == Scene.FIELD and "残り2体" in app.notice
     clear_guardians(app)
@@ -356,11 +374,7 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     clear(app, 'cast("fire", 14)', 3)
     assert game.result_unlocks == ("wind",)
     assert game.result_quest.startswith("メインクエ達成")
-    assert "威力を変える" in game.objective()
-
-    walk_to(app, (22, 6))
-    assert game.world == game.home and "威力を変える" in app.notice
-    game.learning.topics["power"].step = 4
+    assert "封印書庫" in game.objective()
     walk_to(app, (7, 9))
     app.switch(Scene.PAUSE, app.pause_index(Scene.SHOP))
     app.key(pygame.K_RETURN)
@@ -408,18 +422,6 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     assert game.world.id == "frost"
     walk_to(app, game.world.encounter)
     assert game.scene == Scene.FIELD and "残り6体" in app.notice
-    app.open_journal()
-    app.journal.index = 2
-    game.learning.topics["branch"].step = EXAM_STEP
-    app.journal.open_lesson(game)
-    app.journal.editor.insert('cast("wind", 16)')
-    app.journal.submit(game)
-    assert app.journal.page == Page.CODE and "火のとき" in app.journal.editor.message
-    app.journal.editor.code.anchor = 0
-    app.journal.editor.insert(BRANCH_SOURCE)
-    app.journal.submit(game)
-    assert app.journal.page == Page.SUCCESS and game.learning.level == 3
-    app.close_journal()
     clear_guardians(app)
     walk_to(app, (22, 6))
     assert game.world.id == "frost" and "番人" in app.notice
@@ -437,16 +439,6 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
 
     walk_to(app, (22, 6))
     assert game.world.id == "loop-grove"
-    walk_to(app, game.remaining_guardians[0].position)
-    assert game.scene == Scene.FIELD and "繰り返す魔法" in app.notice
-    app.open_journal()
-    app.journal.index = 3
-    game.learning.topics["loops"].step = EXAM_STEP
-    app.journal.open_lesson(game)
-    app.journal.editor.insert('for i in range(3):\n    cast("fire", 10)')
-    app.journal.submit(game)
-    assert app.journal.page == Page.SUCCESS and game.learning.level == 4
-    app.close_journal()
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     solve_trials(app, leave_final=True)
@@ -521,17 +513,33 @@ def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
     app.game.met_npc = True
     topic = app.game.learning.topics["intro"]
     topic.step = EXAM_STEP
-    app.open_journal()
-    app.journal.open_lesson(app.game)
+    walk_to(app, app.game.training_guardian.position)
     app.frame(0)
     for _ in range(4):
         click_key(app, pygame.K_F1)
-    assert app.journal.hint_level == 4 and topic.hints == 4
+    assert app.battle_lesson.hint_level == 4 and topic.hints == 4
     for _ in range(3):
         click_key(app, pygame.K_F2)
-    assert app.journal.hint_level == 1 and topic.hints == 4
+    assert app.battle_lesson.hint_level == 1 and topic.hints == 4
     click_key(app, pygame.K_F1)
-    assert app.journal.hint_level == 2 and topic.hints == 4
+    assert app.battle_lesson.hint_level == 2 and topic.hints == 4
+
+
+def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):
+    game = app.game
+    training = game.training_guardian
+    walk_to(app, training.position)
+    assert game.scene == Scene.BATTLE_LESSON
+    app.key(pygame.K_F5)
+    assert app.battle_lesson.page == Page.QUESTION
+    retreat = game.battle.retreat_position
+    app.key(pygame.K_ESCAPE)
+    app.frame(0)
+    assert game.scene == Scene.FIELD and game.player.position == retreat
+    app.storage.load(game, automatic=True)
+    walk_to(app, training.position)
+    assert app.battle_lesson.page == Page.QUESTION
+    assert game.learning.topics["intro"].step == 1
 
 
 def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):

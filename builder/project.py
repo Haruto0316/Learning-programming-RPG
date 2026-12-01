@@ -15,11 +15,12 @@ HISTORY_LIMIT = 4
 ENTRY_POINT = """from presentation import title
 from combat import damage
 from outcome import battle_result
+from experience import experience
 from runtime import play
 
 
 if __name__ == "__main__":
-    play(title, damage, battle_result)
+    play(title, damage, battle_result, experience)
 """
 
 
@@ -67,7 +68,7 @@ class Projects:
         revision, modules = data.get("revision"), data.get("modules")
         if (data.get("project_id") != "starter-rpg" or data.get("template_version") != 1
                 or type(revision) is not int or not 0 <= revision < 10**9
-                or not isinstance(modules, list) or len(modules) != len(MISSIONS)):
+                or not isinstance(modules, list) or len(modules) not in (3, len(MISSIONS))):
             raise StorageError("制作プロジェクトの形式を確認できません。")
         restored = []
         for row in modules:
@@ -84,6 +85,7 @@ class Projects:
                 except Rejected as error:
                     raise StorageError("保存したコードの形式を確認できません。") from error
             restored.append(Module(draft, accepted, history))
+        restored.extend(Module(mission.starter) for mission in MISSIONS[len(restored):])
         return Project(restored, revision)
 
     def save(self, project: Project) -> None:
@@ -136,6 +138,7 @@ def export_tests() -> str:
     return f"""import unittest
 
 from combat import damage
+from experience import experience
 from outcome import battle_result
 from presentation import title
 from runtime import advance
@@ -147,7 +150,8 @@ class GameTests(unittest.TestCase):
         self.assertLessEqual(len(title()), 24)
 
     def test_rules(self):
-        for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r})):
+        for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
+                                (experience, {MISSIONS[3].cases!r})):
             for inputs, expected in cases:
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)

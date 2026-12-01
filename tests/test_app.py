@@ -7,11 +7,12 @@ from core.game import Action, Scene
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
-from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, App
+from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, PROJECT, App
 from ui.battle_effects import PHASE_MS
-from ui.journal import Page
+from ui.battle_lesson import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
 from ui.spell_input import ESTIMATE_DELAY
+from world.map_data import World
 from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
 
 
@@ -35,7 +36,6 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     storage = Storage(tmp_path)
     app = App(storage)
-    use_boss_without_trials(app)
 
     def tap(*keys: int) -> None:
         for key in keys:
@@ -75,31 +75,32 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         tap(*([right] * 4), up, up, pygame.K_e)
         assert app.game.scene == Scene.DIALOGUE
         assert app.game.met_npc
-        tap(enter, enter)
-        assert app.game.scene == Scene.LEARNING
-        tap(enter, enter)
-        assert app.journal.sample_output == "実行結果  Hello / 3"
-        tap(enter, pygame.K_F1)
-        assert app.journal.hint_level == 1
+        tap(enter, enter, right, down)
+        assert app.game.scene == Scene.BATTLE_LESSON
+        tap(enter)
+        assert app.battle_lesson.sample_output == "実行結果  Hello / 3"
+        tap(pygame.K_F1)
+        assert app.battle_lesson.hint_level == 1
         tap(down, enter, down, down, enter)
-        assert app.journal.page == Page.CODE
+        assert app.battle_lesson.page == Page.CODE
         type_code("print('fire')")
+        tap(pygame.K_F5, enter)
+        assert app.game.learning.level == 1 and app.game.scene == Scene.BATTLE
+        tap(down, enter)
+        type_code('print("ひかり")')
         tap(pygame.K_F5)
-        assert app.game.learning.level == 1
-        tap(enter, pygame.K_r, pygame.K_F1, pygame.K_F1)
-        assert app.journal.hint_level == 2
-        type_code('print("Light")')
-        tap(pygame.K_F5, enter, down, enter, enter, down, enter, down, enter)
-        assert app.game.learning.topics["intro"].reviewed
-        assert app.game.learning.level == 1
-        type_code('strength = 9 * 2\ncast("fire", strength)')
-        tap(pygame.K_F5)
-        assert app.game.learning.level == 2
-        tap(enter, escape)
+        type_code('cast("fire", 14)')
+        tap(pygame.K_F5, enter)
         assert app.game.scene == Scene.FIELD
-
-        tap(right, *([up] * 6), *([right] * 11), down)
+        # The campaign integration test covers the full route and shield sequence.
+        original_home = app.game.home
+        use_boss_without_trials(app)
+        x, y = app.game.world.encounter
+        app.game.player.position = (x, y - 1)
+        tap(down)
         assert app.game.scene == Scene.BATTLE
+        app.game.learning.topics["power"].step = 4
+        app.game.player.mp = 12
         tap(down, enter)
         assert app.editor.active
         type_code('print("Fire"')
@@ -119,6 +120,8 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         tap(pygame.K_F5)
         assert app.game.scene == Scene.RESULT and app.game.won_battle
         assert not app.editor.active
+        app.game.home = app.game.world = original_home
+        app.game.worlds[original_home.id] = original_home
         tap(enter, escape, up, up, enter)
         player = app.game.player
         tap(down, enter, enter)
@@ -131,8 +134,7 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert app.game.won_battle and app.game.met_npc
         assert app.game.player == player
         assert app.game.learning.level == 2
-        assert app.game.learning.topics["intro"].reviewed
-        assert app.game.learning.topics["intro"].hints == 3
+        assert app.game.learning.topics["intro"].hints == 1
         assert app.game.learning.topics["power"].applied
         assert app.settings == Settings(False, 2, 70)
         assert storage.load_spells()[0][0].source == 'power = 8 + 8\ncast("fire", power)'
@@ -195,21 +197,13 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     assert any(target.key == pygame.K_RETURN for target in app.view.click_targets)
 
 
-def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_app):
+def test_spell_unlock_is_enforced_in_battle(editing_app):
     app = editing_app
     app.editor.insert('cast("fire", 14)')
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
     assert app.editor.error.kind == "未習得"
     assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (1, 30, 12)
-    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F1))
-    app.frame(0)
-    assert app.game.scene == Scene.LEARNING
-    assert not app.game.learning.available(app.journal.lesson, app.game.met_npc)
-    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
-    app.frame(0)
-    assert app.game.scene == Scene.BATTLE and app.editor.active
-    assert app.editor.code.text == 'cast("fire", 14)'
     app.game.met_npc = True
     app.game.learning.topics["intro"].step = 4
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
@@ -218,13 +212,27 @@ def test_spell_unlock_is_enforced_in_battle_and_book_returns_to_draft(editing_ap
     assert app.game.learning.topics["intro"].applied
 
 
+def enter_training(app, lesson_id, step=0):
+    app.editor.close()
+    game = app.game
+    if lesson_id == "intro":
+        game.home = World.load(PROJECT / "data" / "maps" / "village.json")
+        game.worlds[game.home.id] = game.home
+        game.new_game()
+    else:
+        game.prepare_developer_stage("frost")
+        game.learning.topics[lesson_id].step = 0
+    game.learning.topics[lesson_id].step = step
+    x, y = game.training_guardian.position
+    game.player.position = (x, y - 1)
+    app.move(pygame.K_DOWN)
+    assert game.scene == Scene.BATTLE_LESSON
+
+
 def test_practical_exam_shows_incorrect_and_partial_output(editing_app):
     app = editing_app
-    app.game.met_npc = True
-    app.game.learning.topics["intro"].step = EXAM_STEP
-    app.open_journal()
-    app.journal.open_lesson(app.game)
-    editor = app.journal.editor
+    enter_training(app, "intro", EXAM_STEP)
+    editor = app.battle_lesson.editor
     editor.insert('print("Fire")')
     app.frame(0)
 
@@ -243,7 +251,7 @@ def test_practical_exam_shows_incorrect_and_partial_output(editing_app):
     assert editor.output == "Fire\n"
     assert "大文字と小文字" in editor.message
     assert editor.error is None
-    assert app.journal.page == Page.CODE and app.game.learning.level == 0
+    assert app.battle_lesson.page == Page.CODE and app.game.learning.level == 0
 
     editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
     editor.insert('print("fire")\nprint(missing)')
@@ -252,7 +260,7 @@ def test_practical_exam_shows_incorrect_and_partial_output(editing_app):
     assert editor.output == "fire\n"
     assert editor.error.kind == "NameError" and editor.error.line == 2
     assert "定義されていない名前" in editor.error.message
-    assert app.journal.page == Page.CODE and app.game.learning.level == 0
+    assert app.battle_lesson.page == Page.CODE and app.game.learning.level == 0
 
 
 def test_mouse_clicks_battle_actions_at_scaled_resolution(editing_app):
@@ -333,27 +341,19 @@ def test_mouse_can_play_from_title_through_learning_and_save(editing_app):
                  viewport.y + (y + 60) * viewport.height // LOGICAL_SIZE[1])
         pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
         app.frame(0)
-    assert app.game.scene == Scene.LEARNING
-    click(pygame.K_f)
-    click(pygame.K_TAB)
-    click(pygame.K_SLASH)
-    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="print"))
+    assert app.game.scene == Scene.FIELD
+    enter_training(app, "intro")
     app.frame(0)
-    click(index=0)
-    assert app.journal.page == Page.SAMPLE
+    assert app.battle_lesson.page == Page.SAMPLE
     click(pygame.K_F5)
     click(pygame.K_F1)
-    assert app.journal.hint_level == 1
+    assert app.battle_lesson.hint_level == 1
     click(index=1)
     click(index=2)
-    assert app.journal.page == Page.CODE
-    app.journal.editor.insert('print("fire")')
+    assert app.battle_lesson.page == Page.CODE
+    app.battle_lesson.editor.insert('print("fire")')
     click(pygame.K_F5)
-    assert app.journal.page == Page.SUCCESS
-    click()
-    click(pygame.K_r)
-    assert app.journal.page == Page.CODE and app.journal.review
-    click(pygame.K_ESCAPE)
+    assert app.battle_lesson.page == Page.SUCCESS
     click(pygame.K_ESCAPE)
     assert app.game.scene == Scene.FIELD
     click(pygame.K_ESCAPE)
@@ -444,10 +444,7 @@ def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing
 def test_held_arrows_move_caret_in_both_editors(editing_app, exam, key, start, first, last):
     app = editing_app
     if exam:
-        app.game.met_npc = True
-        app.game.learning.topics["intro"].step = EXAM_STEP
-        app.open_journal()
-        app.journal.open_lesson(app.game)
+        enter_training(app, "intro", EXAM_STEP)
     editor = app.active_editor
     source = "\n".join(["0123"] * 6)
     editor.insert(source)
@@ -564,23 +561,6 @@ def test_battle_herb_and_matchup_click_targets(editing_app):
     assert game.battle.turn == 2
 
 
-def test_function_search_caret_blinks_from_activation(editing_app, monkeypatch):
-    app = editing_app
-    app.open_journal()
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 100)
-    app.journal_key(pygame.K_SLASH)
-    frame = app.view.draw(app)
-    point = app.view.editor_caret
-    visible = frame.get_at(point)
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 600)
-    assert app.view.draw(app).get_at(point) != visible
-    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="cast"))
-    app.frame(0)
-    assert app.journal.entries(app.game) == (0, 1, 2, 3)
-    assert app.view.editor_caret[0] > point[0]
-    assert app.view.surface.get_at(app.view.editor_caret) == visible
-
-
 def test_pause_menu_requires_two_quick_clicks_on_the_same_row(editing_app, monkeypatch):
     app = editing_app
     app.editor.close()
@@ -693,7 +673,7 @@ def test_explanation_style_can_be_selected_from_title_and_persists(editing_app):
     assert app.settings.detailed_explanations and not app.confirmation
     restarted = App(app.storage)
     assert restarted.settings.detailed_explanations
-    lesson = restarted.journal.lesson
+    lesson = restarted.battle_lesson.lesson
     assert "引数" in lesson.notes_for(True)[0]
     assert "Hello" in lesson.notes_for(False)[0]
 
@@ -755,15 +735,8 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
 
 def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_app, monkeypatch):
     app = editing_app
-    game = app.game
-    game.met_npc = True
-    for name in ("intro", "power"):
-        game.learning.topics[name].step = 4
-    game.learning.topics["branch"].step = 2
-    app.open_journal()
-    app.journal.index = 2
-    app.journal.open_lesson(game)
-    assert app.journal.page == Page.QUESTION
+    enter_training(app, "branch", 2)
+    assert app.battle_lesson.page == Page.QUESTION
 
     drawn_code = []
     original_code_text = app.view.code_text
@@ -776,9 +749,9 @@ def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_a
     app.frame(0)
     assert ('if enemy.element == "water":' in drawn_code and '    print("水の相手")' in drawn_code
             and "else:" in drawn_code and "    □" in drawn_code)
-    app.journal.choice = 1
+    app.battle_lesson.choice = 1
     app.key(pygame.K_RETURN)
-    assert app.journal.page == Page.CODE and not app.active_editor.code.text
+    assert app.battle_lesson.page == Page.CODE and not app.active_editor.code.text
     assert "字下げ" in app.editor_guides()[0].title
 
     app.frame(0)
@@ -793,7 +766,7 @@ def test_branch_question_shows_surrounding_code_and_guides_indentation(editing_a
     app.key(pygame.K_LEFT)
     assert app.editor_guide_page == 1
     app.key(pygame.K_ESCAPE)
-    assert app.active_editor.active and app.journal.page == Page.CODE
+    assert app.active_editor.active and app.battle_lesson.page == Page.CODE
     app.active_editor.insert('if enemy.element == "water":')
     app.editor_key(pygame.K_RETURN, 0)
     assert app.active_editor.code.text.endswith("\n    ")

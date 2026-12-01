@@ -15,7 +15,7 @@ from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
 from ui.editor_guide import EXAM_GUIDES, LESSON_BASICS, SCENE_GUIDES, GuideCard
-from ui.journal import Journal, Page
+from ui.battle_lesson import BattleLesson, Page
 from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
 from ui.view import LOGICAL_SIZE, View, editor_bounds
@@ -49,7 +49,7 @@ PAUSE_SYSTEM = (
 )
 PAUSE_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
-INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.LEARNING, Scene.CODE_EDITOR, Scene.BUILDER)
+INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
 NAVIGATION_SCENES = (Scene.TITLE, Scene.PAUSE, Scene.SETTINGS, Scene.BATTLE, Scene.DEVELOPER, *ADVENTURE_MENUS)
 NAVIGATION_DELAY = 300
@@ -76,7 +76,7 @@ class App:
         lesson_dir = PROJECT / "data" / "lessons"
         lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json")
                         for lesson in load_lessons(lesson_dir / file))
-        self.journal = Journal(lessons, self.storage)
+        self.battle_lesson = BattleLesson(lessons, self.storage)
         pygame.key.stop_text_input()
         maps = PROJECT / "data" / "maps"
         self.game = Game(World.load(maps / "village.json"),
@@ -112,17 +112,14 @@ class App:
         self.index_entry = 0
         self.pause_click: tuple[int, int] | None = None
         self.dialogue_page = 0
-        self.journal_parent = Scene.FIELD
-        self.journal_selection = 0
-        self.journal_return_to_editor = False
         self.last_checkpoint = self.checkpoint()
 
     @property
     def active_editor(self) -> SpellInput:
         if self.game.scene == Scene.TUTORIAL:
             return self.tutorial_editor
-        if self.game.scene == Scene.LEARNING:
-            return self.journal.editor
+        if self.game.scene == Scene.BATTLE_LESSON:
+            return self.battle_lesson.editor
         if self.game.scene == Scene.CODE_EDITOR:
             return self.menu_editor
         if self.game.scene == Scene.BUILDER:
@@ -181,11 +178,6 @@ class App:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self.navigation_key = None
                 self.click(self.logical_point(event.pos))
-            elif (self.game.scene == Scene.LEARNING and self.journal.searching
-                  and not self.confirmation and event.type == pygame.TEXTINPUT):
-                self.journal.query = (self.journal.query + event.text)[:32]
-                self.journal.search_started_at = pygame.time.get_ticks()
-                self.journal.move_index(self.game, 0)
             elif event.type == pygame.KEYUP:
                 if event.key == self.moving_key:
                     self.moving_key = None
@@ -214,16 +206,16 @@ class App:
             self.editor.update_estimate(self.game, elapsed_ms)
         if self.game.scene == Scene.TUTORIAL and not self.confirmation:
             self.tutorial_elapsed += elapsed_ms
-        if self.game.scene == Scene.LEARNING and not self.confirmation:
-            self.journal.update_time(self.game, elapsed_ms)
+        if self.game.scene == Scene.BATTLE_LESSON and not self.confirmation:
+            self.battle_lesson.update_time(self.game, elapsed_ms)
         self.autosave()
-        audio_scene = self.journal_parent if self.game.scene == Scene.LEARNING else self.game.scene
+        audio_scene = Scene.BATTLE if self.game.scene == Scene.BATTLE_LESSON else self.game.scene
         won = self.game.result_won if audio_scene == Scene.RESULT else self.game.won_battle
         self.music.update(track_for(audio_scene, self.settings_parent, won, self.game.world.theme), elapsed_ms)
         logical = self.view.draw(self)
         window = pygame.display.get_surface()
         viewport = self.viewport()
-        if self.active_editor.active or (self.game.scene == Scene.LEARNING and self.journal.searching):
+        if self.active_editor.active:
             x, y = self.view.editor_caret
             pygame.key.set_text_input_rect(pygame.Rect(
                 viewport.x + x * viewport.width // LOGICAL_SIZE[0],
@@ -242,8 +234,8 @@ class App:
         scene = self.game.scene
         if scene in NAVIGATION_SCENES:
             return (scene,)
-        if scene == Scene.LEARNING and not self.journal.searching and self.journal.page in (Page.INDEX, Page.QUESTION):
-            return (scene, self.journal.page)
+        if scene == Scene.BATTLE_LESSON and self.battle_lesson.page == Page.QUESTION:
+            return (scene, self.battle_lesson.page)
         return None
 
     def update_navigation(self, elapsed_ms: int) -> None:
@@ -313,15 +305,13 @@ class App:
             self.switch(Scene.PAUSE, self.pause_index(Scene.CODE_EDITOR))
         elif self.game.scene == Scene.BATTLE and key == pygame.K_F4 and not editor.composition:
             self.open_matchups()
-        elif self.game.scene == Scene.LEARNING and key in (
+        elif self.game.scene == Scene.BATTLE_LESSON and key in (
             pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
         ):
             if key == pygame.K_ESCAPE:
-                self.journal.index_page()
+                self.retreat_from_lesson()
             elif not editor.composition:
                 self.editor_shortcut(key)
-        elif self.game.scene == Scene.BATTLE and key == pygame.K_F1 and not editor.composition:
-            self.open_journal()
         else:
             editor.key(key, modifiers, self.game)
 
@@ -359,79 +349,38 @@ class App:
                 editor.dragging = False
 
     def editor_shortcut(self, key: int) -> None:
-        if self.game.scene == Scene.LEARNING:
+        if self.game.scene == Scene.BATTLE_LESSON:
             if key == pygame.K_F1:
-                self.journal.hint(self.game)
+                self.battle_lesson.hint(self.game)
             elif key == pygame.K_F2:
-                self.journal.hint(self.game, -1)
+                self.battle_lesson.hint(self.game, -1)
             elif key == pygame.K_F5:
-                self.journal.submit(self.game)
+                self.battle_lesson.submit(self.game)
         else:
             self.editor.shortcut(key, self.game)
 
-    def open_journal(self) -> None:
-        self.journal_parent = self.game.scene
-        self.journal_selection = self.selection
-        self.journal_return_to_editor = self.editor.active
-        if self.editor.active:
-            self.editor.close()
-        self.journal.index_page()
-        self.switch(Scene.LEARNING)
+    def retreat_from_lesson(self) -> None:
+        self.battle_lesson.editor.close()
+        self.game.leave_battle_lesson()
+        self.switch(Scene.FIELD)
 
-    def close_journal(self) -> None:
-        self.journal.index_page()
-        self.switch(self.journal_parent, self.journal_selection)
-        if self.journal_return_to_editor:
-            self.editor.start()
-
-    def journal_key(self, key: int) -> None:
-        journal = self.journal
-        if journal.searching:
-            if key == pygame.K_BACKSPACE:
-                journal.query = journal.query[:-1]
-                journal.search_started_at = pygame.time.get_ticks()
-                journal.move_index(self.game, 0)
-            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE):
-                journal.searching = False
-                pygame.key.stop_text_input()
-            return
+    def battle_lesson_key(self, key: int) -> None:
+        lesson = self.battle_lesson
         if key == pygame.K_ESCAPE:
-            if journal.page == Page.INDEX:
-                self.close_journal()
-            else:
-                journal.index_page()
+            self.retreat_from_lesson()
+            return
+        if lesson.page == Page.SUCCESS:
+            if key in CONFIRM_KEYS:
+                self.switch(Scene.BATTLE)
             return
         _, vertical = DIRECTION.get(key, (0, 0))
-        if journal.page == Page.INDEX:
-            if vertical:
-                journal.move_index(self.game, vertical)
-            elif key in CONFIRM_KEYS or key == pygame.K_r:
-                journal.open_lesson(self.game, review=key == pygame.K_r)
-            elif key == pygame.K_SLASH:
-                journal.searching = True
-                journal.search_started_at = pygame.time.get_ticks()
-                journal.query = ""
-                journal.move_index(self.game, 0)
-                pygame.key.start_text_input()
-            elif key == pygame.K_f and journal.index in journal.entries(self.game):
-                topic = self.game.learning.topics[journal.lesson.id]
-                topic.favorite = not topic.favorite
-                journal.move_index(self.game, 0)
-            elif key == pygame.K_TAB:
-                journal.favorites_only = not journal.favorites_only
-                journal.move_index(self.game, 0)
-            elif (key == pygame.K_t and self.journal_parent == Scene.FIELD and self.game.world == self.game.home
-                  and self.game.won_battle and self.game.learning.level):
-                self.close_journal()
-                if self.game.begin_practice():
-                    self.selection = 0
-                    self.editor.reset()
-        elif journal.page == Page.QUESTION and vertical:
-            journal.choice = (journal.choice + vertical) % len(journal.lesson.questions[self.game.learning.topics[journal.lesson.id].step - 1].options)
+        if lesson.page == Page.QUESTION and vertical:
+            step = self.game.learning.topics[lesson.lesson.id].step
+            lesson.choice = (lesson.choice + vertical) % len(lesson.lesson.questions[step - 1].options)
         elif key == pygame.K_F1:
-            journal.hint(self.game)
-        elif key in CONFIRM_KEYS or key == pygame.K_F5 and journal.page == Page.SAMPLE:
-            journal.advance(self.game)
+            lesson.hint(self.game)
+        elif key in CONFIRM_KEYS or (key == pygame.K_F5 and lesson.page == Page.SAMPLE):
+            lesson.advance(self.game)
 
     def switch(self, scene: Scene, selection: int = 0) -> None:
         self.game.scene = scene
@@ -446,14 +395,17 @@ class App:
         self.game.move(*DIRECTION[key])
         if self.game.field_message:
             self.notice = self.game.field_message
-        if self.game.scene == Scene.BATTLE:
+        if self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON):
             self.selection = 0
             self.moving_key = None
             self.editor.reset()
+            if self.game.scene == Scene.BATTLE_LESSON:
+                self.battle_lesson.start(self.game)
 
     def checkpoint(self) -> tuple:
         game = self.game
-        return game.world.id, game.won_battle, game.learning.level, game.adventure.to_json()
+        steps = tuple(topic.step for topic in game.learning.topics.values())
+        return game.world.id, game.won_battle, steps, game.adventure.to_json()
 
     def autosave(self) -> None:
         if self.game.scene != Scene.FIELD or self.confirmation:
@@ -514,12 +466,10 @@ class App:
         elif self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
             self.developer_parent = scene
             self.switch(Scene.DEVELOPER)
-        elif scene == Scene.LEARNING:
-            self.journal_key(key)
+        elif scene == Scene.BATTLE_LESSON:
+            self.battle_lesson_key(key)
         elif scene == Scene.BUILDER:
             self.builder_key(key)
-        elif key == pygame.K_g and scene in (Scene.FIELD, Scene.BATTLE):
-            self.open_journal()
         elif scene == Scene.BATTLE and key == pygame.K_F4:
             self.open_matchups()
         elif scene == Scene.BATTLE and key == pygame.K_h:
@@ -549,8 +499,6 @@ class App:
                     return
                 self.dialogue_page = 0
                 self.game.advance_dialogue()
-                if self.game.scene == Scene.FIELD and self.game.learning.level == 0:
-                    self.open_journal()
         elif scene == Scene.RESULT:
             if key in CONFIRM_KEYS:
                 self.game.leave_result()
@@ -626,16 +574,11 @@ class App:
         if self.game.scene == Scene.BUILDER and target.index is not None:
             self.builder.select(target.index, self.game.learning.level)
             return
-        if self.game.scene == Scene.LEARNING:
-            if self.journal.searching and (target.index is not None or target.key not in (pygame.K_RETURN, pygame.K_ESCAPE)):
-                self.journal_key(pygame.K_RETURN)
-            if target.index is not None:
-                if self.journal.page == Page.INDEX:
-                    self.journal.index = target.index
-                else:
-                    self.journal.choice = target.index
-        elif target.index is not None:
-            self.selection = target.index
+        if target.index is not None:
+            if self.game.scene == Scene.BATTLE_LESSON:
+                self.battle_lesson.choice = target.index
+            else:
+                self.selection = target.index
 
         if self.active_editor.active:
             self.editor_key(target.key, 0)
@@ -721,7 +664,7 @@ class App:
         match self.selection:
             case 0:
                 self.game.new_game()
-                self.journal.reset()
+                self.battle_lesson.reset()
                 self.editor.reset()
                 self.last_checkpoint = self.checkpoint()
                 self.opening_page = 0
@@ -736,7 +679,7 @@ class App:
                 except (OSError, StorageError) as error:
                     self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を読み込めませんでした。"
                 else:
-                    self.journal.reset()
+                    self.battle_lesson.reset()
                     self.last_checkpoint = self.checkpoint()
                     if recovered:
                         self.notice = "バックアップから旅の記録を復元しました。"
@@ -755,8 +698,8 @@ class App:
 
     def editor_guides(self) -> tuple[GuideCard, ...]:
         scene = self.game.scene
-        if scene == Scene.LEARNING and self.journal.page == Page.CODE:
-            first = LESSON_BASICS.get(self.journal.lesson.id)
+        if scene == Scene.BATTLE_LESSON and self.battle_lesson.page == Page.CODE:
+            first = LESSON_BASICS.get(self.battle_lesson.lesson.id)
             return (first, *EXAM_GUIDES) if first else EXAM_GUIDES
         return SCENE_GUIDES.get(scene, ())
 
@@ -827,7 +770,7 @@ class App:
         match self.selection:
             case 0 | 1 | 2 | 3:
                 game.prepare_developer_stage((game.home.id, *CHAPTER_AREAS)[self.selection])
-                self.journal.reset()
+                self.battle_lesson.reset()
                 self.switch(Scene.FIELD)
                 self.notice = f"{game.chapter}の開始地点に移動しました。"
             case 4:

@@ -43,7 +43,7 @@ class Builder:
         if level >= MISSIONS[index].level:
             self.editor.start(load_saved=False)
         else:
-            self.editor.message = "左の案内にあるレッスンに、魔導書で合格しましょう。"
+            self.editor.message = "対応する章の最初の敵と戦い、チュートリアルを終えましょう。"
         return True
 
     def finish_edit(self) -> bool:
@@ -91,7 +91,7 @@ class Builder:
         modules = self.project.modules
         if export and any(module.accepted is None or level < mission.level for module, mission in zip(modules, MISSIONS)):
             self.editor.clear_result()
-            self.editor.message = "3つの制作ミッションに合格すると書き出せます。"
+            self.editor.message = f"{len(MISSIONS)}つの制作ミッションに合格すると書き出せます。"
             return None
         sources = self.sources(level)
         reports = verify(tuple(enumerate(sources)), preview=True, level=len(LEARNING_STEPS))

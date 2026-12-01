@@ -1,5 +1,6 @@
 """制作モードのテスト、保存、実際の独立起動。"""
 
+import json
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -19,12 +20,16 @@ DAMAGE_WITH_IF = ("def damage(hp, amount):\n    if amount < 0:\n        amount =
                   "    remaining = hp - amount\n    if remaining < 0:\n        return 0\n    return remaining\n")
 RESULT = ('def battle_result(hero_hp, enemy_hp):\n    if hero_hp > 0 and enemy_hp <= 0:\n'
           '        return "victory"\n    if hero_hp <= 0:\n        return "defeat"\n    return "ongoing"\n')
+EXPERIENCE = ("def experience(current, wins):\n    for i in range(wins):\n"
+              "        current = current + 5\n    return current\n")
 
 
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT))), preview=True)
-    assert len(reports) == 4 and all(report.passed for report in reports)
-    assert "星の塔" in reports[-1].output and "冒険クリア" in reports[-1].output
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE))), preview=True)
+    assert len(reports) == 5 and all(report.passed for report in reports)
+    assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
+    unbounded = EXPERIENCE.replace("range(wins)", "range(1000)")
+    assert verify(((3, unbounded),))[0].error.kind == "実行制限"
     rejected = verify(((2, RESULT + "    import math\n"),))[0]
     assert rejected.error.kind == "使用不可"
     rejected = verify(((0, 'def title():\n    return str(5)\n'),))[0]
@@ -59,7 +64,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -75,6 +80,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
                 assert not app.confirmation and app.active_editor.active
             app.editor_key(pygame.K_F5, 0)
             assert app.builder.project.modules[index].accepted == source
+        app.builder.select(2, app.game.learning.level)
         edit("def battle_result(hero_hp, enemy_hp):\n    return")
         app.editor_key(pygame.K_F5, 0)
         assert app.active_editor.error is not None
@@ -95,13 +101,28 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("presentation.py").decode("utf-8") == TITLE
         assert archive.read("combat.py").decode("utf-8") == DAMAGE_WITH_IF
         assert archive.read("outcome.py").decode("utf-8") == RESULT
+        assert archive.read("experience.py").decode("utf-8") == EXPERIENCE
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
-    assert "星の塔" in run.stdout and "冒険クリア" in run.stdout
+    assert "星の塔" in run.stdout and "経験値 +5" in run.stdout and "冒険クリア" in run.stdout
     subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
                    capture_output=True, timeout=15, check=True)
     subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)
     run = subprocess.run([sys.executable, "-X", "utf8", "my-rpg.pyz"], cwd=extracted, input="2\n" * 10,
                          text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
     assert "ゲームオーバー" in run.stdout
+
+
+def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
+    store = Projects(tmp_path)
+    project = store.load()
+    project.update(0, TITLE, passed=True)
+    store.save(project)
+    old = json.loads(store.path.read_bytes())
+    old["modules"].pop()
+    store.path.write_text(json.dumps(old), encoding="utf-8")
+    restored = store.load()
+    assert restored.modules[0].accepted == TITLE
+    assert restored.modules[3].accepted is None
+    assert restored.modules[3].draft.startswith("def experience(")

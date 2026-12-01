@@ -23,7 +23,7 @@ class Entry:
         if self.element is not None and (level < self.level or self.element not in elements):
             return element_unlock_hint(self.element)
         if level < self.level:
-            return f"魔導書の「{LESSON_TITLES[self.level - 1]}」に合格すると使えます。"
+            return f"戦闘チュートリアルの「{LESSON_TITLES[self.level - 1]}」を終えると使えます。"
         return ""
 
 

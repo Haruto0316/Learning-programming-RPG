@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 
-LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"))
+LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
+                  ("第3章", "繰り返す魔法"))
 
 
 @dataclass(frozen=True)
@@ -58,9 +59,18 @@ MISSIONS = (
             "def / return / if / <= / \"文字\"",
             (((10, 3), "ongoing"), ((10, 0), "victory"), ((10, -2), "victory"),
              ((0, 3), "defeat"), ((-1, 10), "defeat"), ((0, 0), "defeat"))),
+    Mission("experience.py", "経験値を増やす", "experience", ("current", "wins"), 4,
+            ("current は今の経験値です。", "勝った回数 wins だけ、5ずつ足して",
+             "新しい経験値を返しましょう。"),
+            "def experience(current, wins):\n    return current\n",
+            ("for i in range(wins): で勝った回数だけ繰り返します。",
+             "繰り返しの中で current = current + 5 と書き、最後に current を返します。"),
+            "def / return / for / range() / +",
+            (((0, 1), 5), ((8, 3), 23), ((2, 0), 2), ((10, 4), 30))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "def damage(hp, amount):\n    return max(0, hp - max(0, amount))\n",
              'def battle_result(hero_hp, enemy_hp):\n    if hero_hp <= 0:\n        return "defeat"\n'
-             '    if enemy_hp <= 0:\n        return "victory"\n    return "ongoing"\n')
+             '    if enemy_hp <= 0:\n        return "victory"\n    return "ongoing"\n',
+             "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n")

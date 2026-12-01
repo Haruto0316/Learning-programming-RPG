@@ -1,4 +1,4 @@
-"""魔導書の閲覧、練習問題、実践・復習の進行を管理する。"""
+"""Run the introduction, practice, and exam in a chapter's first encounter."""
 
 from enum import Enum, auto
 
@@ -12,30 +12,24 @@ from ui.spell_input import SpellInput
 
 
 class Page(Enum):
-    INDEX = auto()
     SAMPLE = auto()
     QUESTION = auto()
     CODE = auto()
     SUCCESS = auto()
 
 
-class Journal:
+class BattleLesson:
     def __init__(self, lessons: tuple[Lesson, ...], storage: Storage) -> None:
         self.lessons = lessons
         self.editor = SpellInput(storage)
-        self.page = Page.INDEX
+        self.page = Page.SAMPLE
         self.index = 0
         self.choice = 0
-        self.review = False
         self.hint_level = 0
         self.highest_hint = 0
         self.feedback = ""
         self.sample_output = ""
-        self.query = ""
-        self.searching = False
-        self.search_started_at = 0
-        self.favorites_only = False
-        self.drafts: dict[tuple[str, bool], CodeBuffer] = {}
+        self.drafts: dict[str, CodeBuffer] = {}
 
     @property
     def lesson(self) -> Lesson:
@@ -43,85 +37,27 @@ class Journal:
 
     @property
     def task(self) -> Task:
-        return self.lesson.review if self.review else self.lesson.exam
+        return self.lesson.exam
 
     def reset(self) -> None:
         self.editor.reset()
         self.drafts.clear()
-        self.index = 0
-        self.query = ""
-        self.favorites_only = False
-        self.index_page()
 
-    def index_page(self) -> None:
-        self.editor.close()
-        self.page = Page.INDEX
-        self.feedback = ""
-        self.sample_output = ""
-        self.review = False
+    def start(self, game: Game) -> None:
+        assert game.battle is not None
+        self.index = game.battle.enemy.lesson - 1
+        self.choice = 0
+        self.feedback = self.sample_output = ""
         self.reset_hints()
-        self.searching = False
-
-    def entries(self, game: Game) -> tuple[int, ...]:
-        query = self.query.casefold().strip()
-        return tuple(
-            index for index, lesson in enumerate(self.lessons)
-            if (query in f"{lesson.title} {lesson.category} {lesson.goal}".casefold()
-                or any(query in reference.code.casefold() for reference in lesson.references))
-            and (not self.favorites_only or game.learning.topics[lesson.id].favorite)
-        )
-
-    def move_index(self, game: Game, offset: int) -> None:
-        entries = self.entries(game)
-        if entries:
-            if self.index in entries:
-                self.index = entries[(entries.index(self.index) + offset) % len(entries)]
-            else:
-                self.index = entries[0]
-
-    def recommended(self, game: Game) -> str:
-        available = [lesson for lesson in self.lessons if game.learning.available(lesson, game.met_npc, game.adventure.defeated)]
-        if not available:
-            return "次の目標  ミラに話しかける"
-        for lesson in available:
-            if not game.learning.topics[lesson.id].learned:
-                return f"次の目標  {lesson.title}"
-        for lesson in reversed(available):
-            if not game.learning.topics[lesson.id].applied:
-                return f"次の目標  {lesson.title}の魔法を戦闘で使う"
-        weakest = max(available, key=lambda lesson: (
-            not game.learning.topics[lesson.id].reviewed,
-            game.learning.topics[lesson.id].attempts - game.learning.topics[lesson.id].correct,
-        ))
-        return f"おすすめの復習  {weakest.title}"
-
-    def open_lesson(self, game: Game, *, review: bool = False) -> None:
-        if self.index not in self.entries(game):
-            return
-        lesson = self.lesson
-        topic = game.learning.topics[lesson.id]
-        if not game.learning.available(lesson, game.met_npc, game.adventure.defeated):
-            self.feedback = lesson.requirements
-            return
-        if review and not topic.learned:
-            self.feedback = "レッスンに合格すると復習できます。"
-            return
-        self.reset_hints()
-        self.feedback = ""
-        if topic.learned:
-            self.review = True
+        step = game.learning.topics[self.lesson.id].step
+        if step == EXAM_STEP:
             self.open_code()
-        elif topic.step == EXAM_STEP:
-            self.open_code()
-        elif topic.step:
-            self.page = Page.QUESTION
-            self.choice = 0
         else:
-            self.page = Page.SAMPLE
+            self.page = Page.QUESTION if step else Page.SAMPLE
 
     def open_code(self) -> None:
         self.page = Page.CODE
-        self.editor.code = self.drafts.setdefault((self.lesson.id, self.review), CodeBuffer())
+        self.editor.code = self.drafts.setdefault(self.lesson.id, CodeBuffer())
         self.editor.clear_result()
         self.editor.start(load_saved=False)
 
@@ -162,8 +98,6 @@ class Journal:
             self.feedback = "正解です。"
             if topic.step == EXAM_STEP:
                 self.open_code()
-        elif self.page == Page.SUCCESS:
-            self.index_page()
 
     def submit(self, game: Game) -> None:
         cases = (WATER_NAME, FIRE_NAME) if self.task.match_weakness else (FIRE_NAME,)
@@ -180,11 +114,8 @@ class Journal:
             if mismatch:
                 self.editor.message = mismatch
             return
-        if self.review:
-            topic.reviewed = True
-        else:
-            topic.step = COMPLETED_STEP
-        self.feedback = "復習に合格しました。" if self.review else "合格しました。戦闘で新しい詠唱が使えます。"
+        topic.step = COMPLETED_STEP
+        self.feedback = "合格しました。覚えたコードを、この敵との戦闘で使いましょう。"
         self.editor.close()
         self.page = Page.SUCCESS
 

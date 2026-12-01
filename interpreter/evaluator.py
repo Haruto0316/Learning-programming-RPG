@@ -91,7 +91,7 @@ class Evaluator:
         self.spells: list[Spell] = []
         self.level = level
         self.enemy_element = enemy_element
-        # None は魔導書など、練習用の属性を使う評価。
+        # None はチュートリアルなど、練習用の属性を使う評価。
         self.enemy_analyzed = enemy_analyzed
         self.analyzes_enemy = False
         self.elements = elements if elements is not None else ELEMENTS if level >= 3 else (FIRE_NAME,)
@@ -225,7 +225,7 @@ class Evaluator:
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
             lesson = LESSON_TITLES[level - 1]
-            fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "Gキーで魔導書を開き、レッスンを確認します。")
+            fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "マップの「学」の印にいる敵と練習します。")
 
     def value(self, node: ast.expr) -> Value:
         self.tick(node)

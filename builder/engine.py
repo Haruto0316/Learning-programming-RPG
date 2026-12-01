@@ -7,7 +7,7 @@ from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
 from builder.runtime import ENEMY_HP, HERO_HP, advance
-from interpreter.evaluator import Diagnostic, Evaluator, Rejected, Value, fail, read_source
+from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
 
@@ -15,7 +15,7 @@ ALLOWED = (
     ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.If, ast.Assign, ast.Name,
     ast.Load, ast.Store, ast.Constant, ast.Call, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
     ast.FloorDiv, ast.Mod, ast.UnaryOp, ast.UAdd, ast.USub, ast.Not,
-    ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.BoolOp, ast.And, ast.Or,
+    ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.BoolOp, ast.And, ast.Or, ast.For,
 )
 FUNCTIONS = {"min": min, "max": max}
 
@@ -34,15 +34,25 @@ class ProjectEvaluator(Evaluator):
                 or function.decorator_list or function.returns or function.type_params
                 or any(arg.annotation for arg in args.args)):
             fail("関数の書き方", function, f"1行目を def {mission.signature}: にします。", "最初から入っていたコードと同じ名前・かっこにしましょう。")
+        loop_ranges = set()
+        for loop in (node for node in ast.walk(tree) if isinstance(node, ast.For)):
+            self.require(4, loop)
+            match loop:
+                case ast.For(target=ast.Name(), iter=ast.Call(func=ast.Name(id="range"), keywords=[]), orelse=[]):
+                    loop_ranges.add(loop.iter)
+                case _:
+                    self.unsupported(loop)
         for node in ast.walk(tree):
             if not isinstance(node, ALLOWED):
                 self.unsupported(node)
-            if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS):
+            if isinstance(node, ast.Call) and node not in loop_ranges and (
+                not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS
+            ):
                 self.unsupported(node)
             if isinstance(node, ast.Assign) and (len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name)):
                 self.unsupported(node)
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
-                    isinstance(node.ctx, ast.Store) and node.id in FUNCTIONS):
+                    isinstance(node.ctx, ast.Store) and (node.id in FUNCTIONS or node.id == "range")):
                 self.unsupported(node)
             if isinstance(node, (ast.If, ast.Compare, ast.BoolOp, ast.Not)) or (
                 isinstance(node, ast.Constant) and type(node.value) is bool
@@ -55,6 +65,7 @@ class ProjectEvaluator(Evaluator):
 
     def invoke(self, *inputs: int) -> Value:
         self.values = dict(zip(self.parameters, inputs))
+        self.iterations = 0
         found, value = self.return_value(self.function.body)
         if not found:
             fail("答えがありません", self.function, "return の後ろに答えを書きます。", "if の条件に合わないときも、答えが出るか確認しましょう。")
@@ -69,6 +80,15 @@ class ProjectEvaluator(Evaluator):
                 found, value = self.return_value(statement.body if self.value(statement.test) else statement.orelse)
                 if found:
                     return True, value
+            elif isinstance(statement, ast.For):
+                for number in self.numbers(statement.iter.args, statement):
+                    self.iterations += 1
+                    if self.iterations > LOOP_LIMIT:
+                        fail("実行制限", statement, "繰り返しは合計64回までです。", "range() に渡す回数を減らしてください。")
+                    self.values[statement.target.id] = number
+                    found, value = self.return_value(statement.body)
+                    if found:
+                        return True, value
             else:
                 super().statements([statement])
         return False, None
@@ -91,7 +111,7 @@ class ProjectEvaluator(Evaluator):
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
             _, lesson = LEARNING_STEPS[level - 1]
-            fail("未習得", node, "この書き方はまだ使えません。", f"魔導書の「{lesson}」に合格しましょう。")
+            fail("未習得", node, "この書き方はまだ使えません。", f"戦闘チュートリアルの「{lesson}」を終えましょう。")
 
 
 @dataclass(frozen=True)
@@ -131,7 +151,7 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome = tuple(
+    title, damage, outcome, experience = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
@@ -143,6 +163,7 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
                 break
             lines.append(f"{'防御' if guarding else '攻撃'}  自分 {hero} ／ スライム {enemy}")
         else:
+            lines.append(f"経験値 +{experience(0, 1)}")
             lines.append("スライムを倒した。冒険クリア！")
             return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:

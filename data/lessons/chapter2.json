@@ -18,7 +18,7 @@
       "if、elif の条件は上から調べます。最初に当てはまった条件の内側だけが動きます。else は残りの場合です。",
       "行の先頭の空白をインデントと呼びます。空白4つを使って条件の内側と外側を分けます。",
       "== は等しいかを比べます。比べた結果は bool 型の True または False です。",
-      "戦闘では print(enemy) の実行後に enemy.element を読めます。魔導書の練習では例の属性が入っています。"
+      "戦闘では print(enemy) の実行後に enemy.element を読めます。この練習には例の属性が入っています。"
     ],
     "sample": "if enemy.element == \"water\":\n    print(\"water\")\nelse:\n    print(\"fire\")",
     "sample_output": "water\n",

@@ -12,7 +12,7 @@ def advance(hero, enemy, guarding, damage, battle_result):
     return hero, enemy, battle_result(hero, enemy)
 
 
-def play(title, damage, battle_result):
+def play(title, damage, battle_result, experience):
     print(title())
     print("森でスライムが現れた！")
     hero, enemy = HERO_HP, ENEMY_HP
@@ -29,4 +29,8 @@ def play(title, damage, battle_result):
             print("1、2、0のいずれかを入力してください。")
             continue
         hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result)
-    print("スライムを倒した。冒険クリア！" if state == "victory" else "力尽きた。ゲームオーバー。")
+    if state == "victory":
+        print(f"経験値 +{experience(0, 1)}")
+        print("スライムを倒した。冒険クリア！")
+    else:
+        print("力尽きた。ゲームオーバー。")

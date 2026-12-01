@@ -135,3 +135,14 @@ def battle_result(hero_hp, enemy_hp):
         return "victory"
     return "ongoing"
 ```
+
+### 課題4 `experience.py`
+
+勝った回数だけ5を足して、新しい経験値を返します。
+
+```python
+def experience(current, wins):
+    for i in range(wins):
+        current = current + 5
+    return current
+```
