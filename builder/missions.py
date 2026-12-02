@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
-                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"))
+                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"))
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,16 @@ MISSIONS = (
              "あれば items[name]、なければ0を返します。"),
             "def / return / dict / in / [鍵]",
             ((("herb",), 2), (("key",), 1), (("potion",), 0), (("",), 0))),
+    Mission("recovery.py", "薬草で回復する", "heal", ("hp", "amount", "maximum"), 6,
+            ("今のHP（hp）に回復量を足します。",
+             "最大HP（maximum）まで回復できます。",
+             "回復量（amount）がマイナスなら0です。"),
+            "def heal(hp, amount, maximum):\n    return hp\n",
+            ("max(0, amount) で回復量を0以上にします。",
+             "回復したHPと maximum の小さい方を返します。",
+             "HPが17、回復量が8、最大HPが20なら、答えは20です。"),
+            "def / return / + / min() / max()",
+            (((8, 5, 20), 13), ((17, 8, 20), 20), ((9, -4, 20), 9), ((8, 8, 12), 12), ((20, 8, 20), 20))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -82,4 +92,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              'def battle_result(hero_hp, enemy_hp):\n    if hero_hp <= 0:\n        return "defeat"\n'
              '    if enemy_hp <= 0:\n        return "victory"\n    return "ongoing"\n',
              "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n",
-             'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n')
+             'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n',
+             "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n")

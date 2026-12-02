@@ -712,19 +712,19 @@ class View:
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
         self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
         for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, 177 + 41 * index, 286, 38)
+            box = pygame.Rect(132, 175 + 37 * index, 286, 35)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
-            self.code_text(mission.filename, 149, box.top + 5, 17, GOLD if current else INK)
+            self.code_text(mission.filename, 149, box.top + 3, 17, GOLD if current else INK)
             status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 21, 15, MUTED)
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 19, 14, MUTED)
 
         mission = MISSIONS[builder.index]
-        self.text(mission.label, 134, 386, 20, GOLD)
-        self.text(f"おすすめの進み具合  {mission.recommendation}", 134, 417, 16, TEAL)
-        self.text(f"先に「{mission.lesson}」に合格", 134, 442, 15, MUTED)
-        y = 475
+        self.text(mission.label, 134, 408, 20, GOLD)
+        self.text(f"おすすめの進み具合  {mission.recommendation}", 134, 438, 16, TEAL)
+        self.text(f"先に「{mission.lesson}」に合格", 134, 460, 15, MUTED)
+        y = 488
         for line in mission.task:
             self.text(line, 134, y, 16)
             y += 24

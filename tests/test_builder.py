@@ -26,12 +26,20 @@ EXPERIENCE = ("def experience(current, wins):\n    for i in range(wins):\n"
 INVENTORY = ('def item_count(name):\n    items = {"herb": 2, "key": 1}\n'
              '    if name in items:\n        return items[name]\n    return 0\n')
 
+RECOVERY = ("def heal(hp, amount, maximum):\n"
+            "    after = hp + max(0, amount)\n"
+            "    return min(after, maximum)\n")
+
 
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY))), preview=True)
-    assert len(reports) == 6 and all(report.passed for report in reports)
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY))), preview=True)
+    assert len(reports) == 7 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
+    assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
+    uncapped = RECOVERY.replace("min(after, maximum)", "after")
+    failed = verify(((5, uncapped),), level=6)[0]
+    assert failed.error.kind == "テスト不合格" and "heal(17, 8, 20)" in failed.output
     unbounded = EXPERIENCE.replace("range(wins)", "range(1000)")
     assert verify(((3, unbounded),))[0].error.kind == "実行制限"
     rejected = verify(((2, RESULT + "    import math\n"),))[0]
@@ -55,6 +63,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.game.scene == Scene.BUILDER and not app.active_editor.active
         app.key(pygame.K_F7)
         assert "名前のない冒険" in app.active_editor.output
+        app.builder.select(5, 5)
+        assert app.builder.index == 5 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -68,7 +78,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -107,11 +117,13 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("outcome.py").decode("utf-8") == RESULT
         assert archive.read("experience.py").decode("utf-8") == EXPERIENCE
         assert archive.read("inventory.py").decode("utf-8") == INVENTORY
+        assert archive.read("recovery.py").decode("utf-8") == RECOVERY
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
     assert "星の塔" in run.stdout and "経験値 +5" in run.stdout and "冒険クリア" in run.stdout
-    assert "薬草を1個使った" in run.stdout and "薬草 1個" in run.stdout
+    assert "薬草を1個使った。HPが2回復した。" in run.stdout
+    assert "あなた HP 20 / スライム HP 12 / 薬草 1個" in run.stdout
     subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
                    capture_output=True, timeout=15, check=True)
     subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)
@@ -132,6 +144,7 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[0].accepted == TITLE
     assert restored.modules[3].accepted is None
     assert restored.modules[3].draft.startswith("def experience(")
+    assert restored.modules[5].draft.startswith("def heal(")
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

@@ -2,6 +2,7 @@
 
 HERO_HP = 20
 ENEMY_HP = 12
+HERB_HEALING = 8
 
 
 def advance(hero, enemy, guarding, damage, battle_result):
@@ -12,7 +13,13 @@ def advance(hero, enemy, guarding, damage, battle_result):
     return hero, enemy, battle_result(hero, enemy)
 
 
-def play(title, damage, battle_result, experience, item_count):
+def use_herb(hero, herbs, heal):
+    if herbs <= 0:
+        return hero, herbs
+    return heal(hero, HERB_HEALING, HERO_HP), herbs - 1
+
+
+def play(title, damage, battle_result, experience, item_count, heal):
     print(title())
     print("森でスライムが現れた！")
     hero, enemy = HERO_HP, ENEMY_HP
@@ -27,9 +34,9 @@ def play(title, damage, battle_result, experience, item_count):
         if command == "0":
             return
         if command == "3" and herbs:
-            hero = min(HERO_HP, hero + 8)
-            herbs -= 1
-            print("薬草を1個使った。")
+            before = hero
+            hero, herbs = use_herb(hero, herbs, heal)
+            print(f"薬草を1個使った。HPが{hero - before}回復した。")
             continue
         if command == "3":
             print("薬草がありません。")

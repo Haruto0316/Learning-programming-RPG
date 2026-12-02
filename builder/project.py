@@ -17,11 +17,12 @@ from combat import damage
 from outcome import battle_result
 from experience import experience
 from inventory import item_count
+from recovery import heal
 from runtime import play
 
 
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count)
+    play(title, damage, battle_result, experience, item_count, heal)
 """
 
 
@@ -143,7 +144,8 @@ from experience import experience
 from inventory import item_count
 from outcome import battle_result
 from presentation import title
-from runtime import advance
+from recovery import heal
+from runtime import advance, use_herb
 
 
 class GameTests(unittest.TestCase):
@@ -153,14 +155,20 @@ class GameTests(unittest.TestCase):
 
     def test_rules(self):
         for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
-                                (experience, {MISSIONS[3].cases!r}), (item_count, {MISSIONS[4].cases!r})):
+                                (experience, {MISSIONS[3].cases!r}), (item_count, {MISSIONS[4].cases!r}),
+                                (heal, {MISSIONS[5].cases!r})):
             for inputs, expected in cases:
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)
 
     def test_battle(self):
-        hero, enemy = 20, 12
-        for guarding in (True, False, False):
-            hero, enemy, result = advance(hero, enemy, guarding, damage, battle_result)
-        self.assertEqual((hero, enemy, result), (14, 0, "victory"))
+        hero, enemy, result = advance(20, 12, True, damage, battle_result)
+        self.assertEqual((hero, enemy, result), (18, 12, "ongoing"))
+        hero, herbs = use_herb(hero, item_count("herb"), heal)
+        self.assertEqual((hero, herbs), (20, 1))
+        self.assertEqual(use_herb(8, 1, heal), (16, 0))
+        self.assertEqual(use_herb(8, 0, heal), (8, 0))
+        for _ in range(2):
+            hero, enemy, result = advance(hero, enemy, False, damage, battle_result)
+        self.assertEqual((hero, enemy, result), (16, 0, "victory"))
 """

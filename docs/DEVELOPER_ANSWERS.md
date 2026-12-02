@@ -205,3 +205,13 @@ def item_count(name):
         return items[name]
     return 0
 ```
+
+### 課題6 `recovery.py`
+
+HPが17のときに8回復しても、最大HPが20なら答えは20です。回復量がマイナスのときは0を使います。
+
+```python
+def heal(hp, amount, maximum):
+    after = hp + max(0, amount)
+    return min(after, maximum)
+```
