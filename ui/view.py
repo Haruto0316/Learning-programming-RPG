@@ -130,6 +130,13 @@ WIND_BIRD = (
 )
 
 
+GARDEN_SPIRIT = (
+    "...oo..oo.....", "..oggo.ogo....", "..ogogoogo....", "...oggggo..oo.",
+    "..ogwgwgogoogo", ".oggggggggggo.", "oggggogggggo..", ".oooggggggo...",
+    "...oggooggo..", "...ooo..ooo...",
+)
+
+
 def japanese_font() -> str | None:
     fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     for name in ("BIZ-UDGothicR.ttc", "msgothic.ttc", "YuGothM.ttc"):
@@ -181,6 +188,7 @@ class View:
             "workshop": pygame.transform.scale_by(sprite(GOLEM, "#dd9160"), 12),
             "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
             "tower": pygame.transform.scale_by(sprite(WIND_BIRD, "#b3a5e1"), 12),
+            "garden": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 12),
         }
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
@@ -347,6 +355,7 @@ class View:
             "archive": ("#514636", "#574a3c"), "ice": ("#41637e", "#486d87"),
             "grove": ("#274e3c", "#2f5a43"), "workshop": ("#523d42", "#60464a"),
             "canal": ("#405a60", "#4c6567"), "forge": ("#624838", "#705441"), "tower": ("#424263", "#494966"),
+            "garden": ("#254944", "#28514a"),
         }
         barriers = {
             "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
@@ -355,6 +364,7 @@ class View:
             "workshop": ("#372931", "#a66950", "#dd9e66"),
             "canal": ("#263e43", "#597277", "#92aaa6"),
             "forge": ("#442e2d", "#93624b", "#dda875"), "tower": ("#282641", "#69628c", "#a6a2c8"),
+            "garden": ("#293c37", "#526b53", "#d0aa69"),
         }
         grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
         base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
@@ -392,6 +402,10 @@ class View:
                     pygame.draw.rect(board, "#927552", (left, top + 3, TILE, TILE - 6))
                     for plank in (9, 20, 31):
                         pygame.draw.line(board, "#654f42", (left, top + plank), (left + TILE, top + plank), 2)
+                elif world.theme == "garden" and (x * 3 + y) % 5 == 0:
+                    star_x, star_y = left + 21, top + 23
+                    pygame.draw.line(board, "#bdae73", (star_x - 4, star_y), (star_x + 4, star_y))
+                    pygame.draw.line(board, "#bdae73", (star_x, star_y - 4), (star_x, star_y + 4))
                 elif world.theme == "tower":
                     pygame.draw.line(board, "#6e6b8e", (left + 5, top + 35), (left + 38, top + 6), 1)
                 elif world.theme in ("archive", "workshop", "canal", "forge"):
@@ -535,6 +549,11 @@ class View:
             target = enemy_x, floor - enemy.get_height() // 2
             if kind in ("counter", "block"):
                 target = hero_x, source[1]
+            elif kind == "summon":
+                spirit = self.small_battle_sprites["garden"]
+                rise = round(12 * scale * (1 - progress))
+                target = (source[0] + round(25 * scale), floor - spirit.get_height() // 2 + rise)
+                self.surface.blit(spirit, spirit.get_rect(center=target))
             draw_effect(self.surface, kind, progress, source, target, scale)
 
     def battle(self, app: "App") -> None:

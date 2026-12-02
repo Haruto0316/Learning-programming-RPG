@@ -125,3 +125,35 @@ def test_syntax_error_explains_the_missing_delimiter():
     assert response.error.kind == "SyntaxError" and response.error.line == 2
     assert "閉じる括弧" in response.error.message
     assert response.output == ""
+
+
+def test_class_instances_inherit_constructor_and_override_methods():
+    source = """class Fox:
+    def __init__(self, power):
+        self.power = power
+    def strike(self):
+        return self.power
+class StarFox(Fox):
+    def strike(self):
+        return self.power + 4
+a = Fox(10)
+b = StarFox(13)
+a.power = 8
+print(a.strike())
+print(b.power)
+cast("wind", b.strike())"""
+    assert evaluate(source, 6).error.kind == "未習得"
+    result = execute(source, 7)
+    assert result.error is None and result.output == "8\n13\n"
+    assert result.spell.damage == 17 and result.spell.element == "wind" and result.spell_level == 7
+    assert {"field", "field_read", "constructor", "method", "inheritance", "instances"} <= set(result.features)
+
+
+def test_class_scope_keeps_fields_and_methods_in_the_game_instance():
+    source = "class Fox:\n    pass\nfox = Fox()\n"
+    assert evaluate(source + "print(fox.power)", 7).error.kind == "AttributeError"
+    assert evaluate(source + "print((1).real)", 7).error.kind == "TypeError"
+    assert evaluate(source + "fox.power = [1]", 7).error.kind == "TypeError"
+    assert evaluate("class Fox:\n    def call():\n        return 1", 7).error.kind == "TypeError"
+    recursion = "class Fox:\n    def call(self):\n        return self.call()\nFox().call()"
+    assert evaluate(recursion, 7).error.kind == "実行制限"

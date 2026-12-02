@@ -127,6 +127,7 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         world_id == "canal-town" and ("frost" not in adventure.defeated or learning.level < 3) or
         world_id == "forge-town" and ("spell-vault" not in adventure.defeated or learning.level < 5) or
         world_id == "wind-tower" and ("spell-vault" not in adventure.defeated or learning.level < 5) or
+        world_id == "familiar-garden" and ("wind-tower" not in adventure.defeated or learning.level < 6) or
         world_id == "spell-vault" and ("loop-grove" not in adventure.defeated or learning.level < 4)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure

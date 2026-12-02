@@ -1,0 +1,96 @@
+[
+  {
+    "id": "classes",
+    "title": "生命の創造",
+    "category": "第6章 · クラスと召喚獣",
+    "goal": "同じ設計図から、値の違う召喚獣を作る",
+    "requirements": "第5章をクリアし、「魔法の創造」に合格する",
+    "prerequisite": "functions",
+    "required_clear": "wind-tower",
+    "level": 7,
+    "notes": [
+      "class は、召喚獣を作るための設計図です。Fox(6) と書くと、設計図から1体の召喚獣を作れます。",
+      "__init__ は、作った直後に動く最初の設定です。self は今作っているその1体です。",
+      "self.power = power は、その1体に威力を覚えさせます。fox.power で、覚えた威力を読めます。",
+      "クラスの中の関数をメソッドと呼びます。class WindFox(Fox): と書くと、Fox の設定やメソッドを引き継げます。"
+    ],
+    "sample": "class Fox:\n    def __init__(self, power):\n        self.power = power\nfox = Fox(6)\nprint(fox.power)",
+    "sample_output": "6\n",
+    "references": [
+      {
+        "code": "class Fox:",
+        "description": "召喚獣の設計図を作ります。"
+      },
+      {
+        "code": "def __init__(self, power):",
+        "description": "生まれた1体に初期の値を入れます。"
+      },
+      {
+        "code": "self.power = power",
+        "description": "その1体に威力を覚えさせます。"
+      },
+      {
+        "code": "fox = Fox(6)",
+        "description": "威力が6の実体を作ります。"
+      },
+      {
+        "code": "print(fox.power)",
+        "description": "その1体が覚えた威力を表示します。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "Fox(6) を実行すると、何が作られますか？",
+        "context": "class Fox:\n    def __init__(self, power):\n        self.power = power\nfox = Fox(6)",
+        "options": [
+          "召喚獣の設計図",
+          "威力が6の召喚獣",
+          "威力が0の召喚獣"
+        ],
+        "answer": 1,
+        "hint": "Fox が設計図、Fox(6) がそこから作った1体です。"
+      },
+      {
+        "prompt": "self.power はどこに覚えさせる値ですか？",
+        "context": "class Fox:\n    def __init__(self, power):\n        self.power = power",
+        "options": [
+          "今作っている召喚獣",
+          "すべての召喚獣",
+          "敵の召喚獣"
+        ],
+        "answer": 0,
+        "hint": "self は、このメソッドを使っているその1体です。"
+      }
+    ],
+    "exam": {
+      "prompt": "Fox を作り、威力9の1体を作ろう。覚えさせた威力を print() で出そう。",
+      "context": "class Fox:\n    def __init__(self, power):\n        self.power = □\nfox = Fox(□)",
+      "output": "9\n",
+      "power": null,
+      "required_features": [
+        "class",
+        "constructor",
+        "field",
+        "field_read",
+        "instance"
+      ],
+      "hints": [
+        "最初の3行を使い、self.power に power を入れます。",
+        "fox = Fox(9) で、威力9の1体を作れます。",
+        "最後に print(fox.power) で覚えた値を出します。"
+      ]
+    },
+    "review": {
+      "prompt": "Fox から威力7の召喚獣を作り、その威力を表示しよう。",
+      "output": "7\n",
+      "power": null,
+      "required_features": [
+        "class",
+        "field_read"
+      ],
+      "hints": [
+        "Fox(7) で作り、.power で値を読みます。"
+      ]
+    }
+  }
+]

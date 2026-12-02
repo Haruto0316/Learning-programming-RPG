@@ -16,6 +16,8 @@ from ui.battle_lesson import Page
 from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
 from world.map_data import Enemy
 
+FOX = "class Fox:\n    def __init__(self, power):\n        self.power = power"
+BIRD = 'class Bird:\n    def call(self):\n        return "{}"'
 BRANCH_SOURCE = 'if enemy.element == "water":\n    cast("wind", 16)\nelse:\n    cast("water", 16)'
 ANSWERS = {
     "print": 'print("ひかり")',
@@ -48,6 +50,11 @@ ANSWERS = {
     "scope": "wind = 9\ndef show():\n    wind = 4\n    print(wind)\nshow()\nprint(wind)",
     "default": "def bell(n=6):\n    print(n)\nbell()",
     "reuse": "def show(n):\n    print(n)\nshow(2)\nshow(5)",
+    "constructor": 'class Bird:\n    def __init__(self):\n        print("誕生")\nBird()',
+    "field_read": FOX + "\nprint(Fox(12).power)",
+    "method": BIRD.format("羽音") + "\nprint(Bird().call())",
+    "instances": FOX + "\nfox1 = Fox(3)\nfox2 = Fox(16)\nprint(fox1.power)\nprint(fox2.power)",
+    "inheritance": BIRD.format("星") + "\nclass StarBird(Bird):\n    pass\nprint(StarBird().call())",
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -56,6 +63,8 @@ BOSS_OPENERS = {
     "loop-grove": "n = 7\nwhile n >= 5:\n    print(n)\n    n = n - 1",
     "spell-vault": 'print({"shield": 31}["shield"] + 5)',
     "wind-tower": "def add(base, bonus=4):\n    return base + bonus\nprint(add(8))\nprint(add(8, 1))",
+    "familiar-garden": BIRD.format("風") + '\nclass StormBird(Bird):\n    def call(self):\n        return "嵐"'
+                       '\nprint(Bird().call())\nprint(StormBird().call())',
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
@@ -64,6 +73,7 @@ FINALS = {
     "loop-grove": 'for i in range(1, 5):\n    if i == 2:\n        continue\n    cast("fire", 12)',
     "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)',
     "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
+    "familiar-garden": 'class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -171,6 +181,7 @@ def clear_guardians(app):
                 "loops": 'for i in range(3):\n    cast("fire", 10)',
                 "collections": 'power = {"wind": 17}\nprint(power["wind"])',
                 "functions": 'def power(base, bonus=3):\n    return base + bonus\nprint(power(8))',
+                "classes": FOX + "\nfox = Fox(9)\nprint(fox.power)",
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -383,7 +394,7 @@ def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
     assert game.battle.trial is None and game.battle.ward
 
 
-def test_prologue_to_chapter_five_and_separate_autosave(app):
+def test_prologue_to_chapter_six_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -524,17 +535,36 @@ def test_prologue_to_chapter_five_and_separate_autosave(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 28 and not app.editor.code.text
     clear(app, 'cast("fire", 24)', 2)
-    assert game.finished and game.chapter == "第5章クリア"
+    assert not game.finished and "第6章" in game.chapter
+    chapter_five_save = json.loads(app.storage.autosave_path.read_bytes())
+    del chapter_five_save["learning"]["classes"]
+    app.storage.autosave_path.write_text(json.dumps(chapter_five_save), encoding="utf-8")
+    app.storage.load(game, automatic=True)
+    walk_to(app, (22, 6))
+    assert game.world.id == "familiar-garden" and game.learning.level == 6
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.FIELD and "残り5体" in app.notice
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    app.editor.start()
+    app.editor.insert(FINALS["familiar-garden"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 31 and not app.editor.code.text
+    assert game.battle.effects[:2] == ("summon", "wind")
+    clear(app, 'cast("wind", 24)', 2)
+    assert game.finished and game.chapter == "第6章クリア"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "wind-tower" and game.finished
+    assert game.world.id == "familiar-garden" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
-    assert game.learning.level == 6 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
+    assert game.learning.level == 7 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
     assert game.learning.topics["collections"].applied
     assert game.learning.topics["functions"].applied
-    assert len(game.adventure.guardians_defeated) == 30
+    assert game.learning.topics["classes"].applied
+    assert len(game.adventure.guardians_defeated) == 35
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
@@ -560,7 +590,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault"))
+    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault", "wind-tower"))
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():

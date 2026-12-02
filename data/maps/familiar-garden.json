@@ -1,0 +1,150 @@
+{
+  "id": "familiar-garden",
+  "name": "星灯りの庭",
+  "theme": "garden",
+  "campfires": [
+    [
+      4,
+      6
+    ],
+    [
+      19,
+      9
+    ]
+  ],
+  "tiles": [
+    "########################",
+    "#......TT..............#",
+    "#..T.............TT....#",
+    "#.......###............#",
+    "#...~~.........###.....#",
+    "#...~~.................#",
+    "#......................#",
+    "#..........~~....T.....#",
+    "#..TT......~~..........#",
+    "#..............###.....#",
+    "#.....TT...............#",
+    "#......................#",
+    "########################"
+  ],
+  "start": [
+    2,
+    6
+  ],
+  "npc": {
+    "name": "庭守のリネ",
+    "position": [
+      6,
+      5
+    ],
+    "dialogue": [
+      "「学」の印で、クラスという設計図から召喚獣を作ってみてね。",
+      "5体の守護モンスターを倒すと、庭の奥の番人に会えるよ。"
+    ],
+    "after": [
+      "庭が静かになったね。コード図鑑で、召喚獣の作り方をもう一度たしかめられるよ。"
+    ]
+  },
+  "encounter": [
+    20,
+    6
+  ],
+  "enemy": {
+    "name": "星灯りの大樹",
+    "hp": 64,
+    "hit": 8,
+    "element": "water",
+    "reward": 46,
+    "lesson": 7
+  },
+  "guardians": [
+    {
+      "trial": "make_familiar",
+      "position": [
+        7,
+        6
+      ],
+      "enemy": {
+        "name": "目覚めの種",
+        "hp": 23,
+        "hit": 6,
+        "element": "water",
+        "reward": 6,
+        "lesson": 7
+      }
+    },
+    {
+      "trial": "read_familiar",
+      "position": [
+        6,
+        3
+      ],
+      "enemy": {
+        "name": "水鏡の種",
+        "hp": 23,
+        "hit": 6,
+        "element": "water",
+        "reward": 6,
+        "lesson": 7
+      }
+    },
+    {
+      "trial": "use_method",
+      "position": [
+        11,
+        5
+      ],
+      "enemy": {
+        "name": "さえずりの枝",
+        "hp": 23,
+        "hit": 6,
+        "element": "water",
+        "reward": 6,
+        "lesson": 7
+      }
+    },
+    {
+      "trial": "two_familiars",
+      "position": [
+        16,
+        8
+      ],
+      "enemy": {
+        "name": "双子の葉",
+        "hp": 23,
+        "hit": 6,
+        "element": "water",
+        "reward": 6,
+        "lesson": 7
+      }
+    },
+    {
+      "trial": "inherit_familiar",
+      "position": [
+        20,
+        4
+      ],
+      "enemy": {
+        "name": "名を継ぐ花",
+        "hp": 23,
+        "hit": 6,
+        "element": "water",
+        "reward": 6,
+        "lesson": 7
+      }
+    }
+  ],
+  "exits": [
+    {
+      "position": [
+        1,
+        6
+      ],
+      "destination": "wind-tower",
+      "arrival": [
+        21,
+        6
+      ]
+    }
+  ]
+}

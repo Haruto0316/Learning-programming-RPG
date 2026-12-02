@@ -16,7 +16,7 @@ MAX_MP = 12
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden")
 TOWN_AREAS = ("canal-town", "forge-town")
 
 
@@ -171,7 +171,10 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第5章クリア。灯火の街やコード図鑑を確認できる"
+            return "第6章クリア。コード図鑑で召喚獣の作り方を復習できる"
+        if "wind-tower" in self.adventure.defeated:
+            return ("星灯りの庭のボスを倒す" if self.world.id == "familiar-garden" else
+                    "風鳴りの塔の東から星灯りの庭へ進む")
         if "spell-vault" in self.adventure.defeated:
             if self.world.id == "wind-tower":
                 return "風鳴りの塔のボスを倒す"
@@ -198,7 +201,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第5章クリア"
+            return "第6章クリア"
+        if "wind-tower" in self.adventure.defeated:
+            return "第6章・星灯りの庭"
         if "spell-vault" in self.adventure.defeated:
             return "第5章・風鳴りの塔"
         if "loop-grove" in self.adventure.defeated:
@@ -314,7 +319,7 @@ class Game:
     def herb_healing(self) -> int:
         return 18 + 6 * int("balm" in self.adventure.skills)
 
-    def act(self, action: Action | Spell | tuple[Spell, ...]) -> bool:
+    def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -341,7 +346,8 @@ class Game:
             return False
 
         damage = 0
-        effects = tuple(spell.element for spell in spells)
+        effects = ("summon",) if summoned and spells else ()
+        effects += tuple(spell.element for spell in spells)
         if action == Action.ATTACK:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]

@@ -140,6 +140,29 @@ def power(base, bonus=5):
 cast("fire", power(15))
 ```
 
+### 第6章「生命の創造」
+
+選択問題の答えは「威力が6の召喚獣」と「今作っている召喚獣」です。実践試験は威力9の実体を作ります。
+
+```python
+class Fox:
+    def __init__(self, power):
+        self.power = power
+
+fox = Fox(9)
+print(fox.power)
+```
+
+最初のボス問題では、`Bird.call()` が「風」、それを引き継ぐ `StormBird.call()` が「嵐」を返すようにして順に表示します。最後はメソッドが返す22を風の威力に使います。
+
+```python
+class Fox:
+    def strike(self):
+        return 22
+
+cast("wind", Fox().strike())
+```
+
 ## RPG制作
 
 ### 課題1 `presentation.py`

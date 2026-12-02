@@ -44,6 +44,9 @@ if __name__ == "__main__":
             custom = execute('def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))', 6)
             if custom.spell is None or custom.spell.damage != 20:
                 raise RuntimeError(custom.error or custom.spell)
+            familiar = execute('class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())', 7)
+            if familiar.spell is None or familiar.spell.damage != 22 or familiar.spell_level != 7:
+                raise RuntimeError(familiar.error or familiar.spell)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

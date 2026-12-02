@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, field
 
 from learning.lessons import COMPLETED_STEP, Lesson
 
-LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions")
+LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes")
 
 
 @dataclass

@@ -5,7 +5,7 @@ import math
 import pygame
 
 PHASE_MS = {"staff": 220, "fire": 260, "water": 260, "wind": 260,
-            "counter": 200, "block": 210, "defeat": 470}
+            "counter": 200, "block": 210, "defeat": 470, "summon": 325}
 COLORS = {
     "staff": ("#ffdf91", "#fff3d1"),
     "fire": ("#ff7746", "#ffe788"),
@@ -14,6 +14,7 @@ COLORS = {
     "counter": ("#ed827e", "#ffe2d0"),
     "block": ("#72ccaa", "#c6f6e3"),
     "defeat": ("#eabd64", "#fff2c1"),
+    "summon": ("#ddae69", "#fff2c1"),
 }
 
 
@@ -35,6 +36,10 @@ def draw_effect(surface: pygame.Surface, kind: str, progress: float, source: tup
     def ring(radius: float, shade: str = color) -> None:
         pygame.draw.circle(surface, shade, (x, y), max(1, round(radius * scale)), width)
 
+    if kind == "summon":
+        ring(17 + 28 * progress)
+        ring(10 + 18 * progress, bright)
+        return
     if kind == "block":
         ring(22 + 32 * progress)
         ring(15 + 20 * progress, bright)

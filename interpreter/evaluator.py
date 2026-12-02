@@ -1,4 +1,4 @@
-"""序章と変数の練習に対応する、許可リスト式の AST 評価器。"""
+"""戦闘と練習用の許可リスト式 AST 評価器。"""
 
 import ast
 import math
@@ -20,7 +20,7 @@ TIME_LIMIT = 0.1
 LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
-LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造")
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造", "生命の創造")
 COLLECTION_LIMIT = 16
 CALL_DEPTH_LIMIT = 8
 BINARY_OPS = {
@@ -30,7 +30,7 @@ BINARY_OPS = {
 COMPARISONS = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
                ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
 type Scalar = int | float | str | bool | None
-type Value = Scalar | list[Scalar] | tuple[Scalar, ...] | set[Scalar] | dict[Scalar, Scalar]
+type Value = Scalar | list[Scalar] | tuple[Scalar, ...] | set[Scalar] | dict[Scalar, Scalar] | Instance
 
 
 @dataclass(frozen=True)
@@ -83,6 +83,22 @@ class Function:
     calls: int = 0
 
 
+@dataclass(frozen=True)
+class ClassSpec:
+    name: str
+    methods: dict[str, Function]
+    inherited: bool
+
+
+@dataclass(eq=False, repr=False)
+class Instance:
+    specification: ClassSpec
+    fields: dict[str, Scalar]
+
+    def __repr__(self) -> str:
+        return f"<{self.specification.name} の実体>"
+
+
 def fail(kind: str, node: ast.AST, message: str, hint: str) -> NoReturn:
     raise Rejected(Diagnostic(kind, getattr(node, "lineno", None), message, hint))
 
@@ -106,6 +122,8 @@ class Evaluator:
         self.values: dict[str, Value] = {}
         self.global_values = self.values
         self.functions: dict[str, Function] = {}
+        self.classes: dict[str, ClassSpec] = {}
+        self.instances_created = 0
         self.local_names: frozenset[str] = frozenset()
         self.call_depth = 0
         self.enclosing_loop = False
@@ -151,7 +169,9 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and "function" in self.features:
+        if self.spells and "method" in self.features:
+            level = 7
+        elif self.spells and "function" in self.features:
             level = 6
         elif self.spells and self.features.intersection(("list", "tuple", "dict", "set", "index", "append", "in")):
             level = 5
@@ -182,6 +202,16 @@ class Evaluator:
                     raise FunctionReturn(self.value(expression) if expression is not None else None)
                 case ast.FunctionDef():
                     self.define_function(statement)
+                case ast.ClassDef():
+                    self.define_class(statement)
+                case ast.Assign(targets=[ast.Attribute(value=receiver, attr=name)], value=expression):
+                    instance = self.instance(receiver, name, statement)
+                    if name in instance.specification.methods:
+                        fail("使用できない名前", statement, "メソッドと同じ名前です。", "値とメソッドには別の名前を使いましょう。")
+                    if name not in instance.fields:
+                        self.check_collection_size(len(instance.fields) + 1, statement)
+                    instance.fields[name] = self.scalar(expression)
+                    self.features.add("field")
                 case ast.If():
                     self.require(3, statement)
                     self.used_branch = True
@@ -216,21 +246,79 @@ class Evaluator:
 
     def define_function(self, node: ast.FunctionDef) -> None:
         self.require(6, node)
+        if self.call_depth or self.loop_depth:
+            self.unsupported(node)
+        function = self.parse_function(node)
+        self.values.pop(node.name, None)
+        self.classes.pop(node.name, None)
+        self.functions[node.name] = function
+
+    def parse_function(self, node: ast.FunctionDef, *, method: bool = False) -> Function:
         args = node.args
-        if (self.call_depth or self.loop_depth or node.decorator_list or node.returns or node.type_params
+        if (node.decorator_list or node.returns or node.type_params
                 or args.posonlyargs or args.vararg or args.kwonlyargs or args.kwarg
                 or any(arg.annotation is not None for arg in args.args)):
             fail("使用不可", node, "関数は外側に置き、名前と通常の引数を書きます。", "例は def power(base, bonus=3): です。")
-        self.check_variable(node.name, node)
+        if not (method and node.name == "__init__"):
+            self.check_variable(node.name, node)
         names = tuple(arg.arg for arg in args.args)
+        if method and (not names or names[0] != "self" or len(args.defaults) >= len(names)):
+            fail("TypeError", node, "メソッドの最初の引数には self を書きます。", "例は def power(self): です。")
         if len(names) != len(set(names)):
             fail("SyntaxError", node, "同じ引数の名前が重複しています。", "引数には別々の名前を付けます。")
         for name in names:
             self.check_variable(name, node)
         assigned = {item.id for item in ast.walk(node) if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)}
         defaults = tuple(self.scalar(item) for item in args.defaults)
+        return Function(names, defaults, frozenset((*names, *assigned)), node.body)
+
+    def define_class(self, node: ast.ClassDef) -> None:
+        self.require(7, node)
+        self.check_variable(node.name, node)
+        if self.call_depth or self.loop_depth or node.keywords or node.decorator_list or node.type_params or len(node.bases) > 1:
+            self.unsupported(node)
+        methods = {}
+        if node.bases:
+            base = node.bases[0]
+            if not isinstance(base, ast.Name) or base.id not in self.classes or base.id in self.values:
+                fail("NameError", base, "元のクラスが見つかりません。", "先に元のクラスを書き、かっこにその名前を入れます。")
+            methods.update(self.classes[base.id].methods)
+        for statement in node.body:
+            self.tick(statement)
+            if isinstance(statement, ast.Pass):
+                continue
+            if not isinstance(statement, ast.FunctionDef) or statement.name == "append":
+                self.unsupported(statement)
+            methods[statement.name] = self.parse_function(statement, method=True)
+        self.functions.pop(node.name, None)
         self.values.pop(node.name, None)
-        self.functions[node.name] = Function(names, defaults, frozenset((*names, *assigned)), node.body)
+        self.classes[node.name] = ClassSpec(node.name, methods, bool(node.bases))
+        self.features.add("class")
+
+    def instance(self, receiver: ast.expr, name: str, node: ast.AST) -> Instance:
+        if self.level < 7 or name.startswith("_") or isinstance(receiver, ast.Name) and receiver.id == "enemy":
+            self.unsupported(node)
+        value = self.value(receiver)
+        if not isinstance(value, Instance):
+            fail("TypeError", node, "ここではクラスから作った実体の値やメソッドを使います。", "例は fox.power または fox.attack() です。")
+        return value
+
+    def construct(self, specification: ClassSpec, arguments: list[Value], node: ast.AST) -> Instance:
+        instance = Instance(specification, {})
+        constructor = specification.methods.get("__init__")
+        if constructor is not None:
+            if self.invoke_function(constructor, [instance, *arguments], node) is not None:
+                fail("TypeError", node, "__init__ は初期の値を入れる処理です。", "__init__ の中の return の後ろに値を書かないようにします。")
+            self.features.add("constructor")
+        elif arguments:
+            fail("TypeError", node, "このクラスのかっこに値は入りません。", "値を渡すには __init__ を書きましょう。")
+        self.features.add("instance")
+        self.instances_created += 1
+        if self.instances_created >= 2:
+            self.features.add("instances")
+        if specification.inherited:
+            self.features.add("inheritance")
+        return instance
 
     def invoke_function(self, function: Function, arguments: list[Value], node: ast.AST) -> Value:
         if self.call_depth >= CALL_DEPTH_LIMIT:
@@ -326,6 +414,12 @@ class Evaluator:
                     fail("未分析", node, "敵の属性はまだ分かりません。", "先に print(enemy) を実行して、敵を調べましょう。")
                 self.features.add("enemy.element")
                 return self.enemy_element
+            case ast.Attribute(value=receiver, attr=name):
+                instance = self.instance(receiver, name, node)
+                if name not in instance.fields:
+                    fail("AttributeError", node, "その名前の値が実体に入っていません。", "__init__ の self. の後ろに書いた名前を確認しましょう。")
+                self.features.add("field_read")
+                return instance.fields[name]
             case ast.List(elts=items) | ast.Tuple(elts=items) | ast.Set(elts=items):
                 self.require(5, node)
                 values = [self.scalar(item) for item in items]
@@ -363,7 +457,7 @@ class Evaluator:
                     if isinstance(op, (ast.In, ast.NotIn)):
                         self.require(5, node)
                         second = self.value(expression)
-                        if isinstance(first, (list, tuple, dict, set)) or not isinstance(second, (list, tuple, dict, set)):
+                        if isinstance(first, (list, tuple, dict, set, Instance)) or not isinstance(second, (list, tuple, dict, set)):
                             fail("TypeError", node, "in で探す値と、探す先を確認しましょう。", "例は 2 in [1, 2] です。")
                         self.features.add("in")
                         if (first in second) == isinstance(op, ast.NotIn):
@@ -429,12 +523,22 @@ class Evaluator:
                 values.append(self.scalar(item))
                 self.features.add("append")
                 return None
+            case ast.Call(func=ast.Attribute(value=receiver, attr=name), args=args, keywords=[]):
+                instance = self.instance(receiver, name, node)
+                method = instance.specification.methods.get(name)
+                if method is None:
+                    fail("AttributeError", node, "その名前のメソッドがありません。", "クラスの中で def の後ろに付けた名前を確認しましょう。")
+                self.features.add("method")
+                return self.invoke_function(method, [instance, *(self.value(arg) for arg in args)], node)
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
-                    if name in self.functions:
+                    if name in self.functions or name in self.classes:
                         if name in self.values or name in self.local_names or name in self.global_values:
                             fail("TypeError", node, "この名前は変数に使われています。", "関数と変数には違う名前を付けましょう。")
-                        return self.invoke_function(self.functions[name], [self.value(arg) for arg in args], node)
+                        arguments = [self.value(arg) for arg in args]
+                        if name in self.classes:
+                            return self.construct(self.classes[name], arguments, node)
+                        return self.invoke_function(self.functions[name], arguments, node)
                     self.unsupported(node)
                 self.require(1 if name in ("print", "cast") else 2, node)
                 if name == "cast" and len(args) == 2:
@@ -451,7 +555,7 @@ class Evaluator:
 
     def scalar(self, node: ast.expr) -> Scalar:
         value = self.value(node)
-        if isinstance(value, (list, tuple, dict, set)):
+        if isinstance(value, (list, tuple, dict, set, Instance)):
             fail("TypeError", node, "入れ物の中には文字や数などを入れます。", "この章では、入れ物の中に別の入れ物は作れません。")
         return value
 

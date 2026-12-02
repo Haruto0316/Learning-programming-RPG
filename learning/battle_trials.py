@@ -109,6 +109,16 @@ TRIALS = {
     "scope": Trial("scope", "外で wind を9にする。関数の中だけ wind を4にして表示し、呼んだあと外でも wind を表示しよう。", "4\n9"),
     "default": Trial("default", "引数の初期値を6にして表示する関数を作り、かっこを空にして呼ぼう。", "6"),
     "reuse": Trial("reuse", "数を表示する関数を1つ作り、2、5の順に渡して2回呼ぼう。", "2\n5"),
+    "make_familiar": Trial("constructor", "Bird を作り、__init__ の中で「誕生」と表示しよう。最後に Bird() を使おう。", "誕生",
+                           also=("instance",), writing_start=("class Bird:", "    def __init__(self):", '        print("□")', "Bird()")),
+    "read_familiar": Trial("field_read", "Fox に威力12を覚えさせ、作った1体の .power を表示しよう。", "12", also=("field", "constructor"),
+                           writing_start=("class Fox:", "    def __init__(self, power):", "        self.power = power", "print(Fox(□).power)")),
+    "use_method": Trial("method", "Bird に call(self) を作り、「羽音」を返そう。Bird().call() の答えを表示しよう。", "羽音", also=("return",),
+                        writing_start=("class Bird:", "    def call(self):", '        return "□"', "print(Bird().call())")),
+    "two_familiars": Trial("instances", "Fox から威力3の1体と16の1体を作ろう。それぞれの .power を順に表示しよう。", "3\n16",
+                            also=("field_read",), writing_start=("fox1 = Fox(□)", "fox2 = Fox(□)", "print(fox1.power)", "print(fox2.power)")),
+    "inherit_familiar": Trial("inheritance", "Bird の call() は「星」を返す。Bird を引き継いだ StarBird から call() を使い表示しよう。", "星",
+                               also=("method",), writing_start=("class StarBird(Bird):", "    pass", "print(StarBird().call())")),
 }
 
 BOSS_FINALS = {
@@ -128,6 +138,9 @@ BOSS_FINALS = {
     "wind-tower": Trial("function", "初期値5を足して返す関数を作り、15を渡そう。その答えを火の魔法の威力に使おう。",
                        spell_power=20, also=("argument", "default", "return"),
                        writing_start=("def power(base, bonus=□):", "    return □", 'cast("fire", power(□))')),
+    "familiar-garden": Trial("method", "威力22を返す Fox の strike() を作り、返った数で風（wind）の魔法を使おう。",
+                            spell_power=22, spell_elements=("wind",), also=("instance",),
+                            writing_start=("class Fox:", "    def strike(self):", "        return □", 'cast("wind", Fox().strike())')),
 }
 
 BOSS_TRIALS = {
@@ -140,5 +153,8 @@ BOSS_TRIALS = {
     "wind-tower": (Trial("reuse", "初期値4を足して返す関数を作ろう。8だけを渡した答えと、8と1を渡した答えを順に表示しよう。",
                          "12\n9", also=("default", "return"),
                          writing_start=("def add(base, bonus=□):", "    return □", "print(add(□))", "print(add(□, □))")),),
+    "familiar-garden": (Trial("inheritance", "Bird の call() は「風」を返す。StormBird で「嵐」を返すよう上書きし、両方を順に表示しよう。",
+                              "風\n嵐", also=("method", "instances"),
+                              writing_start=("class StormBird(Bird):", "    def call(self):", '        return "□"', "print(StormBird().call())")),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

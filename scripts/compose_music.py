@@ -190,6 +190,16 @@ def tower() -> Score:
     return score
 
 
+def garden() -> Score:
+    score = Score(104, 32, 0.48)
+    for bar, root in enumerate((55, 59, 60, 62, 55, 64, 60, 62)):
+        start = bar * 4
+        score.add(start, root - 12, 3.2, "pad", 0.16)
+        score.phrase(start, ((0, root, 0.68), (0.75, root + 4, 0.45), (1.5, root + 7, 0.95)), "harp", 0.21)
+        score.phrase(start, ((2.25, root + 12, 0.45), (3.25, root + 7, 0.50)), "glass", 0.15)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -271,7 +281,7 @@ if __name__ == "__main__":
     scores = {
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
-        "archive": dungeon(False), "frost": dungeon(True), "grove": grove(), "tower": tower(),
+        "archive": dungeon(False), "frost": dungeon(True), "grove": grove(), "tower": tower(), "garden": garden(),
         **{place: district(place) for place in ("canal", "workshop", "forge")},
     }
     for name, score in scores.items():

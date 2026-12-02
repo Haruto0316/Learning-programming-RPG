@@ -281,11 +281,13 @@ class SpellInput:
             if not outcome.spells:
                 return
             cost = game.spell_cost(outcome.spells)
-            if game.act(outcome.spells):
+            summoned = outcome.spell_level == 7
+            if game.act(outcome.spells, summoned=summoned):
                 game.learning.apply_spell(outcome.spell_level)
                 name = f"{outcome.spells[0].name}が" if len(outcome.spells) == 1 else f"連続魔法が{len(outcome.spells)}回"
                 power = sum(spell.damage for spell in outcome.spells)
-                self.message = f"{name}発動。威力 {power} / MP {cost}"
+                prefix = "召喚獣が援護！ " if summoned else ""
+                self.message = f"{prefix}{name}発動。威力 {power} / MP {cost}"
             else:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
             if opened_shield:
