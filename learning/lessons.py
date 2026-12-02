@@ -37,7 +37,7 @@ class Task:
     def mismatch(self, result: Outcome, enemy_element: str = WATER_NAME) -> str | None:
         """実行できたコードが満たさなかった課題条件を返す。"""
         if not set(self.required_features).issubset(result.features):
-            return "指定された入れ物と、値を取り出す書き方を使いましょう。"
+            return "この問題で練習する書き方を使いましょう。左の説明やヒントを確認できます。"
         if self.repeat_casts:
             if not {"for", "range"}.issubset(result.features):
                 return "for と range() を使って、同じ命令を繰り返しましょう。"

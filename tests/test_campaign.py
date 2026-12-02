@@ -394,6 +394,46 @@ def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
     assert game.battle.trial is None and game.battle.ward
 
 
+def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app, monkeypatch):
+    game = app.game
+    game.prepare_developer_stage("familiar-garden")
+    game.learning.topics["classes"].step = COMPLETED_STEP
+    alternatives = {
+        "two_familiars": ("3", "16"),
+        "inherit_familiar": ("星",),
+        "boss": ("風", "嵐"),
+    }
+    for name, replacements in alternatives.items():
+        trial = BOSS_TRIALS["familiar-garden"][0] if name == "boss" else TRIALS[name]
+        source = "\n".join(trial.guide)
+        for replacement in replacements:
+            source = source.replace("□", replacement, 1)
+        result = evaluate(source, 7, "water")
+        assert result.error is None and trial.accepts(result, "water")
+
+    trial = TRIALS["read_familiar"]
+    alternate = "class Companion:\n    pass\npet = Companion()\npet.power = 8 + 4\nprint(pet.power)"
+    assert trial.accepts(evaluate(alternate, 7), "water")
+    assert not trial.accepts(evaluate('print(12)', 7), "water")
+    assert not trial.accepts(evaluate(alternate + '\ncast("wind", 12)', 7), "water")
+
+    game.battle = Battle(trials=BOSS_TRIALS["familiar-garden"])
+    app.switch(Scene.BATTLE)
+    app.editor.start()
+    lines = []
+    draw_code = app.view.code_text
+
+    def record(value, x, y, size=19, color="#eaf1e1"):
+        if x == 158:
+            lines.append((value, y))
+        draw_code(value, x, y, size, color)
+
+    monkeypatch.setattr(app.view, "code_text", record)
+    app.frame(0)
+    assert tuple(value for value, _ in lines) == game.battle.trial.guide
+    assert lines[0][1] < lines[-1][1] < 661
+
+
 def test_prologue_to_chapter_six_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)

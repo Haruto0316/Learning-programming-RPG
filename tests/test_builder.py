@@ -8,6 +8,7 @@ from zipfile import ZipFile
 import pygame
 
 from builder.engine import verify
+from builder.missions import MISSIONS
 from builder.project import Projects
 from core.game import Scene
 from learning.lessons import COMPLETED_STEP
@@ -32,15 +33,27 @@ RECOVERY = ("def heal(hp, amount, maximum):\n"
 GROWTH = ("def level_for(exp):\n"
           "    gains = max(exp, 0) // 5\n"
           "    return gains + 1\n")
+ENEMY = ("class Enemy:\n"
+         "    def __init__(self, name, hp):\n"
+         "        starting_hp = hp\n"
+         "        self.hp = starting_hp\n"
+         "        self.name = name\n")
 
 
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH))), preview=True)
-    assert len(reports) == 8 and all(report.passed for report in reports)
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY))), preview=True)
+    assert len(reports) == 9 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
     assert "レベルアップ！ Lv.1 → Lv.2" in reports[-1].output
+    assert verify(((7, MISSIONS[7].starter),), level=7)[0].error.kind == "テスト不合格"
+    missing = ENEMY.replace("        self.name = name\n", "")
+    failed = verify(((7, missing),), level=7)[0]
+    assert failed.error.kind == "値がありません" and "self.name" in failed.error.message
+    fixed_hp = ENEMY.replace("self.hp = starting_hp", "self.hp = 12")
+    failed = verify(((7, fixed_hp),), level=7)[0]
+    assert failed.error.kind == "テスト不合格" and "森の鳥" in failed.output
     wrong = GROWTH.replace("// 5", "// 6")
     failed = verify(((6, wrong),), level=6)[0]
     assert failed.error.kind == "テスト不合格" and "結果 1\n期待 2" in failed.output
@@ -74,6 +87,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 5 and not app.active_editor.active
         app.builder.select(6, 5)
         assert app.builder.index == 6 and not app.active_editor.active
+        app.builder.select(7, 6)
+        assert app.builder.index == 7 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -87,7 +102,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -128,6 +143,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("inventory.py").decode("utf-8") == INVENTORY
         assert archive.read("recovery.py").decode("utf-8") == RECOVERY
         assert archive.read("growth.py").decode("utf-8") == GROWTH
+        assert archive.read("enemy.py").decode("utf-8") == ENEMY
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
@@ -157,6 +173,7 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[3].draft.startswith("def experience(")
     assert restored.modules[5].draft.startswith("def heal(")
     assert restored.modules[6].draft.startswith("def level_for(")
+    assert restored.modules[7].draft.startswith("class Enemy:")
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

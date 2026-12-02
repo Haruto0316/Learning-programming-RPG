@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import ENEMY_HP, HERO_HP, advance, use_herb, victory_lines
+from builder.runtime import ENEMY_HP, ENEMY_NAME, HERO_HP, advance, use_herb, victory_lines
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -26,15 +26,26 @@ class ProjectEvaluator(Evaluator):
         # 未解放のファイルに使うお手本も、その課題に必要な書き方で動かす。
         super().__init__(max(mission.level, level))
         self.validate_tree(tree)
-        if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
-            fail("関数の書き方", tree, f"def {mission.signature}: で始めます。", "このファイルには課題の関数を1つ書きます。")
-        function = tree.body[0]
+        self.mission = mission
+        members = tree.body
+        function_name, params = mission.function, mission.parameters
+        if mission.fields:
+            if (len(tree.body) != 1 or not isinstance(tree.body[0], ast.ClassDef)
+                    or tree.body[0].name != mission.function or tree.body[0].bases or tree.body[0].keywords
+                    or tree.body[0].decorator_list or tree.body[0].type_params):
+                fail("クラスの書き方", tree, f"class {mission.function}: で始めます。", "このファイルには敵を作るクラスを1つ書きます。")
+            members = tree.body[0].body
+            function_name, params = "__init__", ("self", *params)
+        expected = f"def {function_name}({', '.join(params)}):"
+        if len(members) != 1 or not isinstance(members[0], ast.FunctionDef):
+            fail("関数の書き方", tree, f"{expected} を書きます。", "ひな形の行を確認しましょう。")
+        function = members[0]
         args = function.args
-        if (function.name != mission.function or tuple(arg.arg for arg in args.args) != mission.parameters
+        if (function.name != function_name or tuple(arg.arg for arg in args.args) != params
                 or args.posonlyargs or args.kwonlyargs or args.defaults or args.vararg or args.kwarg
                 or function.decorator_list or function.returns or function.type_params
                 or any(arg.annotation for arg in args.args)):
-            fail("関数の書き方", function, f"1行目を def {mission.signature}: にします。", "最初から入っていたコードと同じ名前・かっこにしましょう。")
+            fail("関数の書き方", function, f"{expected} と書きます。", "ひな形と同じ名前・かっこにしましょう。")
         loop_ranges = set()
         for loop in (node for node in ast.walk(tree) if isinstance(node, ast.For)):
             self.require(4, loop)
@@ -44,14 +55,19 @@ class ProjectEvaluator(Evaluator):
                 case _:
                     self.unsupported(loop)
         for node in ast.walk(tree):
-            if not isinstance(node, ALLOWED):
+            if isinstance(node, ast.Attribute) and mission.fields:
+                if not isinstance(node.value, ast.Name) or node.value.id != "self" or node.attr not in mission.fields:
+                    self.unsupported(node)
+            elif not isinstance(node, ALLOWED) and not (mission.fields and node is tree.body[0]):
                 self.unsupported(node)
             if isinstance(node, ast.Call) and node not in loop_ranges and (
                 not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS
             ):
                 self.unsupported(node)
-            if isinstance(node, ast.Assign) and (len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name)):
-                self.unsupported(node)
+            if isinstance(node, ast.Assign):
+                targets = (ast.Name, ast.Attribute) if mission.fields else (ast.Name,)
+                if len(node.targets) != 1 or not isinstance(node.targets[0], targets):
+                    self.unsupported(node)
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
                     isinstance(node.ctx, ast.Store) and (node.id in FUNCTIONS or node.id == "range")):
                 self.unsupported(node)
@@ -65,10 +81,18 @@ class ProjectEvaluator(Evaluator):
                 self.require(2, node)
         self.function = function
         self.parameters = mission.parameters
+        if mission.fields:
+            self.define_class(tree.body[0])
 
     def invoke(self, *inputs: int | str) -> Value:
-        self.values = dict(zip(self.parameters, inputs))
         self.iterations = 0
+        if self.mission.fields:
+            instance = self.construct(self.classes[self.mission.function], list(inputs), self.function)
+            for field in self.mission.fields:
+                if field not in instance.fields:
+                    fail("値がありません", self.function, f"self.{field} に値が入っていません。", "受け取った値を self. の後ろの名前に入れましょう。")
+            return tuple(instance.fields[field] for field in self.mission.fields)
+        self.values = dict(zip(self.parameters, inputs))
         found, value = self.return_value(self.function.body)
         if not found:
             fail("答えがありません", self.function, "return の後ろに答えを書きます。", "if の条件に合わないときも、答えが出るか確認しましょう。")
@@ -140,7 +164,8 @@ def _verify(index: int, source: bytes, level: int) -> Report:
             return Report("タイトルの表示に合格しました。", name)
         for inputs, expected in mission.cases:
             actual = evaluator.invoke(*inputs)
-            if type(actual) is not type(expected) or actual != expected:
+            fields_match = not mission.fields or all(type(value) is type(wanted) for value, wanted in zip(actual, expected))
+            if not fields_match or type(actual) is not type(expected) or actual != expected:
                 call = f"{mission.function}{inputs}"
                 return Report("テストが不合格でした。", f"{call}\n結果 {str(actual)[:30]}\n期待 {expected}",
                               Diagnostic("テスト不合格", None, f"{call} の答えを確認しましょう。", f"期待する値は {expected!r} です。"))
@@ -154,15 +179,16 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal, level_for = tuple(
+    title, damage, outcome, experience, item_count, heal, level_for, make_enemy = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
-        hero, enemy = HERO_HP, ENEMY_HP
+        hero = HERO_HP
+        enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
         herbs = item_count("herb")
-        lines = [title(), f"薬草 {herbs}個", f"あなた HP {hero} ／ スライム HP {enemy}"]
+        lines = [title(), f"薬草 {herbs}個", f"あなた HP {hero} ／ {enemy_name} HP {enemy}"]
         hero, enemy, state = advance(hero, enemy, True, damage, outcome)
-        lines.append(f"防御  自分 {hero} ／ スライム {enemy}")
+        lines.append(f"防御  自分 {hero} ／ {enemy_name} {enemy}")
         recovery = use_herb(hero, herbs, heal)
         lines.append(f"薬草  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
         valid = (hero, enemy, state) == (18, 12, "ongoing") and recovery == (20, 1)
@@ -170,9 +196,9 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
         for expected in ((16, 6, "ongoing"), (16, 0, "victory")):
             hero, enemy, state = advance(hero, enemy, False, damage, outcome)
             valid = valid and (hero, enemy, state) == expected
-            lines.append(f"攻撃  自分 {hero} ／ スライム {enemy}")
+            lines.append(f"攻撃  自分 {hero} ／ {enemy_name} {enemy}")
         if valid:
-            lines.extend(victory_lines(experience, level_for))
+            lines.extend(victory_lines(experience, level_for, enemy_name))
             return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass

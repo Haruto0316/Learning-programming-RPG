@@ -14,6 +14,7 @@ HISTORY_LIMIT = 4
 
 ENTRY_POINT = """from presentation import title
 from combat import damage
+from enemy import Enemy
 from outcome import battle_result
 from experience import experience
 from growth import level_for
@@ -22,8 +23,13 @@ from recovery import heal
 from runtime import play
 
 
+def make_enemy(name, hp):
+    enemy = Enemy(name, hp)
+    return enemy.name, enemy.hp
+
+
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal, level_for)
+    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy)
 """
 
 
@@ -141,13 +147,15 @@ def export_tests() -> str:
     return f"""import unittest
 
 from combat import damage
+from enemy import Enemy
 from experience import experience
 from growth import level_for
 from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from runtime import advance, use_herb, victory_lines
+from main import make_enemy
+from runtime import ENEMY_HP, ENEMY_NAME, advance, use_herb, victory_lines
 
 
 class GameTests(unittest.TestCase):
@@ -163,8 +171,15 @@ class GameTests(unittest.TestCase):
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)
 
+    def test_enemy(self):
+        for inputs, expected in {MISSIONS[7].cases!r}:
+            with self.subTest(inputs=inputs):
+                self.assertEqual(make_enemy(*inputs), expected)
+        self.assertIsInstance(Enemy("森の鳥", 7).hp, int)
+
     def test_battle(self):
-        hero, enemy, result = advance(20, 12, True, damage, battle_result)
+        enemy_name, initial_hp = make_enemy(ENEMY_NAME, ENEMY_HP)
+        hero, enemy, result = advance(20, initial_hp, True, damage, battle_result)
         self.assertEqual((hero, enemy, result), (18, 12, "ongoing"))
         hero, herbs = use_herb(hero, item_count("herb"), heal)
         self.assertEqual((hero, herbs), (20, 1))
@@ -173,7 +188,7 @@ class GameTests(unittest.TestCase):
         for _ in range(2):
             hero, enemy, result = advance(hero, enemy, False, damage, battle_result)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))
-        reward, growth, ending = victory_lines(experience, level_for)
+        reward, growth, ending = victory_lines(experience, level_for, enemy_name)
         self.assertEqual(reward, "経験値 +5")
         self.assertEqual(growth, "レベルアップ！ Lv.1 → Lv.2")
         self.assertIn("冒険クリア", ending)

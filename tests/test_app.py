@@ -110,12 +110,12 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert (app.game.player.hp, app.game.player.mp) == (36, 12)
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a, mod=pygame.KMOD_CTRL))
         type_code('power = 8 + 8\ncast("fire", power)')
-        tap(pygame.K_F6, pygame.K_F5)
+        tap(pygame.K_F6, enter, pygame.K_F5)
         assert app.game.battle.enemy_hp == 14
         assert app.game.player.mp == 7
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a, mod=pygame.KMOD_CTRL))
         type_code('print("別のコード")')
-        tap(pygame.K_F8)
+        tap(pygame.K_F8, enter)
         assert app.editor.code.text == 'power = 8 + 8\ncast("fire", power)'
         tap(pygame.K_F5)
         assert app.game.scene == Scene.RESULT and app.game.won_battle
@@ -385,6 +385,8 @@ def test_preview_browses_saved_source_before_loading(editing_app):
     assert app.editor.preview_offset == 3
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F8))
     app.frame(0)
+    assert app.confirmation == "slot_load" and app.editor.preview
+    app.key(pygame.K_RETURN)
     assert not app.editor.preview
     assert app.editor.code.text == source
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F7))
@@ -505,6 +507,11 @@ def test_menu_and_battle_share_draft_slots_and_reset_only_the_editor(editing_app
         app.frame(0)
 
     click(pygame.K_F6)
+    assert app.confirmation == "slot_save" and not app.storage.load_spells()[0]
+    click(pygame.K_ESCAPE)
+    assert app.menu_editor.code.text == source and not app.storage.load_spells()[0]
+    click(pygame.K_F6)
+    click(pygame.K_RETURN)
     assert app.storage.load_spells()[0][0].source == source
     click(pygame.K_F9)
     assert not app.menu_editor.code.text
@@ -519,15 +526,23 @@ def test_menu_and_battle_share_draft_slots_and_reset_only_the_editor(editing_app
     app.key(pygame.K_RETURN)
     app.frame(0)
     click(pygame.K_F8)
+    assert not app.editor.code.text
+    click(pygame.K_ESCAPE)
+    assert not app.editor.code.text
+    click(pygame.K_F8)
+    click(pygame.K_RETURN)
     assert app.editor.code.text == source
     app.editor.insert(" 12")
     click(pygame.K_F6)
+    assert app.storage.load_spells()[0][0].source == source
+    click(pygame.K_RETURN)
     first, previous = app.storage.load_spells()[0]
     assert (first.source, previous.source) == (source + " 12", source)
     assert app.game.battle.turn == 1 and app.game.player.mp == 12
     click(pygame.K_F9)
     assert not app.editor.code.text
     click(pygame.K_F8)
+    click(pygame.K_RETURN)
     assert app.editor.code.text == first.source
 
 
@@ -641,6 +656,32 @@ def test_vertical_keys_repeat_in_pause_menu_and_code_index(editing_app, key, cod
     pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key))
     app.frame(NAVIGATION_DELAY)
     assert selected() == start + 3 * direction
+
+
+def test_code_index_reads_physical_ws_in_an_editor_and_stops_on_release(editing_app, monkeypatch):
+    app = editing_app
+    app.editor.insert("# 下書き")
+    events = []
+    monkeypatch.setattr(pygame.key, "stop_text_input", lambda: events.append("stop"))
+    monkeypatch.setattr(pygame.key, "start_text_input", lambda: events.append("start"))
+    app.editor_key(pygame.K_F11, 0)
+    assert events == ["stop"]
+
+    def press(kind, scan):
+        pygame.event.post(pygame.event.Event(kind, key=pygame.K_UNKNOWN, scancode=scan))
+        app.frame(0)
+
+    press(pygame.KEYDOWN, pygame.KSCAN_S)
+    assert app.index_entry == 1
+    app.frame(NAVIGATION_DELAY)
+    assert app.index_entry == 2
+    press(pygame.KEYUP, pygame.KSCAN_S)
+    app.frame(NAVIGATION_DELAY)
+    assert app.index_entry == 2
+    press(pygame.KEYDOWN, pygame.KSCAN_W)
+    assert app.index_entry == 1
+    app.key(pygame.K_ESCAPE)
+    assert events == ["stop", "start"] and app.editor.code.text == "# 下書き"
 
 
 def test_code_index_repeat_stops_on_focus_loss_and_on_return_to_menu(editing_app):

@@ -54,6 +54,8 @@ MENU_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
 INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
+INDEX_SCANCODES = {pygame.KSCAN_W: pygame.K_w, pygame.KSCAN_S: pygame.K_s}
+SLOT_ACTIONS = {"slot_save": pygame.K_F6, "slot_load": pygame.K_F8}
 NAVIGATION_SCENES = (Scene.TITLE, Scene.PAUSE, Scene.SETTINGS, Scene.BATTLE, Scene.DEVELOPER, *ADVENTURE_MENUS)
 NAVIGATION_DELAY = 300
 NAVIGATION_INTERVAL = 90
@@ -182,21 +184,25 @@ class App:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self.navigation_key = None
                 self.click(self.logical_point(event.pos))
-            elif event.type == pygame.KEYUP:
-                if event.key == self.moving_key:
-                    self.moving_key = None
-                if event.key == self.navigation_key:
-                    self.navigation_key = None
-            elif event.type == pygame.KEYDOWN:
+            elif event.type in (pygame.KEYUP, pygame.KEYDOWN):
+                key = event.key
+                if self.confirmation == "code_index" and (key == pygame.K_UNKNOWN or key > 127):
+                    key = INDEX_SCANCODES.get(getattr(event, "scancode", None), key)
+                if event.type == pygame.KEYUP:
+                    if key == self.moving_key:
+                        self.moving_key = None
+                    if key == self.navigation_key:
+                        self.navigation_key = None
+                    continue
                 repeat_keys = DIRECTION if self.game.scene == Scene.SKILLS else VERTICAL_KEYS
-                context = self.selection_context() if event.key in repeat_keys else None
+                context = self.selection_context() if key in repeat_keys else None
                 if context is not None:
-                    if event.key == self.navigation_key and context == self.navigation_context:
+                    if key == self.navigation_key and context == self.navigation_context:
                         continue
-                    self.navigation_key = event.key
+                    self.navigation_key = key
                     self.navigation_ms = NAVIGATION_DELAY
                     self.navigation_context = context
-                self.key(event.key)
+                self.key(key)
 
         if self.game.scene == Scene.FIELD and self.moving_key is not None and not self.confirmation:
             self.repeat_ms -= elapsed_ms
@@ -305,6 +311,15 @@ class App:
         ):
             if not editor.composition or key == pygame.K_ESCAPE:
                 self.builder_key(key)
+        elif self.game.scene in (Scene.BATTLE, Scene.CODE_EDITOR) and key in SLOT_ACTIONS.values():
+            if not editor.composition:
+                has_content = editor.code.text.strip() if key == pygame.K_F6 else editor.saved is not None
+                if has_content:
+                    editor.release_input()
+                    pygame.key.stop_text_input()
+                    self.confirmation = "slot_save" if key == pygame.K_F6 else "slot_load"
+                else:
+                    editor.shortcut(key, self.game)
         elif self.game.scene == Scene.CODE_EDITOR and key == pygame.K_ESCAPE:
             editor.close()
             self.switch(Scene.PAUSE, self.pause_index(Scene.CODE_EDITOR))
@@ -440,6 +455,13 @@ class App:
             return
         if self.confirmation == "code_index":
             self.code_index_key(key)
+            return
+        if self.confirmation in SLOT_ACTIONS:
+            if key in CONFIRM_KEYS:
+                self.active_editor.shortcut(SLOT_ACTIONS[self.confirmation], self.game)
+            elif key != pygame.K_ESCAPE:
+                return
+            self.dismiss_editor_overlay()
             return
         if self.confirmation:
             if key in CONFIRM_KEYS:
@@ -627,8 +649,15 @@ class App:
         self.editor.release_input()
         self.confirmation = "matchups"
 
+    def dismiss_editor_overlay(self) -> None:
+        self.confirmation = ""
+        self.navigation_key = None
+        if self.active_editor.active:
+            pygame.key.start_text_input()
+
     def open_code_index(self) -> None:
         self.active_editor.release_input()
+        pygame.key.stop_text_input()
         self.moving_key = None
         self.navigation_key = None
         self.menu_click = None
@@ -636,8 +665,7 @@ class App:
 
     def code_index_key(self, key: int) -> None:
         if key in (pygame.K_ESCAPE, pygame.K_F11):
-            self.navigation_key = None
-            self.confirmation = ""
+            self.dismiss_editor_overlay()
         elif key in INDEX_TABS:
             self.index_section = INDEX_TABS.index(key)
             self.index_entry = 0

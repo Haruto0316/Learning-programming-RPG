@@ -248,3 +248,14 @@ def level_for(exp):
     gains = max(0, exp) // 5
     return 1 + gains
 ```
+
+### 課題8 `enemy.py`
+
+受け取った名前とHPを、今作っている敵の `self.name` と `self.hp` に入れます。
+
+```python
+class Enemy:
+    def __init__(self, name, hp):
+        self.name = name
+        self.hp = hp
+```

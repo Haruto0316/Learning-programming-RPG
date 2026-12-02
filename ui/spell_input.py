@@ -258,11 +258,13 @@ class SpellInput:
             opened_shield = False
             if battle is not None and battle.trial is not None:
                 if not game.answer_trial(outcome):
-                    self.message = "まだ盾が外れません。問題の書き方と表示結果を確認しましょう。"
+                    self.message = "まだ盾が外れません。問題にある出力や魔法の結果を確認しましょう。"
                     if battle.trial.skill == "str" and battle.trial.output_matches(outcome.output, battle.element):
                         self.message = "表示は合っています。数の8を str(8) で文字に変えましょう。"
                     elif not {battle.trial.skill, *battle.trial.also}.issubset(outcome.features):
-                        self.message = "問題で使う書き方が足りません。左の「書き始めの例」を見てみましょう。"
+                        self.message = "この問題で練習する書き方がまだ使われていません。左の例を確認しましょう。"
+                    elif battle.trial.spell_power is None and outcome.spells:
+                        self.message = "この問題では表示だけを行います。cast() の行を外しましょう。"
                     elif battle.trial.output is not None or battle.trial.show_enemy_element:
                         if not battle.trial.output_matches(outcome.output, battle.element):
                             self.message = "右の出力結果を、画面上の問題に書かれた文字・数・行数と見比べましょう。"

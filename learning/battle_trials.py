@@ -56,7 +56,7 @@ class Trial:
 
     def output_matches(self, output: str, enemy_element: str) -> bool:
         expected = enemy_element if self.show_enemy_element else self.output
-        if expected is None or output == expected + "\n":
+        if expected is None or [line.strip() for line in output.splitlines()] == expected.splitlines():
             return True
         if self.ignore_extra_spaces:
             line, newline, rest = output.partition("\n")
@@ -72,7 +72,7 @@ class Trial:
             elements = self.spell_elements or ("fire",) * self.cast_count
             return (tuple(spell.element for spell in outcome.spells) == elements
                     and all(spell.damage == self.spell_power for spell in outcome.spells))
-        return True
+        return not outcome.spells
 
 
 TRIALS = {
@@ -101,7 +101,7 @@ TRIALS = {
     "dict": Trial("dict", '辞書で mana に24を対応させ、鍵 mana から値を表示しよう。', "24", also=("index",)),
     "tuple": Trial("tuple", "タプルに11と22を入れ、後ろの値を取り出して表示しよう。", "22", also=("index",)),
     "set": Trial("set", "集合に3と6を入れ、8があるか in で調べて答えを表示しよう。", "False", also=("in",)),
-    "append": Trial("append", "リストの最後に「かぎ」を足し、足した値を表示しよう。", "かぎ", also=("index",)),
+    "append": Trial("append", "リストの最後に「かぎ」を足し、足した値を表示しよう。", "かぎ"),
     "membership": Trial("in", '「金」がリスト ["木", "金"] に入っているか調べ、答えを表示しよう。', "True", also=("list",)),
     "function": Trial("function", "voice() を作ろう。中で「風よ」を表示し、最後に voice() を1回呼ぼう。", "風よ"),
     "argument": Trial("argument", "数を受け取って表示する関数を作り、21を渡そう。", "21"),
@@ -110,15 +110,17 @@ TRIALS = {
     "default": Trial("default", "引数の初期値を6にして表示する関数を作り、かっこを空にして呼ぼう。", "6"),
     "reuse": Trial("reuse", "数を表示する関数を1つ作り、2、5の順に渡して2回呼ぼう。", "2\n5"),
     "make_familiar": Trial("constructor", "Bird を作り、__init__ の中で「誕生」と表示しよう。最後に Bird() を使おう。", "誕生",
-                           also=("instance",), writing_start=("class Bird:", "    def __init__(self):", '        print("□")', "Bird()")),
-    "read_familiar": Trial("field_read", "Fox に威力12を覚えさせ、作った1体の .power を表示しよう。", "12", also=("field", "constructor"),
+                           writing_start=("class Bird:", "    def __init__(self):", '        print("□")', "Bird()")),
+    "read_familiar": Trial("field_read", "Fox に威力12を覚えさせ、作った1体の .power を表示しよう。", "12",
                            writing_start=("class Fox:", "    def __init__(self, power):", "        self.power = power", "print(Fox(□).power)")),
     "use_method": Trial("method", "Bird に call(self) を作り、「羽音」を返そう。Bird().call() の答えを表示しよう。", "羽音", also=("return",),
                         writing_start=("class Bird:", "    def call(self):", '        return "□"', "print(Bird().call())")),
     "two_familiars": Trial("instances", "Fox から威力3の1体と16の1体を作ろう。それぞれの .power を順に表示しよう。", "3\n16",
-                            also=("field_read",), writing_start=("fox1 = Fox(□)", "fox2 = Fox(□)", "print(fox1.power)", "print(fox2.power)")),
+                            also=("field_read",), writing_start=("class Fox:", "    def __init__(self, power):", "        self.power = power",
+                                           "fox1 = Fox(□)", "fox2 = Fox(□)", "print(fox1.power)", "print(fox2.power)")),
     "inherit_familiar": Trial("inheritance", "Bird の call() は「星」を返す。Bird を引き継いだ StarBird から call() を使い表示しよう。", "星",
-                               also=("method",), writing_start=("class StarBird(Bird):", "    pass", "print(StarBird().call())")),
+                               also=("method",), writing_start=("class Bird:", "    def call(self):", '        return "□"',
+                                              "class StarBird(Bird):", "    pass", "print(StarBird().call())")),
 }
 
 BOSS_FINALS = {
@@ -139,14 +141,14 @@ BOSS_FINALS = {
                        spell_power=20, also=("argument", "default", "return"),
                        writing_start=("def power(base, bonus=□):", "    return □", 'cast("fire", power(□))')),
     "familiar-garden": Trial("method", "威力22を返す Fox の strike() を作り、返った数で風（wind）の魔法を使おう。",
-                            spell_power=22, spell_elements=("wind",), also=("instance",),
+                            spell_power=22, spell_elements=("wind",),
                             writing_start=("class Fox:", "    def strike(self):", "        return □", 'cast("wind", Fox().strike())')),
 }
 
 BOSS_TRIALS = {
     "ward-village": (Trial("print", "合図として「門」と「ひらけ」を順番に1行ずつ表示しよう。", "門\nひらけ"),),
     "archive": (Trial("float", '文字の "2.5" を小数にして2倍し、答えを表示しよう。', "5.0", also=("multiply",)),),
-    "frost": (Trial("enemy.element", "敵を調べ、属性が水か火なら「準備」と表示しよう。", "準備", also=("if", "or"),
+    "frost": (Trial("enemy.element", "敵を調べ、属性が水か火なら「準備」と表示しよう。", "準備",
                     writing_start=("print(enemy)", "if 条件 or 条件:", "    print(□)")),),
     "loop-grove": (Trial("while", "7から数を1ずつ減らし、5以上の間だけ1行ずつ表示しよう。", "7\n6\n5"),),
     "spell-vault": (Trial("dict", '鍵 shield に31を対応させ、その値を5増やして36と表示しよう。', "36", also=("index",)),),
@@ -155,6 +157,8 @@ BOSS_TRIALS = {
                          writing_start=("def add(base, bonus=□):", "    return □", "print(add(□))", "print(add(□, □))")),),
     "familiar-garden": (Trial("inheritance", "Bird の call() は「風」を返す。StormBird で「嵐」を返すよう上書きし、両方を順に表示しよう。",
                               "風\n嵐", also=("method", "instances"),
-                              writing_start=("class StormBird(Bird):", "    def call(self):", '        return "□"', "print(StormBird().call())")),),
+                              writing_start=("class Bird:", "    def call(self):", '        return "□"',
+                                             "class StormBird(Bird):", "    def call(self):", '        return "□"',
+                                             "print(Bird().call())", "print(StormBird().call())")),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
-                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"))
+                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"), ("第6章", "生命の創造"))
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,8 @@ class Mission:
     starter: str
     hints: tuple[str, ...]
     writing: str
-    cases: tuple[tuple[tuple[int | str, ...], int | str], ...] = ()
+    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[str, int]], ...] = ()
+    fields: tuple[str, ...] = ()
 
     @property
     def signature(self) -> str:
@@ -95,6 +96,17 @@ MISSIONS = (
              "max(0, exp) で経験値を0以上にしてから割り、1を足します。"),
             "def / return / max() / // / +",
             (((0,), 1), ((4,), 1), ((5,), 2), ((9,), 2), ((10,), 3), ((24,), 5), ((-8,), 1))),
+    Mission("enemy.py", "敵の名前とHPを覚えさせる", "Enemy", ("name", "hp"), 7,
+            ("Enemy は敵を作る設計図です。",
+             "名前 name を self.name に入れます。",
+             "体力 hp を self.hp に入れます。"),
+            'class Enemy:\n    def __init__(self, name, hp):\n        self.name = ""\n        self.hp = 0\n',
+            ("self は今作っている1体です。そこに名前とHPを覚えさせましょう。",
+             "self.name = name で、受け取った名前をその1体に入れます。",
+             "HPも同じように、self.hp に hp を入れます。"),
+            "class / def __init__() / self.項目 = 値",
+            ((("スライム", 12), ("スライム", 12)), (("森の鳥", 7), ("森の鳥", 7)),
+             (("星の精", 25), ("星の精", 25)), (("影", 1), ("影", 1))), fields=("name", "hp")),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -104,4 +116,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n",
              'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n',
              "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n",
-             "def level_for(exp):\n    return 1 + max(0, exp) // 5\n")
+             "def level_for(exp):\n    return 1 + max(0, exp) // 5\n",
+             "class Enemy:\n    def __init__(self, name, hp):\n        self.name = name\n        self.hp = hp\n")

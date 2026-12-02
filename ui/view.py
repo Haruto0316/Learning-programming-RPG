@@ -631,6 +631,14 @@ class View:
             x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
             self.text(ELEMENT_NAMES[element], x, y, 17)
             self.code_text(element, x + 28, y, 17, TEAL)
+        if battle.trial:
+            self.panel((128, 447 + offset, 294, 166), "#102b37")
+            self.text("書き始めの例", 140, 452 + offset, 17, GOLD)
+            self.text("□を埋める", 334, 455 + offset, 14, MUTED)
+            for index, example in enumerate(battle.trial.guide):
+                self.code_text(str(index + 1), 139, 478 + offset + index * 16, 13, MUTED)
+                self.code_text(example, 158, 478 + offset + index * 16, 14, TEAL)
+            return
         if active_effect(battle.effects, battle.effect_ms):
             self.panel((127, 447 + offset, 295, 121), "#102b37")
             self.combat_art(app, 177, 369, 550 + offset, small=True)
@@ -641,13 +649,6 @@ class View:
             strong = COUNTER[battle.element]
             weak = ADVANTAGE[battle.element]
             self.text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16, GOLD)
-        if battle.trial:
-            self.panel((128, 479 + offset, 294, 133), "#102b37")
-            self.text("書き始めの例", 140, 489 + offset, 17, GOLD)
-            self.text("□を埋めて書く", 292, 491 + offset, 14, MUTED)
-            for index, example in enumerate(battle.trial.guide):
-                self.code_text(example, 140, 516 + offset + index * 21, 15, TEAL)
-            return
         self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
         self.text("火の魔法の例", 298, 530, 15, MUTED)
         if battle.ward:
@@ -730,15 +731,15 @@ class View:
         completed = sum(module.accepted is not None for module in project.modules)
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
         self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
-        row_top, row_step = 175, 34
+        row_top, row_step = 166, 31
         for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, row_top + row_step * index, 286, 32)
+            box = pygame.Rect(132, row_top + row_step * index, 286, 29)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
-            self.code_text(mission.filename, 149, box.top + 2, 16, GOLD if current else INK)
+            self.code_text(mission.filename, 149, box.top + 1, 15, GOLD if current else INK)
             status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 17, 14, MUTED)
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 15, 13, MUTED)
 
         mission = MISSIONS[builder.index]
         details_top = row_top + row_step * len(MISSIONS) + 9
@@ -778,7 +779,9 @@ class View:
         level = app.game.learning.level
         self.text("書き方・魔法", 203, 115, 27, GOLD)
         self.text("最初から入っているコード（ひな形）", 203, 164, 19, GOLD)
-        self.paragraph("ひな形は、課題を始めやすいように用意した書きかけのコードです。1行目の名前とかっこを残して、その下を自分で書きます。", 203, 197, 22, 17)
+        starter_help = ("class と def の行を残し、その下に敵の名前とHPを入れる行を書きます。" if mission.fields else
+                        "ひな形は、課題を始めやすいように用意した書きかけのコードです。1行目の名前とかっこを残して、その下を自分で書きます。")
+        self.paragraph(starter_help, 203, 197, 22, 17)
         self.text("この課題で使う書き方", 203, 309, 19, GOLD)
         self.code_text(mission.writing, 203, 341, 16, TEAL)
         if app.builder.index == 1:
@@ -824,7 +827,9 @@ class View:
             if not editor.message:
                 if app.game.scene == Scene.BUILDER:
                     self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
-                    self.text("1行目はそのままにして、その下を書き換えましょう。", 493, 483, 17, MUTED)
+                    instruction = ("class と def の行を残し、self.name と self.hp の右側を変えましょう。"
+                                   if MISSIONS[app.builder.index].fields else "1行目はそのままにして、その下を書き換えましょう。")
+                    self.text(instruction, 493, 483, 17, MUTED)
                     if app.settings.detailed_explanations:
                         self.text("関数に渡す値が引数、return で返す値が戻り値です。", 493, 510, 17, TEAL)
                 else:
@@ -1161,7 +1166,7 @@ class View:
         for index, label in enumerate(SECTIONS):
             self.button((127 + index * 177, 131, 166, 39), f"{index + 1}  {label}", pygame.K_1 + index,
                         primary=index == app.index_section)
-        self.text("↑ ↓ 選ぶ   ← → 分類を切り替える", 668, 143, 17, MUTED)
+        self.text("↑ ↓ / W S 選ぶ   ← → / A D 分類", 668, 143, 17, MUTED)
 
         entries = ENTRIES[app.index_section]
         selected = app.index_entry
@@ -1429,6 +1434,15 @@ class View:
             self.matchups(app)
         elif app.confirmation == "builder_guide":
             self.builder_guide(app)
+        elif app.confirmation in ("slot_save", "slot_load"):
+            editor = app.active_editor
+            slot = editor.slot + 1
+            if app.confirmation == "slot_save":
+                detail = ("この枠にあるコードは上書きされます。" if editor.saved else "編集中のコードをこの枠に保存します。")
+                self.modal(f"保存枠 {slot} に保存しますか？", "保存", cancel=True, details=(detail,))
+            else:
+                self.modal(f"保存枠 {slot} から呼び出しますか？", "呼び出す", cancel=True,
+                           details=("今の編集欄が、保存したコードに置き換わります。",))
         elif app.confirmation == "quest_reward":
             self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8G・薬草1個・スキルポイント +1",))
         elif app.confirmation:
