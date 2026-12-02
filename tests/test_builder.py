@@ -29,14 +29,21 @@ INVENTORY = ('def item_count(name):\n    items = {"herb": 2, "key": 1}\n'
 RECOVERY = ("def heal(hp, amount, maximum):\n"
             "    after = hp + max(0, amount)\n"
             "    return min(after, maximum)\n")
+GROWTH = ("def level_for(exp):\n"
+          "    gains = max(exp, 0) // 5\n"
+          "    return gains + 1\n")
 
 
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY))), preview=True)
-    assert len(reports) == 7 and all(report.passed for report in reports)
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH))), preview=True)
+    assert len(reports) == 8 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
+    assert "レベルアップ！ Lv.1 → Lv.2" in reports[-1].output
+    wrong = GROWTH.replace("// 5", "// 6")
+    failed = verify(((6, wrong),), level=6)[0]
+    assert failed.error.kind == "テスト不合格" and "結果 1\n期待 2" in failed.output
     uncapped = RECOVERY.replace("min(after, maximum)", "after")
     failed = verify(((5, uncapped),), level=6)[0]
     assert failed.error.kind == "テスト不合格" and "heal(17, 8, 20)" in failed.output
@@ -65,6 +72,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert "名前のない冒険" in app.active_editor.output
         app.builder.select(5, 5)
         assert app.builder.index == 5 and not app.active_editor.active
+        app.builder.select(6, 5)
+        assert app.builder.index == 6 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -78,7 +87,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -118,10 +127,12 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("experience.py").decode("utf-8") == EXPERIENCE
         assert archive.read("inventory.py").decode("utf-8") == INVENTORY
         assert archive.read("recovery.py").decode("utf-8") == RECOVERY
+        assert archive.read("growth.py").decode("utf-8") == GROWTH
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
     assert "星の塔" in run.stdout and "経験値 +5" in run.stdout and "冒険クリア" in run.stdout
+    assert "レベルアップ！ Lv.1 → Lv.2" in run.stdout
     assert "薬草を1個使った。HPが2回復した。" in run.stdout
     assert "あなた HP 20 / スライム HP 12 / 薬草 1個" in run.stdout
     subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
@@ -129,7 +140,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
     subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)
     run = subprocess.run([sys.executable, "-X", "utf8", "my-rpg.pyz"], cwd=extracted, input="2\n" * 10,
                          text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
-    assert "ゲームオーバー" in run.stdout
+    assert "ゲームオーバー" in run.stdout and "レベルアップ" not in run.stdout
 
 
 def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
@@ -145,6 +156,7 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[3].accepted is None
     assert restored.modules[3].draft.startswith("def experience(")
     assert restored.modules[5].draft.startswith("def heal(")
+    assert restored.modules[6].draft.startswith("def level_for(")
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

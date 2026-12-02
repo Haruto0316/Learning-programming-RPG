@@ -215,3 +215,13 @@ def heal(hp, amount, maximum):
     after = hp + max(0, amount)
     return min(after, maximum)
 ```
+
+### 課題7 `growth.py`
+
+`// 5` で、経験値に5が何回入るかを数えます。例えば経験値が9なら5は1回入るので、レベルは2です。
+
+```python
+def level_for(exp):
+    gains = max(0, exp) // 5
+    return 1 + gains
+```

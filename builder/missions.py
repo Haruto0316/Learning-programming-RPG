@@ -85,6 +85,16 @@ MISSIONS = (
              "HPが17、回復量が8、最大HPが20なら、答えは20です。"),
             "def / return / + / min() / max()",
             (((8, 5, 20), 13), ((17, 8, 20), 20), ((9, -4, 20), 9), ((8, 8, 12), 12), ((20, 8, 20), 20))),
+    Mission("growth.py", "経験値からレベルを決める", "level_for", ("exp",), 6,
+            ("経験値（exp）が5増えるごとに",
+             "レベル1から1ずつ上がります。",
+             "経験値がマイナスなら0にします。"),
+            "def level_for(exp):\n    return 1\n",
+            ("経験値が0、4、5、10なら順にレベル1、1、2、3です。",
+             "exp // 5 で、経験値に5が何回入るか数えられます。",
+             "max(0, exp) で経験値を0以上にしてから割り、1を足します。"),
+            "def / return / max() / // / +",
+            (((0,), 1), ((4,), 1), ((5,), 2), ((9,), 2), ((10,), 3), ((24,), 5), ((-8,), 1))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -93,4 +103,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              '    if enemy_hp <= 0:\n        return "victory"\n    return "ongoing"\n',
              "def experience(current, wins):\n    for i in range(wins):\n        current = current + 5\n    return current\n",
              'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n',
-             "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n")
+             "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n",
+             "def level_for(exp):\n    return 1 + max(0, exp) // 5\n")

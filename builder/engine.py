@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import ENEMY_HP, HERO_HP, advance, use_herb
+from builder.runtime import ENEMY_HP, HERO_HP, advance, use_herb, victory_lines
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -154,7 +154,7 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal = tuple(
+    title, damage, outcome, experience, item_count, heal, level_for = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
@@ -172,8 +172,7 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
             valid = valid and (hero, enemy, state) == expected
             lines.append(f"攻撃  自分 {hero} ／ スライム {enemy}")
         if valid:
-            lines.append(f"経験値 +{experience(0, 1)}")
-            lines.append("スライムを倒した。冒険クリア！")
+            lines.extend(victory_lines(experience, level_for))
             return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass

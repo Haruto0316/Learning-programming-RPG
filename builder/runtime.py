@@ -19,7 +19,16 @@ def use_herb(hero, herbs, heal):
     return heal(hero, HERB_HEALING, HERO_HP), herbs - 1
 
 
-def play(title, damage, battle_result, experience, item_count, heal):
+def victory_lines(experience, level_for):
+    previous_exp = 0
+    new_exp = experience(previous_exp, 1)
+    previous_level, new_level = level_for(previous_exp), level_for(new_exp)
+    growth = (f"レベルアップ！ Lv.{previous_level} → Lv.{new_level}" if new_level > previous_level
+              else f"現在のレベル Lv.{new_level}")
+    return f"経験値 +{new_exp - previous_exp}", growth, "スライムを倒した。冒険クリア！"
+
+
+def play(title, damage, battle_result, experience, item_count, heal, level_for):
     print(title())
     print("森でスライムが現れた！")
     hero, enemy = HERO_HP, ENEMY_HP
@@ -46,7 +55,7 @@ def play(title, damage, battle_result, experience, item_count, heal):
             continue
         hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result)
     if state == "victory":
-        print(f"経験値 +{experience(0, 1)}")
-        print("スライムを倒した。冒険クリア！")
+        for line in victory_lines(experience, level_for):
+            print(line)
     else:
         print("力尽きた。ゲームオーバー。")

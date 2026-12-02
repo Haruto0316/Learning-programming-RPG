@@ -711,23 +711,25 @@ class View:
         completed = sum(module.accepted is not None for module in project.modules)
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
         self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
+        row_top, row_step = 175, 34
         for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, 175 + 37 * index, 286, 35)
+            box = pygame.Rect(132, row_top + row_step * index, 286, 32)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
-            self.code_text(mission.filename, 149, box.top + 3, 17, GOLD if current else INK)
+            self.code_text(mission.filename, 149, box.top + 2, 16, GOLD if current else INK)
             status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 19, 14, MUTED)
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 17, 14, MUTED)
 
         mission = MISSIONS[builder.index]
-        self.text(mission.label, 134, 408, 20, GOLD)
-        self.text(f"おすすめの進み具合  {mission.recommendation}", 134, 438, 16, TEAL)
-        self.text(f"先に「{mission.lesson}」に合格", 134, 460, 15, MUTED)
-        y = 488
+        details_top = row_top + row_step * len(MISSIONS) + 9
+        self.text(mission.label, 134, details_top, 20, GOLD)
+        self.text(f"おすすめの進み具合  {mission.recommendation}", 134, details_top + 28, 16, TEAL)
+        self.text(f"先に「{mission.lesson}」に合格", 134, details_top + 50, 15, MUTED)
+        y = details_top + 77
         for line in mission.task:
             self.text(line, 134, y, 16)
-            y += 24
+            y += 22
         if builder.hint:
             self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 9, 16, 15, TEAL)
         self.text(mission.filename, 478, 111, 24, GOLD)

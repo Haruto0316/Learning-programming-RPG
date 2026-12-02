@@ -16,13 +16,14 @@ ENTRY_POINT = """from presentation import title
 from combat import damage
 from outcome import battle_result
 from experience import experience
+from growth import level_for
 from inventory import item_count
 from recovery import heal
 from runtime import play
 
 
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal)
+    play(title, damage, battle_result, experience, item_count, heal, level_for)
 """
 
 
@@ -141,11 +142,12 @@ def export_tests() -> str:
 
 from combat import damage
 from experience import experience
+from growth import level_for
 from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from runtime import advance, use_herb
+from runtime import advance, use_herb, victory_lines
 
 
 class GameTests(unittest.TestCase):
@@ -156,7 +158,7 @@ class GameTests(unittest.TestCase):
     def test_rules(self):
         for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
                                 (experience, {MISSIONS[3].cases!r}), (item_count, {MISSIONS[4].cases!r}),
-                                (heal, {MISSIONS[5].cases!r})):
+                                (heal, {MISSIONS[5].cases!r}), (level_for, {MISSIONS[6].cases!r})):
             for inputs, expected in cases:
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)
@@ -171,4 +173,8 @@ class GameTests(unittest.TestCase):
         for _ in range(2):
             hero, enemy, result = advance(hero, enemy, False, damage, battle_result)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))
+        reward, growth, ending = victory_lines(experience, level_for)
+        self.assertEqual(reward, "経験値 +5")
+        self.assertEqual(growth, "レベルアップ！ Lv.1 → Lv.2")
+        self.assertIn("冒険クリア", ending)
 """
