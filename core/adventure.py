@@ -103,6 +103,7 @@ class Adventure:
             or "frost" in result.defeated and "archive" not in result.defeated
             or "loop-grove" in result.defeated and "frost" not in result.defeated
             or "spell-vault" in result.defeated and "loop-grove" not in result.defeated
+            or "wind-tower" in result.defeated and "spell-vault" not in result.defeated
             or "guard" in result.skills and "focus" not in result.skills
             or result.points(prologue_won) < 0
         ):

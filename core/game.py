@@ -16,7 +16,7 @@ MAX_MP = 12
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower")
 TOWN_AREAS = ("canal-town", "forge-town")
 
 
@@ -171,9 +171,13 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            if self.world.id == "spell-vault":
-                return "工房の東にある灯火の街で旅支度をする"
-            return "第4章クリア。街で旅支度ができる"
+            return "第5章クリア。灯火の街やコード図鑑を確認できる"
+        if "spell-vault" in self.adventure.defeated:
+            if self.world.id == "wind-tower":
+                return "風鳴りの塔のボスを倒す"
+            if self.world.id == "forge-town":
+                return "街で旅支度をして、東から風鳴りの塔へ進む"
+            return "工房の東にある灯火の街から風鳴りの塔へ進む"
         if "loop-grove" in self.adventure.defeated:
             return ("魔法の工房のボスを倒す" if self.world.id == "spell-vault" else
                     "こだまの森の東から魔法の工房へ進む")
@@ -194,7 +198,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第4章クリア"
+            return "第5章クリア"
+        if "spell-vault" in self.adventure.defeated:
+            return "第5章・風鳴りの塔"
         if "loop-grove" in self.adventure.defeated:
             return "第4章・魔法の工房"
         if "frost" in self.adventure.defeated:

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "functions",
+    "title": "魔法の創造",
+    "category": "第5章 · 自分の関数",
+    "goal": "自分で作った関数で魔法の威力を決める",
+    "requirements": "第4章をクリアし、「魔法の管理」に合格する",
+    "prerequisite": "collections",
+    "required_clear": "spell-vault",
+    "level": 6,
+    "notes": [
+      "def で命令に名前を付けます。かっこに値を渡して、何度でも呼び出せます。",
+      "return は答えを返します。bonus=3 と書けば、省略したときは3になります。",
+      "関数の中で作った変数は基本的にその関数の中だけで使います。"
+    ],
+    "sample": "def power(base, bonus=3):\n    return base + bonus\nprint(power(7))",
+    "sample_output": "10\n",
+    "references": [
+      {
+        "code": "def power(base):",
+        "description": "power を作り、base で受け取ります。"
+      },
+      {
+        "code": "return base + 3",
+        "description": "計算した値を呼び出し元へ返します。"
+      },
+      {
+        "code": "power(7)",
+        "description": "base に7を渡して実行します。"
+      },
+      {
+        "code": "bonus=3",
+        "description": "bonus を省略すると3を使います。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "power(7) を呼んだとき、base に入る数はいくつですか？",
+        "context": "def power(base):\n    return base + 3\npower(7)",
+        "options": [
+          "3",
+          "7",
+          "10"
+        ],
+        "answer": 1,
+        "hint": "呼び出すときにかっこに入れた7が base に届きます。"
+      },
+      {
+        "prompt": "計算した答えを後で使うために返します。□ に何を入れますか？",
+        "context": "def power(base):\n    □ base + 3",
+        "options": [
+          "print",
+          "return",
+          "def"
+        ],
+        "answer": 1,
+        "hint": "return の後ろの値が、関数を呼んだ場所へ返ります。"
+      }
+    ],
+    "exam": {
+      "prompt": "bonus の初期値を3にして、base と bonus の合計を返す関数を作ろう。8を渡し、11を表示しよう。",
+      "context": "def power(base, bonus=□):\n    return □\nprint(power(□))",
+      "output": "11\n",
+      "power": null,
+      "required_features": [
+        "function",
+        "argument",
+        "default",
+        "return"
+      ],
+      "hints": [
+        "def の行では bonus=3 と書きます。",
+        "return で base と bonus の合計を返します。",
+        "power(8) の答えを print() に渡しましょう。"
+      ]
+    },
+    "review": {
+      "prompt": "数に2を足す関数を作り、10を渡して12と表示しましょう。",
+      "output": "12\n",
+      "power": null,
+      "required_features": [
+        "function",
+        "return"
+      ],
+      "hints": [
+        "受け取った数に2を足して return します。"
+      ]
+    }
+  }
+]

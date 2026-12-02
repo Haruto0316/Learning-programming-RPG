@@ -39,6 +39,12 @@ ANSWERS = {
     "set": "print(8 in {3, 6})",
     "append": 'items = []\nitems.append("かぎ")\nprint(items[0])',
     "in": 'print("金" in ["木", "金"])',
+    "function": 'def voice():\n    print("風よ")\nvoice()',
+    "argument": "def show(n):\n    print(n)\nshow(21)",
+    "return": "def double(n):\n    return n * 2\nprint(double(13))",
+    "scope": "wind = 9\ndef show():\n    wind = 4\n    print(wind)\nshow()\nprint(wind)",
+    "default": "def bell(n=6):\n    print(n)\nbell()",
+    "reuse": "def show(n):\n    print(n)\nshow(2)\nshow(5)",
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -46,6 +52,7 @@ BOSS_OPENERS = {
     "frost": 'if enemy.element == "water" or enemy.element == "fire":\n    print("準備")',
     "loop-grove": "n = 7\nwhile n >= 5:\n    print(n)\n    n = n - 1",
     "spell-vault": 'print({"shield": 31}["shield"] + 5)',
+    "wind-tower": "def add(base, bonus=4):\n    return base + bonus\nprint(add(8))\nprint(add(8, 1))",
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
@@ -53,6 +60,7 @@ FINALS = {
     "frost": 'if 3 < 5 and 5 < 7:\n    cast("fire", 16)',
     "loop-grove": 'for i in range(1, 5):\n    if i == 2:\n        continue\n    cast("fire", 12)',
     "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)',
+    "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -159,6 +167,7 @@ def clear_guardians(app):
                 "branch": BRANCH_SOURCE,
                 "loops": 'for i in range(3):\n    cast("fire", 10)',
                 "collections": 'power = {"wind": 17}\nprint(power["wind"])',
+                "functions": 'def power(base, bonus=3):\n    return base + bonus\nprint(power(8))',
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -490,19 +499,35 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 30 and game.battle.effects[:2] == ("fire", "water")
     clear(app, 'cast("fire", 24)', 2)
-    assert game.finished and game.chapter == "第4章クリア"
+    assert not game.finished and "第5章" in game.chapter
     walk_to(app, (22, 6))
     assert game.world.id == "forge-town"
     app.frame(0)
+    previous_save = json.loads(app.storage.autosave_path.read_bytes())
+    del previous_save["learning"]["functions"]
+    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
+    app.storage.load(game, automatic=True)
+    walk_to(app, (22, 6))
+    assert game.world.id == "wind-tower" and game.learning.level == 5
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    app.editor.start()
+    app.editor.insert(FINALS["wind-tower"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 28 and not app.editor.code.text
+    clear(app, 'cast("fire", 24)', 2)
+    assert game.finished and game.chapter == "第5章クリア"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "forge-town" and game.finished
+    assert game.world.id == "wind-tower" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
-    assert game.learning.level == 5 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
+    assert game.learning.level == 6 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
     assert game.learning.topics["collections"].applied
-    assert len(game.adventure.guardians_defeated) == 24
+    assert game.learning.topics["functions"].applied
+    assert len(game.adventure.guardians_defeated) == 30
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 

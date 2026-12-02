@@ -61,6 +61,7 @@
     }
   ],
   "exits": [
+    {"position": [22, 6], "destination": "wind-tower", "arrival": [2, 6], "guard": "spell-vault", "lesson": 5},
     {
       "position": [
         1,

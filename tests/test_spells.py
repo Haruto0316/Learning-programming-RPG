@@ -37,6 +37,27 @@ def test_loop_casts_are_bounded_and_returned_together():
     assert stalled.error.kind == "実行制限" and not stalled.spells
 
 
+def test_custom_magic_uses_defaults_arguments_and_local_variables():
+    source = ("bonus = 1\ndef power(base, extra=5):\n    bonus = extra\n    return base + bonus\n"
+              'print(bonus)\ncast("fire", power(15))')
+    assert evaluate(source, 5).error.kind == "未習得"
+    result = execute(source, 6)
+    assert result.error is None and result.output == "1\n"
+    assert result.spells == (fire(20),) and result.spell_level == 6
+    assert {"function", "argument", "default", "return", "scope"}.issubset(result.features)
+    assert evaluate("def f(n):\n    return f(n)\nprint(f(0))", 6).error.kind == "実行制限"
+    assert evaluate("def f(n):\n    return n\nf()", 6).error.kind == "TypeError"
+    missing_local = "n = 2\ndef f():\n    print(n)\n    n = 3\nf()"
+    assert evaluate(missing_local, 6).error.kind == "NameError"
+
+
+def test_function_reused_in_a_loop_can_cast_multiple_times():
+    result = evaluate('def strike(n):\n    cast("fire", n)\nfor i in range(3):\n    strike(10)', 6)
+    assert result.spells == (fire(10),) * 3 and "reuse" in result.features
+    bad_break = evaluate("def stop():\n    break\nfor i in range(3):\n    stop()", 6)
+    assert bad_break.error.kind == "SyntaxError"
+
+
 def test_collections_are_unlocked_and_bounded():
     source = 'spells = ["fire"]\nspells.append("water")\nprint(spells[1])'
     assert evaluate(source, 4).error.kind == "未習得"

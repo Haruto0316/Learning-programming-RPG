@@ -179,6 +179,17 @@ def district(place: str) -> Score:
     return score
 
 
+def tower() -> Score:
+    score = Score(100, 32, 0.46)
+    for bar, root in enumerate((57, 60, 55, 53, 57, 62, 60, 55)):
+        beat = bar * 4
+        score.add(beat, root - 12, 3.5, "pad", 0.16)
+        score.add(beat + 1.5, root + 12, 1.4, "glass", 0.12)
+        score.phrase(beat, ((0, root, 0.75), (1, root + 7, 0.42),
+                            (2, root + 10, 0.48), (2.75, root + 7, 0.95)), "flute", 0.22)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -260,7 +271,7 @@ if __name__ == "__main__":
     scores = {
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
-        "archive": dungeon(False), "frost": dungeon(True), "grove": grove(),
+        "archive": dungeon(False), "frost": dungeon(True), "grove": grove(), "tower": tower(),
         **{place: district(place) for place in ("canal", "workshop", "forge")},
     }
     for name, score in scores.items():

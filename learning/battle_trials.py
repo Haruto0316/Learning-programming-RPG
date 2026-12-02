@@ -29,6 +29,12 @@ WRITING_STARTS = {
     "set": ("items = {□, □}", "print(□ in items)"),
     "append": ("items = []", 'items.append("□")', "print(items[位置])"),
     "in": ('items = ["□", "□"]', 'print("探す値" in items)'),
+    "function": ("def voice():", '    print("□")', "voice()"),
+    "argument": ("def show(n):", "    print(n)", "show(□)"),
+    "return": ("def double(n):", "    return n * □", "print(double(□))"),
+    "scope": ("wind = □", "def show():", "    wind = □", "    print(wind)"),
+    "default": ("def bell(n=□):", "    print(n)", "bell()"),
+    "reuse": ("def show(n):", "    print(n)", "show(□)", "show(□)"),
 }
 
 @dataclass(frozen=True)
@@ -97,6 +103,12 @@ TRIALS = {
     "set": Trial("set", "集合に3と6を入れ、8があるか in で調べて答えを表示しよう。", "False", also=("in",)),
     "append": Trial("append", "リストの最後に「かぎ」を足し、足した値を表示しよう。", "かぎ", also=("index",)),
     "membership": Trial("in", '「金」がリスト ["木", "金"] に入っているか調べ、答えを表示しよう。', "True", also=("list",)),
+    "function": Trial("function", "voice() を作ろう。中で「風よ」を表示し、最後に voice() を1回呼ぼう。", "風よ"),
+    "argument": Trial("argument", "数を受け取って表示する関数を作り、21を渡そう。", "21"),
+    "return": Trial("return", "受け取った数を2倍して返す関数を作ろう。13を渡し、返ってきた26を表示しよう。", "26"),
+    "scope": Trial("scope", "外で wind を9にする。関数の中だけ wind を4にして表示し、呼んだあと外でも wind を表示しよう。", "4\n9"),
+    "default": Trial("default", "引数の初期値を6にして表示する関数を作り、かっこを空にして呼ぼう。", "6"),
+    "reuse": Trial("reuse", "数を表示する関数を1つ作り、2、5の順に渡して2回呼ぼう。", "2\n5"),
 }
 
 BOSS_FINALS = {
@@ -113,6 +125,9 @@ BOSS_FINALS = {
     "spell-vault": Trial("list", "リストから火と水を順に取り出し、威力10の魔法を1回ずつ使おう。",
                         spell_power=10, also=("index", "for"), spell_elements=("fire", "water"),
                         writing_start=('spells = ["□", "□"]', "for i in range(□):", "    cast(spells[i], □)")),
+    "wind-tower": Trial("function", "初期値5を足して返す関数を作り、15を渡そう。その答えを火の魔法の威力に使おう。",
+                       spell_power=20, also=("argument", "default", "return"),
+                       writing_start=("def power(base, bonus=□):", "    return □", 'cast("fire", power(□))')),
 }
 
 BOSS_TRIALS = {
@@ -122,5 +137,8 @@ BOSS_TRIALS = {
                     writing_start=("print(enemy)", "if 条件 or 条件:", "    print(□)")),),
     "loop-grove": (Trial("while", "7から数を1ずつ減らし、5以上の間だけ1行ずつ表示しよう。", "7\n6\n5"),),
     "spell-vault": (Trial("dict", '鍵 shield に31を対応させ、その値を5増やして36と表示しよう。', "36", also=("index",)),),
+    "wind-tower": (Trial("reuse", "初期値4を足して返す関数を作ろう。8だけを渡した答えと、8と1を渡した答えを順に表示しよう。",
+                         "12\n9", also=("default", "return"),
+                         writing_start=("def add(base, bonus=□):", "    return □", "print(add(□))", "print(add(□, □))")),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

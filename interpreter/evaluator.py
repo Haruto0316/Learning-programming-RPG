@@ -20,8 +20,9 @@ TIME_LIMIT = 0.1
 LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
-LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理")
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造")
 COLLECTION_LIMIT = 16
+CALL_DEPTH_LIMIT = 8
 BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
@@ -68,6 +69,20 @@ class Rejected(Exception):
         self.diagnostic = diagnostic
 
 
+class FunctionReturn(Exception):
+    def __init__(self, value: Value) -> None:
+        self.value = value
+
+
+@dataclass
+class Function:
+    parameters: tuple[str, ...]
+    defaults: tuple[Scalar, ...]
+    local_names: frozenset[str]
+    body: list[ast.stmt]
+    calls: int = 0
+
+
 def fail(kind: str, node: ast.AST, message: str, hint: str) -> NoReturn:
     raise Rejected(Diagnostic(kind, getattr(node, "lineno", None), message, hint))
 
@@ -89,6 +104,11 @@ class Evaluator:
     def __init__(self, level: int = 2, enemy_element: str = FIRE_NAME, elements: tuple[str, ...] | None = None,
                  enemy_analyzed: bool | None = None) -> None:
         self.values: dict[str, Value] = {}
+        self.global_values = self.values
+        self.functions: dict[str, Function] = {}
+        self.local_names: frozenset[str] = frozenset()
+        self.call_depth = 0
+        self.enclosing_loop = False
         self.output = ""
         self.spells: list[Spell] = []
         self.level = level
@@ -131,7 +151,9 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and self.features.intersection(("list", "tuple", "dict", "set", "index", "append", "in")):
+        if self.spells and "function" in self.features:
+            level = 6
+        elif self.spells and self.features.intersection(("list", "tuple", "dict", "set", "index", "append", "in")):
             level = 5
         elif self.spells and self.iterations:
             level = 4
@@ -152,6 +174,14 @@ class Evaluator:
                     self.values[name] = self.value(expression)
                 case ast.Expr(value=expression):
                     self.value(expression)
+                case ast.Return(value=expression):
+                    self.require(6, statement)
+                    if not self.call_depth:
+                        fail("SyntaxError", statement, "return は関数の中に書きます。", "def の下で字下げしましょう。")
+                    self.features.add("return")
+                    raise FunctionReturn(self.value(expression) if expression is not None else None)
+                case ast.FunctionDef():
+                    self.define_function(statement)
                 case ast.If():
                     self.require(3, statement)
                     self.used_branch = True
@@ -183,6 +213,57 @@ class Evaluator:
                     continue
                 case _:
                     self.unsupported(statement)
+
+    def define_function(self, node: ast.FunctionDef) -> None:
+        self.require(6, node)
+        args = node.args
+        if (self.call_depth or self.loop_depth or node.decorator_list or node.returns or node.type_params
+                or args.posonlyargs or args.vararg or args.kwonlyargs or args.kwarg
+                or any(arg.annotation is not None for arg in args.args)):
+            fail("使用不可", node, "関数は外側に置き、名前と通常の引数を書きます。", "例は def power(base, bonus=3): です。")
+        self.check_variable(node.name, node)
+        names = tuple(arg.arg for arg in args.args)
+        if len(names) != len(set(names)):
+            fail("SyntaxError", node, "同じ引数の名前が重複しています。", "引数には別々の名前を付けます。")
+        for name in names:
+            self.check_variable(name, node)
+        assigned = {item.id for item in ast.walk(node) if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)}
+        defaults = tuple(self.scalar(item) for item in args.defaults)
+        self.values.pop(node.name, None)
+        self.functions[node.name] = Function(names, defaults, frozenset((*names, *assigned)), node.body)
+
+    def invoke_function(self, function: Function, arguments: list[Value], node: ast.AST) -> Value:
+        if self.call_depth >= CALL_DEPTH_LIMIT:
+            fail("実行制限", node, "関数を呼び出せる深さは8回までです。", "関数の中で同じ関数を繰り返し呼ぶ部分を見直します。")
+        missing = len(function.parameters) - len(arguments)
+        if not 0 <= missing <= len(function.defaults):
+            fail("TypeError", node, "関数に渡す値の数が合いません。", "def の行にある引数と呼び出す側のかっこを見比べます。")
+        self.features.add("function")
+        if arguments:
+            self.features.add("argument")
+        if missing:
+            self.features.add("default")
+            arguments.extend(function.defaults[-missing:])
+        if function.local_names.intersection(self.global_values):
+            self.features.add("scope")
+        function.calls += 1
+        if function.calls > 1:
+            self.features.add("reuse")
+
+        previous = self.values, self.local_names, self.loop_depth, self.enclosing_loop
+        self.values = dict(zip(function.parameters, arguments))
+        self.local_names = function.local_names
+        self.enclosing_loop = self.enclosing_loop or bool(self.loop_depth)
+        self.loop_depth = 0
+        self.call_depth += 1
+        try:
+            self.statements(function.body)
+        except FunctionReturn as result:
+            return result.value
+        finally:
+            self.call_depth -= 1
+            self.values, self.local_names, self.loop_depth, self.enclosing_loop = previous
+        return None
 
     @staticmethod
     def check_variable(name: str, node: ast.AST) -> None:
@@ -314,13 +395,16 @@ class Evaluator:
                 self.require(3, node)
                 return not self.value(operand)
             case ast.Name(id=name):
-                if name not in self.values:
+                values = self.values
+                if self.call_depth and name not in self.local_names and name not in values:
+                    values = self.global_values
+                if name not in values:
                     hint = ("変数は値を代入してから使い、文字列は引用符で囲みましょう。" if self.level >= 2
                             else "文字をそのまま表示するときは、半角の引用符で囲みましょう。")
                     fail("NameError", node, "定義されていない名前です。", hint)
                 self.variable_reads += 1
                 self.features.add("variable")
-                return self.values[name]
+                return values[name]
             case ast.UnaryOp(op=(ast.UAdd() | ast.USub()) as op, operand=operand):
                 value = self.value(operand)
                 if type(value) not in (int, float):
@@ -347,6 +431,10 @@ class Evaluator:
                 return None
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
+                    if name in self.functions:
+                        if name in self.values or name in self.local_names or name in self.global_values:
+                            fail("TypeError", node, "この名前は変数に使われています。", "関数と変数には違う名前を付けましょう。")
+                        return self.invoke_function(self.functions[name], [self.value(arg) for arg in args], node)
                     self.unsupported(node)
                 self.require(1 if name in ("print", "cast") else 2, node)
                 if name == "cast" and len(args) == 2:
@@ -396,7 +484,8 @@ class Evaluator:
             element = args[0].casefold()
             if element not in self.elements:
                 fail("未解放の属性", node, element_unlock_hint(element), "クエストの画面で章の目的を確認できます。")
-            if len(self.spells) >= CAST_LIMIT or (self.spells and not self.loop_depth):
+            looping = self.loop_depth or self.enclosing_loop
+            if len(self.spells) >= CAST_LIMIT or (self.spells and not looping):
                 fail("発動回数の上限", node, "繰り返しで発動できる魔法は3回までです。" if self.loop_depth else
                      "繰り返しの外では発動できる魔法は1回です。", "cast() の回数を減らしてください。")
             try:

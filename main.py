@@ -41,6 +41,9 @@ if __name__ == "__main__":
             repeat = execute('for i in range(3):\n    cast("fire", 10)', 4)
             if len(repeat.spells) != 3:
                 raise RuntimeError(repeat.error)
+            custom = execute('def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))', 6)
+            if custom.spell is None or custom.spell.damage != 20:
+                raise RuntimeError(custom.error or custom.spell)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

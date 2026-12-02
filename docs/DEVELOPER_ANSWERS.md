@@ -109,6 +109,37 @@ for i in range(2):
     cast(spells[i], 10)
 ```
 
+### 第5章「魔法の創造」
+
+選択問題の答えは「7」と「return」です。実践試験の出力は `11` です。
+
+```python
+def power(base, bonus=3):
+    return base + bonus
+
+print(power(8))
+```
+
+守護モンスター戦で指定される出力と、練習する書き方を示します。名前は問題文に合わせてください。
+
+| 問題 | 書き方 |
+| --- | --- |
+| 関数の定義 | `def voice():` の中で `print("風よ")` を実行し、外で `voice()` を呼ぶ |
+| 引数 | `def show(n):` の中で `print(n)` を実行し、外で `show(21)` を呼ぶ |
+| 戻り値 | `def double(n):` の中で `return n * 2` と書き、外で `print(double(13))` を実行する |
+| 関数の中の変数 | 外で `wind = 9`、関数の中で `wind = 4` として順に `4` と `9` を表示する |
+| デフォルト引数 | `def bell(n=6):` の中で `print(n)` を実行し、外で `bell()` を呼ぶ |
+| 再利用 | `def show(n):` の中で `print(n)` を実行し、外で `show(2)` と `show(5)` を呼ぶ |
+
+ボス戦の最初は、`add(base, bonus=4)` の中で `return base + bonus` と書き、`print(add(8))` と `print(add(8, 1))` を順に実行すると `12` と `9` が出ます。次の問題では、作った関数の答えを魔法の威力に使います。
+
+```python
+def power(base, bonus=5):
+    return base + bonus
+
+cast("fire", power(15))
+```
+
 ## RPG制作
 
 ### 課題1 `presentation.py`

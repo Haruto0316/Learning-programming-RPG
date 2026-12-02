@@ -1,0 +1,165 @@
+{
+  "id": "wind-tower",
+  "name": "風鳴りの塔",
+  "theme": "tower",
+  "campfires": [
+    [
+      4,
+      6
+    ],
+    [
+      20,
+      8
+    ]
+  ],
+  "tiles": [
+    "########################",
+    "#......................#",
+    "#.###...........###....#",
+    "#.......##.............#",
+    "#..~~.......##.........#",
+    "#..~~..................#",
+    "#......................#",
+    "#..........~~...##.....#",
+    "#..##......~~..........#",
+    "#..##.####......###....#",
+    "#......................#",
+    "#......................#",
+    "########################"
+  ],
+  "start": [
+    2,
+    6
+  ],
+  "npc": {
+    "name": "塔守のフウ",
+    "position": [
+      6,
+      5
+    ],
+    "dialogue": [
+      "「学」の印で、何度でも呼べる自分の命令を作ってみよう。",
+      "風の塔を守る魔物を倒せば、一番奥の扉が開くよ。"
+    ],
+    "after": [
+      "塔の風が静かになったね。自分の関数を別の魔法にも使ってみよう。"
+    ]
+  },
+  "encounter": [
+    19,
+    6
+  ],
+  "enemy": {
+    "name": "風読みの鳥王",
+    "hp": 58,
+    "hit": 8,
+    "element": "wind",
+    "reward": 42,
+    "lesson": 6
+  },
+  "guardians": [
+    {
+      "trial": "function",
+      "position": [
+        8,
+        6
+      ],
+      "enemy": {
+        "name": "呼び声の羽",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    },
+    {
+      "trial": "argument",
+      "position": [
+        6,
+        3
+      ],
+      "enemy": {
+        "name": "風の受け手",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    },
+    {
+      "trial": "return",
+      "position": [
+        11,
+        4
+      ],
+      "enemy": {
+        "name": "答えを返す羽",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    },
+    {
+      "trial": "scope",
+      "position": [
+        15,
+        8
+      ],
+      "enemy": {
+        "name": "ふたつの風",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    },
+    {
+      "trial": "default",
+      "position": [
+        18,
+        5
+      ],
+      "enemy": {
+        "name": "風待ちの鐘",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    },
+    {
+      "trial": "reuse",
+      "position": [
+        19,
+        10
+      ],
+      "enemy": {
+        "name": "往復する羽",
+        "hp": 23,
+        "hit": 6,
+        "element": "wind",
+        "reward": 5,
+        "lesson": 6
+      }
+    }
+  ],
+  "exits": [
+    {
+      "position": [
+        1,
+        6
+      ],
+      "destination": "forge-town",
+      "arrival": [
+        21,
+        6
+      ]
+    }
+  ]
+}
