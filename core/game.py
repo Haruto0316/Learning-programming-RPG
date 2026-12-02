@@ -270,10 +270,10 @@ class Game:
         x, y = self.player.position
         dx, dy = self.player.facing
         self.speaker = person or next((npc for npc in nearby if npc.position == (x + dx, y + dy)), nearby[0])
-        self.met_npc = True
         if self.speaker.merchant:
             self.scene = Scene.SHOP
             return
+        self.met_npc = True
         self.dialogue = self.speaker.after if self.area_cleared else self.speaker.dialogue
         self.dialogue_index = 0
         self.scene = Scene.DIALOGUE
@@ -305,6 +305,14 @@ class Game:
         battle.messages = ["正解！ 次の反撃を1回防げます。",
                            "敵の盾が外れました！" if battle.trial is None else "次のコード問題に進みます。"]
         return True
+
+    @property
+    def guard_mp(self) -> int:
+        return 2 + int("flow" in self.adventure.skills)
+
+    @property
+    def herb_healing(self) -> int:
+        return 18 + 6 * int("balm" in self.adventure.skills)
 
     def act(self, action: Action | Spell | tuple[Spell, ...]) -> bool:
         battle = self.battle
@@ -338,7 +346,7 @@ class Game:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
                 return False
-            power = STAFF_DAMAGE + 2 * int("staff" in self.adventure.gear_equipped)
+            power = STAFF_DAMAGE + 2 * int("staff" in self.adventure.gear_equipped) + int("staff" in self.adventure.skills)
             damage = min(power, battle.enemy_hp - (battle.enemy.hp + 1) // 2)
             if damage <= 0:
                 message = "杖で削れるのは敵HPの半分まで。" if battle.analyzed else "杖ではこれ以上削れない。"
@@ -354,7 +362,7 @@ class Game:
             if self.player.hp == hp_before:
                 return False
         elif action == Action.GUARD:
-            self.player.mp = min(MAX_MP, self.player.mp + 2)
+            self.player.mp = min(MAX_MP, self.player.mp + self.guard_mp)
             battle.messages.append("身を守り、魔力を整えた。")
         else:
             if spells:
@@ -362,6 +370,8 @@ class Game:
                 for spell in spells:
                     factor = damage_factor(spell.element, battle.element)
                     damage += spell.damage * factor // 2
+                    if factor == 3 and "edge" in self.adventure.skills:
+                        damage += 2
                 if battle.analyzed and len(spells) == 1 and factor != 2:
                     battle.messages.append("有利な属性（1.5倍）" if factor == 3 else "不利な属性（0.5倍）")
             battle.enemy_hp = max(0, battle.enemy_hp - damage)
@@ -373,16 +383,17 @@ class Game:
             battle.effect_ms = 0
             self.result_quest = ""
             self.result_unlocks = ()
+            reward = battle.enemy.reward + 2 * int("bounty" in self.adventure.skills)
             if battle.guardian_id:
                 self.adventure.guardians_defeated.add(battle.guardian_id)
-                self.adventure.gold = min(10000, self.adventure.gold + battle.enemy.reward)
-            elif self.practice_stats is None:
+                self.adventure.gold = min(10000, self.adventure.gold + reward)
+            elif self.practice_stats is None and not self.area_cleared:
                 before = self.unlocked_elements
                 if self.world == self.home:
                     self.won_battle = True
                 else:
                     self.adventure.defeated.add(self.world.id)
-                self.adventure.gold = min(10000, self.adventure.gold + battle.enemy.reward)
+                self.adventure.gold = min(10000, self.adventure.gold + reward)
                 self.result_quest = f"メインクエ達成  {battle.visible_name}の討伐"
                 self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
             if self.practice_stats is not None:
@@ -398,7 +409,7 @@ class Game:
             return True
 
         heavy = battle.enemy.alternate and battle.turn % 3 == 0
-        hit = battle.enemy.hit + (2 if heavy else 0)
+        hit = battle.enemy.hit + (2 - int("brace" in self.adventure.skills) if heavy else 0)
         damage = 2 - int("guard" in self.adventure.skills) if action == Action.GUARD else hit
         protection = int(self.adventure.charm_equipped) + int("armor" in self.adventure.gear_equipped)
         damage = 0 if battle.ward else max(1, damage - protection)
@@ -421,7 +432,8 @@ class Game:
         if isinstance(spells, Spell):
             spells = (spells,)
         reduction = int("focus" in self.adventure.skills)
-        return sum(max(1, spell.mp - reduction) for spell in spells)
+        chain = "chain" in self.adventure.skills
+        return sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
 
     def use_herb(self) -> str:
         if not self.adventure.herbs:
@@ -430,12 +442,12 @@ class Game:
             return "HPはすでに満タンです。"
         hp_before = self.player.hp
         self.adventure.herbs -= 1
-        self.player.hp = min(MAX_HP, self.player.hp + 18)
+        self.player.hp = min(MAX_HP, self.player.hp + self.herb_healing)
         return f"薬草でHPが{self.player.hp - hp_before}回復しました。"
 
     def equip_charm(self) -> str:
         if not self.adventure.charm_owned:
-            return "村の商店で護符を買えます。"
+            return "村の道具屋で護符を買えます。"
         self.adventure.charm_equipped = not self.adventure.charm_equipped
         return "護符を装備しました。" if self.adventure.charm_equipped else "護符を外しました。"
 
@@ -447,7 +459,7 @@ class Game:
         self.adventure.side_reward = True
         self.adventure.gold = min(10000, self.adventure.gold + 8)
         self.adventure.herbs = min(99, self.adventure.herbs + 1)
-        return "準備完了。お礼に8Gと薬草を受け取りました。"
+        return "旅支度を達成しました。8G、薬草1個、スキルポイント1を受け取りました。"
 
     def prepare_developer_stage(self, world_id: str) -> None:
         area = self.worlds[world_id]

@@ -2,10 +2,17 @@
 
 from dataclasses import dataclass, field
 
+from core.skills import SKILLS
+
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
 GEAR = ("armor", "staff")
-SKILLS = ("focus", "guard")
+ITEM_EFFECTS = {
+    "herb": "薬草を使うとHPが回復します。戦闘中にも使えます。",
+    "charm": "装備すると、敵の反撃で受けるダメージが1減ります。",
+    "armor": "装備すると、敵の反撃で受けるダメージが1減ります。護符と一緒に使えます。",
+    "staff": "装備すると、杖の攻撃で与えるダメージが2増えます。",
+}
 
 
 @dataclass
@@ -51,15 +58,16 @@ class Adventure:
         return f"{name}を装備しました。"
 
     def points(self, prologue_won: bool) -> int:
-        return int(prologue_won) + len(self.defeated) - len(self.skills)
+        return int(prologue_won) + len(self.defeated) + int(self.side_reward) - len(self.skills)
 
     def learn_skill(self, skill: str, prologue_won: bool) -> str:
         if skill in self.skills:
             return "このスキルは習得済みです。"
-        if skill == "guard" and "focus" not in self.skills:
-            return "先に「集中」を習得しましょう。"
+        parent = SKILLS[skill].parent
+        if parent is not None and parent not in self.skills:
+            return f"先に「{SKILLS[parent].name}」を習得しましょう。"
         if self.points(prologue_won) <= 0:
-            return "スキル点が足りません。章の番人を倒すと手に入ります。"
+            return "スキルポイントが足りません。クエストをクリアすると手に入ります。"
         self.skills.add(skill)
         return "スキルを習得しました。"
 
@@ -104,7 +112,7 @@ class Adventure:
             or "loop-grove" in result.defeated and "frost" not in result.defeated
             or "spell-vault" in result.defeated and "loop-grove" not in result.defeated
             or "wind-tower" in result.defeated and "spell-vault" not in result.defeated
-            or "guard" in result.skills and "focus" not in result.skills
+            or any(SKILLS[skill].parent and SKILLS[skill].parent not in result.skills for skill in result.skills)
             or result.points(prologue_won) < 0
         ):
             raise ValueError("冒険の進み方が不正です。")

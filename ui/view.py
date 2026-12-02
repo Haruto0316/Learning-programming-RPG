@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING
 import pygame
 
 from builder.missions import MISSIONS
-from core.adventure import GEAR, ITEMS
+from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Scene
+from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
@@ -585,7 +586,7 @@ class View:
             if active_effect(battle.effects, battle.effect_ms):
                 self.click_targets.clear()
                 return
-            details = [game.result_quest] if game.result_quest else []
+            details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
             if game.result_unlocks:
                 unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
                 details.extend(("新しい属性を解放しました！", unlocked))
@@ -1190,46 +1191,136 @@ class View:
         if cancel:
             self.button((536, button_y, 215, 45), "Esc キャンセル", pygame.K_ESCAPE)
 
+    def skill_tree(self, app: "App") -> None:
+        adventure = app.game.adventure
+        points = adventure.points(app.game.won_battle)
+        colors = {"守り": "#63c6ad", "魔法": "#efca70", "旅": "#e58c98"}
+        symbols = dict(zip(SKILLS, ("集", "盾", "踏", "薬", "息", "連", "相", "杖", "金")))
+        self.panel((112, 113, 594, 492), "#101e2c")
+        self.text("守り", 209, 131, 20, colors["守り"])
+        self.text("魔法", 386, 131, 20, colors["魔法"])
+        self.text("旅", 576, 131, 20, colors["旅"])
+
+        for key, skill in SKILLS.items():
+            if skill.parent is None:
+                continue
+            x, y = skill.position
+            px, py = SKILLS[skill.parent].position
+            color = colors[skill.branch] if skill.parent in adventure.skills else "#405263"
+            pygame.draw.lines(self.surface, color, False, ((px, py), (px, py - 40), (x, y + 38), (x, y)),
+                              4 if key in adventure.skills else 2)
+
+        for index, (key, skill) in enumerate(SKILLS.items()):
+            x, y = skill.position
+            learned = key in adventure.skills
+            available = skill.parent is None or skill.parent in adventure.skills
+            accent = colors[skill.branch] if available else "#546576"
+            if index == app.selection:
+                pygame.draw.circle(self.surface, GOLD, (x, y), 34, 2)
+            pygame.draw.circle(self.surface, accent if learned else "#182838", (x, y), 26)
+            pygame.draw.circle(self.surface, accent, (x, y), 26, 2)
+            icon = self.label(symbols[key], 22, "#101e2c" if learned else accent)
+            self.surface.blit(icon, icon.get_rect(center=(x, y)))
+            caption = self.label(skill.name, 16, INK if available else MUTED)
+            label_rect = caption.get_rect(midtop=(x, y + 35))
+            pygame.draw.rect(self.surface, "#101e2c", label_rect.inflate(12, 5), border_radius=4)
+            self.surface.blit(caption, label_rect)
+            target = pygame.Rect(x - 34, y - 34, 68, 68).union(label_rect)
+            self.click_targets.append(ClickTarget(target, pygame.K_RETURN, index))
+
+        key, skill = tuple(SKILLS.items())[app.selection]
+        learned = key in adventure.skills
+        locked = skill.parent is not None and skill.parent not in adventure.skills
+        state = "習得済み" if learned else "解放前" if locked else "習得できます" if points else "ポイント不足"
+        self.panel((750, 113, 418, 462))
+        self.text(f"スキルポイント  {points}", 773, 136, 24, GOLD)
+        self.text("メインクエ・サブクエ達成ごとに +1", 773, 175, 17, MUTED)
+        pygame.draw.line(self.surface, LINE, (773, 215), (1145, 215))
+        self.text(skill.name, 773, 239, 26, colors[skill.branch])
+        y = self.paragraph(skill.effect, 773, 288, 20, 18) + 22
+        self.text(state, 773, y, 20, TEAL if learned else GOLD)
+        if locked:
+            self.text(f"「{SKILLS[skill.parent].name}」の習得が必要です。", 773, y + 35, 18)
+        elif not learned:
+            self.text("必要なポイント  1", 773, y + 35, 18)
+            if points:
+                self.button((773, y + 70, 245, 38), "Enter 習得する（1ポイント）", pygame.K_KP_ENTER,
+                            index=app.selection, primary=True)
+        self.text("1クリックで詳細  ／  ダブルクリックで習得", 112, 614, 17, MUTED)
+        self.text("矢印キー / WASD で選ぶ  ／  Enter で習得", 112, 649, 17, MUTED)
+        self.button((1026, 590, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
+
     def adventure_status(self, app: "App") -> None:
         game = app.game
         adventure = game.adventure
-        self.panel((750, 134, 418, 380))
+        self.panel((750, 134, 418, 433))
+        action = ""
         if game.scene == Scene.SHOP:
-            title = f"所持金  {adventure.gold}G"
-            if game.world.encounter is None:
-                details = ("薬草はHPを18回復します。", "旅人の外套は受けるダメージを1軽減。",
-                           "職人の杖は杖攻撃の威力が2上がります。", "購入した装備はアイテム一覧で装備します。",
-                           "休むとHPとMPが全回復します。")
+            products = app.shop_items()
+            selected = app.selection
+            self.text(f"所持金  {adventure.gold}G", 773, 157, 20, TEAL)
+            if selected < len(products):
+                item = products[selected]
+                title, price = ITEMS[item]
+                details = (ITEM_EFFECTS[item], f"値段  {price}G")
+                if item == "herb":
+                    details += (f"回復量  HP {game.herb_healing}    所持数  {adventure.herbs}個",)
+                    owned = adventure.herbs >= 99
+                    if owned:
+                        details += ("これ以上は持てません。",)
+                else:
+                    owned = adventure.charm_owned if item == "charm" else item in adventure.gear_owned
+                    equipped = adventure.charm_equipped if item == "charm" else item in adventure.gear_equipped
+                    details += ("装備中" if equipped else "所持済み" if owned else "アイテム一覧から装備できます。",)
+                if not owned and adventure.gold >= price:
+                    action = "Enter 買う"
+                elif not owned:
+                    details += ("所持金が足りません。",)
+            elif selected == len(products):
+                title = "休む"
+                details = ("無料で休み、HPとMPを全回復します。",)
+                action = "Enter 休む"
             else:
-                details = ("薬草を使うとHPが18回復します。", "護符を装備すると反撃の被害が1減ります。",
-                           "休むとHPとMPが全回復します。")
+                title = "戻る"
+                details = ("店を出て、フィールドに戻ります。",)
+        elif game.scene == Scene.QUESTS:
+            if app.selection == 0:
+                title = "メインクエ  王国を救う旅"
+                details = (game.chapter, game.objective(), "各章をクリアするとスキルポイント +1")
+            elif app.selection == 1:
+                title = "サブクエ  旅支度"
+                status = ("報酬受け取り済み" if adventure.side_reward else
+                          "条件達成。報酬を受け取れます。" if adventure.charm_equipped else
+                          "道具屋で護符を買いましょう。")
+                details = (status,)
+                if not adventure.charm_equipped and not adventure.side_reward:
+                    details += ("アイテム一覧で護符を身につけます。",)
+                details += ("報酬  8G・薬草1個", "スキルポイント +1")
+                if adventure.charm_equipped and not adventure.side_reward:
+                    action = "Enter 報酬を受け取る"
+            else:
+                title = "戻る"
+                details = ("旅のメニューに戻ります。",)
         elif game.scene == Scene.INVENTORY:
             title = f"アイテム一覧  {adventure.gold}G"
             equipped = "装備中" if adventure.charm_equipped else "所持" if adventure.charm_owned else "未所持"
             gear = tuple(f"{ITEMS[item][0]}  {'装備中' if item in adventure.gear_equipped else '所持'}"
                          for item in GEAR if item in adventure.gear_owned)
-            details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", *gear, "薬草はHPを18回復します。")
-        elif game.scene == Scene.SKILLS:
-            title = f"スキル点  {adventure.points(game.won_battle)}"
-            focus = "習得済み" if "focus" in adventure.skills else "未習得"
-            guard = "習得済み" if "guard" in adventure.skills else "未習得"
-            details = (f"集中  {focus}。魔法のMPを1減らします。", f"護身  {guard}。防御時の被害を1減らします。",
-                       "護身の解放条件  集中を習得する。", "章の番人を倒すとスキル点を得ます。")
-        elif game.scene == Scene.DEVELOPER:
+            details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", *gear,
+                       f"薬草はHPを{game.herb_healing}回復します。")
+        else:
             title = "開発者用セーブ"
             details = ("章を移動すると、その章の開始状態で冒険を作り直します。",
                        "全属性の解放はこのプレイ中だけ有効です。",
                        "開発者用のセーブと設定を使用しています。")
-        else:
-            title = "メインクエ"
-            side_status = ("達成済み・報酬受け取り済み" if adventure.side_reward else
-                           "条件達成・報酬を受け取れます" if adventure.charm_equipped else "報酬  8Gと薬草1個")
-            details = (game.chapter, "サブクエ  旅支度（任意）", "商店で護符を買い、アイテム一覧から装備しましょう。", side_status)
-        self.text(title, 773, 156, 24, GOLD)
-        y = 211
+        title_y = 199 if game.scene == Scene.SHOP else 156
+        self.text(title, 773, title_y, 24, GOLD)
+        y = title_y + 55
         for detail in details:
             y = self.paragraph(detail, 773, y, 20, 17) + 12
-        if game.scene == Scene.QUESTS:
+        if action:
+            self.button((773, y + 8, 242, 38), action, pygame.K_KP_ENTER, index=app.selection, primary=True)
+        if game.scene == Scene.QUESTS and app.selection == 0:
             self.text("章クリアで解放される属性", 773, y + 4, 20, GOLD)
             for index, (chapter, elements) in enumerate(zip(("序章", "第1章"), CHAPTER_REWARDS)):
                 names = "・".join(ELEMENT_NAMES[element] for element in elements)
@@ -1261,10 +1352,14 @@ class View:
             self.spell_editor(app)
         elif scene == Scene.BUILDER:
             self.builder(app)
+        elif scene == Scene.SKILLS:
+            self.heading("スキルツリー", app.game.chapter)
+            self.objective(app)
+            self.skill_tree(app)
         else:
             is_settings = scene == Scene.SETTINGS
             title = {Scene.SETTINGS: "設定", Scene.PAUSE: "旅のメニュー", Scene.QUESTS: "クエスト",
-                     Scene.INVENTORY: "アイテム一覧", Scene.SKILLS: "スキルツリー", Scene.SHOP: "村の商店",
+                     Scene.INVENTORY: "アイテム一覧", Scene.SHOP: "装備と道具の店",
                      Scene.DEVELOPER: "開発者モード"}[scene]
             self.heading(title, app.game.chapter if scene != Scene.SETTINGS else "Code Grimoire")
             if not is_settings:
@@ -1282,7 +1377,9 @@ class View:
                 self.paragraph(description, 755, 253, 20, 18, INK)
                 self.button((750, 367, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
             else:
-                self.text("クリックで決定    ↑ ↓ / W S 選択    Enter 決定", 112, footer, 18, MUTED)
+                hint = ("1クリックで詳細  ／  ダブルクリックまたは Enter で決定" if scene in (Scene.SHOP, Scene.QUESTS)
+                        else "クリックで決定    ↑ ↓ / W S 選択    Enter 決定")
+                self.text(hint, 112, footer, 18, MUTED)
             if is_settings:
                 for index in (1, 2):
                     y = menu_row(112, 134, 594, index).y + 6
@@ -1312,7 +1409,7 @@ class View:
         elif app.confirmation == "builder_guide":
             self.builder_guide(app)
         elif app.confirmation == "quest_reward":
-            self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8Gと薬草1個",))
+            self.modal("サブクエ達成  旅支度", "閉じる", details=("報酬  8G・薬草1個・スキルポイント +1",))
         elif app.confirmation:
             title = "ゲームを終了しますか？" if app.confirmation == "quit" else "タイトルに戻りますか？"
             self.modal(title, "決定", cancel=True)

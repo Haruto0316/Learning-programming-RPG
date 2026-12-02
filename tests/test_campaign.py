@@ -3,15 +3,18 @@ import json
 import pygame
 import pytest
 
-from core.game import MAX_HP, MAX_MP, Action, Scene
+from core.adventure import Adventure
+from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, Action, Battle, Scene
+from core.skills import SKILLS
 from interpreter.evaluator import evaluate
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
-from magic.spells import COUNTER, ELEMENTS, damage_factor
+from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
 from persistence.storage import Storage
 from ui.app import App
 from ui.battle_lesson import Page
 from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
+from world.map_data import Enemy
 
 BRANCH_SOURCE = 'if enemy.element == "water":\n    cast("wind", 16)\nelse:\n    cast("water", 16)'
 ANSWERS = {
@@ -380,7 +383,7 @@ def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
     assert game.battle.trial is None and game.battle.ward
 
 
-def test_prologue_to_chapter_three_and_separate_autosave(app):
+def test_prologue_to_chapter_five_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -406,10 +409,11 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     assert game.result_unlocks == ("wind",)
     assert game.result_quest.startswith("メインクエ達成")
     assert "封印書庫" in game.objective()
-    walk_to(app, (7, 9))
-    app.switch(Scene.PAUSE, app.pause_index(Scene.SHOP))
-    app.key(pygame.K_RETURN)
-    assert game.scene == Scene.SHOP
+    assert game.adventure.points(game.won_battle) == 1
+    assert "商店" not in app.options(Scene.PAUSE)
+    walk_to(app, (5, 9))
+    app.key(pygame.K_e)
+    assert game.scene == Scene.SHOP and game.speaker.merchant
     app.selection = 1
     app.key(pygame.K_RETURN)
     assert game.adventure.charm_owned
@@ -417,7 +421,8 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     app.key(pygame.K_RETURN)
     assert (game.player.hp, game.player.mp) == (MAX_HP, MAX_MP)
     app.key(pygame.K_ESCAPE)
-    app.selection = app.pause_index(Scene.INVENTORY)
+    assert game.scene == Scene.FIELD
+    app.switch(Scene.PAUSE, app.pause_index(Scene.INVENTORY))
     app.key(pygame.K_RETURN)
     app.selection = 1
     app.key(pygame.K_RETURN)
@@ -432,11 +437,13 @@ def test_prologue_to_chapter_three_and_separate_autosave(app):
     app.key(pygame.K_RETURN)
     app.selection = 1
     app.key(pygame.K_RETURN)
-    assert game.adventure.side_reward
+    assert game.adventure.side_reward and game.adventure.points(game.won_battle) == 1
     assert app.confirmation == "quest_reward"
     app.frame(0)
     click_key(app, pygame.K_RETURN)
     assert not app.confirmation and game.scene == Scene.QUESTS
+    app.key(pygame.K_RETURN)
+    assert game.adventure.points(game.won_battle) == 1 and not app.confirmation
     app.key(pygame.K_ESCAPE)
     app.key(pygame.K_ESCAPE)
 
@@ -613,7 +620,15 @@ def test_town_residents_merchants_and_equipment_survive_save(app):
     assert game.scene == Scene.SHOP and game.speaker == merchant
     assert all(any(name in option for option in app.options(Scene.SHOP)) for name in ("薬草", "外套", "杖"))
     game.adventure.gold = 50
-    for index in (0, 2, 3, 3):
+    app.frame(0)
+    armor_row = next(entry.rect.center for entry in app.view.click_targets if entry.index == 2)
+    app.click(armor_row)
+    assert app.selection == 2 and game.adventure.gold == 50
+    app.frame(0)
+    assert game.adventure.gear_owned == set()
+    app.click(armor_row)
+    assert game.adventure.gear_owned == {"armor"}
+    for index in (0, 3, 3):
         app.selection = index
         app.key(pygame.K_RETURN)
     assert game.adventure.herbs == 2 and game.adventure.gold == 6
@@ -633,6 +648,87 @@ def test_town_residents_merchants_and_equipment_survive_save(app):
     app.storage.load(game)
     assert game.world.id == "canal-town"
     assert game.adventure.gear_equipped == {"armor", "staff"} and game.adventure.herbs == 2
+
+
+def test_skill_tree_selection_prerequisites_and_save(app):
+    game = app.game
+    game.won_battle = True
+    game.adventure.charm_owned = game.adventure.charm_equipped = True
+    app.switch(Scene.QUESTS)
+    app.frame(0)
+    side = next(target.rect.center for target in app.view.click_targets if target.index == 1)
+    app.click(side)
+    assert app.selection == 1 and not game.adventure.side_reward
+    app.frame(0)
+    reward = next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_KP_ENTER)
+    app.key(pygame.K_UP)
+    app.click(reward)
+    assert not game.adventure.side_reward
+    app.click(side)
+    app.frame(0)
+    app.click(reward)
+    assert game.adventure.side_reward and game.adventure.points(True) == 2
+    app.key(pygame.K_RETURN)
+    app.key(pygame.K_ESCAPE)
+
+    app.switch(Scene.SKILLS)
+    app.frame(0)
+    app.key(pygame.K_LEFT)
+    assert tuple(SKILLS)[app.selection] == "guard"
+    app.key(pygame.K_RETURN)
+    assert "集中" in app.notice and not game.adventure.skills
+    focus = next(target.rect.center for target in app.view.click_targets if target.index == 0)
+    app.click(focus)
+    assert not game.adventure.skills
+    app.click(focus)
+    assert game.adventure.skills == {"focus"}
+    app.key(pygame.K_w)
+    assert tuple(SKILLS)[app.selection] == "flow"
+    app.key(pygame.K_RETURN)
+    assert game.adventure.skills == {"focus", "flow"}
+    app.key(pygame.K_d)
+    app.key(pygame.K_RETURN)
+    assert "足りません" in app.notice and game.adventure.points(True) == 0
+    app.key(pygame.K_ESCAPE)
+    assert game.scene == Scene.PAUSE
+    app.key(pygame.K_ESCAPE)
+    app.frame(0)
+    app.storage.load(game, automatic=True)
+    assert game.adventure.side_reward and game.adventure.skills == {"focus", "flow"}
+    assert game.adventure.points(True) == 0
+
+    save = game.adventure.to_json()
+    save["skills"] = ["focus", "chain"]
+    with pytest.raises(ValueError):
+        Adventure.from_json(save, set(CHAPTER_AREAS), True)
+
+
+def test_skill_branches_change_staff_spells_guard_healing_and_gold(app):
+    game = app.game
+    game.learning.topics["intro"].step = COMPLETED_STEP
+    game.adventure.skills.update(("focus", "guard", "brace", "balm", "staff", "bounty"))
+    enemy = Enemy(hp=30, hit=6, element="wind", alternate="fire", reward=5)
+    game.battle = Battle(enemy_hp=30, enemy=enemy, turn=3)
+    game.scene = Scene.BATTLE
+    assert game.act(Action.ATTACK)
+    assert game.battle.enemy_hp == 24 and game.player.hp == MAX_HP - 7
+    assert game.act(Action.GUARD)
+    assert game.player.hp == MAX_HP - 8
+    game.player.hp = 5
+    assert game.use_herb() == "薬草でHPが24回復しました。"
+
+    game.adventure.skills = {"focus", "flow", "chain", "edge"}
+    game.player.mp = 0
+    assert game.act(Action.GUARD) and game.player.mp == 3
+    assert game.spell_cost((fire(14), fire(14), fire(14))) == 7
+    game.battle.turn = 5
+    assert game.act(fire(14))
+    assert game.battle.enemy_hp == 1 and game.player.mp == 0
+
+    game.adventure.skills = {"focus", "staff", "bounty"}
+    game.player.mp = MAX_MP
+    assert game.act(fire(14))
+    assert game.adventure.gold == 19 and game.result_won
 
 
 def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):

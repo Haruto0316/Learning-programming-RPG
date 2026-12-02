@@ -10,6 +10,7 @@ from builder.missions import MISSIONS
 from content_revision import content_revision
 from core.adventure import GEAR, ITEMS
 from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
+from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from interpreter.worker import execute
 from learning.code_index import ENTRIES, PAGE_SIZE
@@ -39,7 +40,6 @@ PAUSE_PRIMARY = (
     (Scene.QUESTS, "クエスト", "今の目的や、終わったおつかいを確認できます。"),
     (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
-    (Scene.SHOP, "商店", "ミラや街の店員のそばで、道具や装備を買えます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
     (Scene.BUILDER, "RPG制作", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
     ("code_index", "コード図鑑", "関数の使い方、魔法の意味、コードで使う記号を調べられます。"),
@@ -49,7 +49,8 @@ PAUSE_SYSTEM = (
     (None, "セーブ", "今いる場所や、旅とレッスンの進み具合を保存します。"),
     (Scene.TITLE, "タイトルへ", "最初の画面に戻ります。残したい旅の記録は先にセーブしてください。"),
 )
-PAUSE_DOUBLE_CLICK_MS = 450
+DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS)
+MENU_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
 INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
@@ -107,13 +108,12 @@ class App:
         self.navigation_ms = 0
         self.navigation_context: tuple | None = None
         self.settings_parent = Scene.TITLE
-        self.shop_parent = Scene.PAUSE
         self.developer_parent = Scene.FIELD
         self.confirmation = ""
         self.explanation_choice = int(self.settings.detailed_explanations)
         self.index_section = 2
         self.index_entry = 0
-        self.pause_click: tuple[int, int] | None = None
+        self.menu_click: tuple[int, int] | None = None
         self.dialogue_page = 0
         self.last_checkpoint = self.checkpoint()
 
@@ -171,7 +171,7 @@ class App:
             elif event.type == pygame.WINDOWFOCUSLOST:
                 self.moving_key = None
                 self.navigation_key = None
-                self.pause_click = None
+                self.menu_click = None
                 self.active_editor.composition = ""
                 self.active_editor.release_input()
             elif event.type == pygame.MOUSEWHEEL and self.confirmation == "code_index" and event.y:
@@ -187,7 +187,8 @@ class App:
                 if event.key == self.navigation_key:
                     self.navigation_key = None
             elif event.type == pygame.KEYDOWN:
-                context = self.selection_context() if event.key in VERTICAL_KEYS else None
+                repeat_keys = DIRECTION if self.game.scene == Scene.SKILLS else VERTICAL_KEYS
+                context = self.selection_context() if event.key in repeat_keys else None
                 if context is not None:
                     if event.key == self.navigation_key and context == self.navigation_context:
                         continue
@@ -388,7 +389,7 @@ class App:
     def switch(self, scene: Scene, selection: int = 0) -> None:
         self.game.scene = scene
         self.navigation_key = None
-        self.pause_click = None
+        self.menu_click = None
         self.selection = selection
         self.notice = ""
         self.moving_key = None
@@ -512,14 +513,13 @@ class App:
         self.game.talk(person)
         self.moving_key = None
         if self.game.scene == Scene.SHOP:
-            self.shop_parent = Scene.FIELD
             self.switch(Scene.SHOP)
 
     def shop_items(self) -> tuple[str, ...]:
         return ("herb", "charm", *GEAR) if self.game.world.id in TOWN_AREAS else ("herb", "charm")
 
     def leave_adventure_menu(self, scene: Scene) -> None:
-        if scene == Scene.SHOP and self.shop_parent == Scene.FIELD:
+        if scene == Scene.SHOP:
             self.switch(Scene.FIELD)
         else:
             self.switch(Scene.PAUSE, self.pause_index(scene))
@@ -552,9 +552,9 @@ class App:
                          for item in GEAR if item in adventure.gear_owned)
             return (f"薬草を使う（{adventure.herbs}個）", charm, *gear, "戻る")
         if scene == Scene.SKILLS:
-            return ("集中（スキル点1）", "護身（スキル点1）", "戻る")
+            return tuple(skill.name for skill in SKILLS.values())
         if scene == Scene.QUESTS:
-            return ("メインクエを確認", "サブクエの報酬を受け取る", "戻る")
+            return ("メインクエ  王国を救う旅", "サブクエ  旅支度", "戻る")
         if scene == Scene.SETTINGS:
             width, height = RESOLUTIONS[self.settings.resolution]
             mode = "フルスクリーン" if self.settings.fullscreen else "ウィンドウ"
@@ -567,21 +567,26 @@ class App:
             spells = outcome.spells if outcome is not None else ()
             cost = self.game.spell_cost(spells) if spells else "—"
             command = "コード問題を解く" if battle.trial else f"コードで詠唱（MP {cost}）"
-            return (f"杖で攻撃（残り{remaining}回）", command, *BATTLE_OPTIONS[2:])
+            return (f"杖で攻撃（残り{remaining}回）", command, f"防御（MP +{self.game.guard_mp}）", BATTLE_OPTIONS[3])
         return BATTLE_OPTIONS
 
     def click(self, point: tuple[int, int]) -> None:
         target = self.view.hit_target(self, point)
-        if self.game.scene == Scene.PAUSE and not self.confirmation:
-            previous = self.pause_click
-            self.pause_click = None
+        if self.game.scene in DETAIL_MENUS and not self.confirmation:
+            previous = self.menu_click
+            self.menu_click = None
+            if target is not None and target.key == pygame.K_KP_ENTER:
+                if target.index == self.selection:
+                    self.key(target.key)
+                return
             if target is not None and target.index is not None:
                 now = pygame.time.get_ticks()
                 self.selection = target.index
-                if previous is not None and previous[0] == target.index and now - previous[1] <= PAUSE_DOUBLE_CLICK_MS:
-                    self.pause_action()
+                self.notice = ""
+                if previous is not None and previous[0] == target.index and now - previous[1] <= MENU_DOUBLE_CLICK_MS:
+                    self.key(target.key)
                 else:
-                    self.pause_click = (target.index, now)
+                    self.menu_click = (target.index, now)
                 return
         if target is None:
             return
@@ -625,7 +630,7 @@ class App:
         self.active_editor.release_input()
         self.moving_key = None
         self.navigation_key = None
-        self.pause_click = None
+        self.menu_click = None
         self.confirmation = "code_index"
 
     def code_index_key(self, key: int) -> None:
@@ -652,9 +657,25 @@ class App:
         return next(index for index, (scene, _, _) in enumerate(self.pause_entries()) if scene == target)
 
     def menu_key(self, scene: Scene, key: int) -> None:
-        self.pause_click = None
+        self.menu_click = None
         horizontal, vertical = DIRECTION.get(key, (0, 0))
+        if scene == Scene.SKILLS and (horizontal or vertical):
+            positions = tuple(skill.position for skill in SKILLS.values())
+            x, y = positions[self.selection]
+            candidates = []
+            for index, (px, py) in enumerate(positions):
+                dx, dy = px - x, py - y
+                forward = dx * horizontal + dy * vertical
+                if forward > 0:
+                    sideways = abs(dy * horizontal + dx * vertical)
+                    candidates.append((sideways * 2 + forward, index))
+            if candidates:
+                self.selection = min(candidates)[1]
+                self.notice = ""
+            return
         if vertical:
+            if scene in DETAIL_MENUS:
+                self.notice = ""
             self.selection = (self.selection + vertical) % len(self.options(scene))
             return
         if key == pygame.K_ESCAPE:
@@ -748,14 +769,6 @@ class App:
             self.confirmation = "title"
         elif target == Scene.DEVELOPER:
             self.key(pygame.K_F12)
-        elif target == Scene.SHOP:
-            game = self.game
-            nearby = game.world.nearby_people(game.player.position)
-            if any(person.merchant or (game.world == game.home and person == game.home.npc) for person in nearby):
-                self.shop_parent = Scene.PAUSE
-                self.switch(Scene.SHOP)
-            else:
-                self.notice = "店員か、村のミラの隣に立つと商店を利用できます。"
         else:
             if target == Scene.SETTINGS:
                 self.settings_parent = Scene.PAUSE
@@ -824,7 +837,9 @@ class App:
 
     def adventure_action(self, scene: Scene) -> None:
         game = self.game
-        if self.selection == len(self.options(scene)) - 1:
+        if scene == Scene.SKILLS:
+            self.notice = game.adventure.learn_skill(tuple(SKILLS)[self.selection], game.won_battle)
+        elif self.selection == len(self.options(scene)) - 1:
             self.leave_adventure_menu(scene)
         elif scene == Scene.SHOP:
             products = self.shop_items()
@@ -842,18 +857,13 @@ class App:
             else:
                 gear = tuple(item for item in GEAR if item in game.adventure.gear_owned)
                 self.notice = game.adventure.equip_gear(gear[self.selection - 2])
-        elif scene == Scene.SKILLS:
-            self.notice = game.adventure.learn_skill(("focus", "guard")[self.selection], game.won_battle)
-        elif scene == Scene.QUESTS:
-            if self.selection == 0:
-                self.notice = game.objective()
-            else:
-                claimed = game.adventure.side_reward
-                self.notice = game.claim_side_quest()
-                if not claimed and game.adventure.side_reward:
-                    self.notice = ""
-                    self.last_checkpoint = None
-                    self.confirmation = "quest_reward"
+        elif scene == Scene.QUESTS and self.selection == 1:
+            claimed = game.adventure.side_reward
+            self.notice = game.claim_side_quest()
+            if not claimed and game.adventure.side_reward:
+                self.notice = ""
+                self.last_checkpoint = None
+                self.confirmation = "quest_reward"
 
     def apply_setting(self, offset: int, confirm: bool) -> None:
         self.notice = ""
