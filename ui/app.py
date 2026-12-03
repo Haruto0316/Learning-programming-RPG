@@ -12,7 +12,9 @@ from core.adventure import GEAR, ITEMS
 from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
+from interpreter.evaluator import evaluate
 from interpreter.worker import execute
+from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.code_index import ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
@@ -41,7 +43,8 @@ PAUSE_PRIMARY = (
     (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
-    (Scene.BUILDER, "RPG制作", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
+    (Scene.BUILDER, "王国の復旧", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
+    ("tutorials", "チュートリアル", "最初のプログラムや章ごとの見本、以前の解答を見直せます。"),
     ("code_index", "コード図鑑", "関数の使い方、魔法の意味、コードで使う記号を調べられます。"),
 )
 PAUSE_SYSTEM = (
@@ -52,7 +55,7 @@ PAUSE_SYSTEM = (
 DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS)
 MENU_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
-INDEX_SCENES = (Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
+INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
 INDEX_SCANCODES = {pygame.KSCAN_W: pygame.K_w, pygame.KSCAN_S: pygame.K_s}
 SLOT_ACTIONS = {"slot_save": pygame.K_F6, "slot_load": pygame.K_F8}
@@ -76,6 +79,12 @@ class App:
         self.tutorial_editor = SpellInput(self.storage)
         self.opening_page = 0
         self.tutorial_elapsed = 0
+        self.tutorial_parent = Scene.FIELD
+        self.review_index = 0
+        self.answer_line = self.answer_column = 0
+        self.preview_enemy = "water"
+        self.preview_output = ""
+        self.preview_parent = ""
         self.editor_guide_page = 0
         self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
@@ -186,7 +195,7 @@ class App:
                 self.click(self.logical_point(event.pos))
             elif event.type in (pygame.KEYUP, pygame.KEYDOWN):
                 key = event.key
-                if self.confirmation == "code_index" and (key == pygame.K_UNKNOWN or key > 127):
+                if self.confirmation in ("code_index", "tutorials", "answers") and (key == pygame.K_UNKNOWN or key > 127):
                     key = INDEX_SCANCODES.get(getattr(event, "scancode", None), key)
                 if event.type == pygame.KEYUP:
                     if key == self.moving_key:
@@ -240,6 +249,8 @@ class App:
     def selection_context(self) -> tuple | None:
         if self.confirmation == "code_index":
             return ("code_index", self.index_section)
+        if self.confirmation in ("tutorials", "answers"):
+            return (self.confirmation,)
         if self.confirmation or self.active_editor.active:
             return None
         scene = self.game.scene
@@ -294,7 +305,8 @@ class App:
         elif self.game.scene == Scene.TUTORIAL and key in (pygame.K_ESCAPE, pygame.K_F5, pygame.K_F8, pygame.K_F10):
             if key == pygame.K_ESCAPE or (key == pygame.K_F10 and editor.last_run_source is not None and editor.error is None):
                 editor.close()
-                self.switch(Scene.FIELD)
+                parent = self.tutorial_parent
+                self.switch(parent, self.pause_index("tutorials") if parent == Scene.PAUSE else 0)
             elif not editor.composition and key == pygame.K_F8:
                 editor.code = CodeBuffer(EXAMPLE)
                 editor.clear_result()
@@ -303,6 +315,10 @@ class App:
                 editor.show_result(result)
                 self.tutorial_elapsed = 0
                 editor.message = "画面に1行目から順に出ました。" if result.output else "print() で文字や計算の答えを出せます。"
+        elif key == pygame.K_F3 and not editor.composition and self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):
+            self.open_review("answers")
+        elif key == pygame.K_F1 and not editor.composition and self.game.scene == Scene.BATTLE and self.game.battle.trial:
+            self.game.battle.show_hint = not self.game.battle.show_hint
         elif key == pygame.K_F11 and not editor.composition and self.game.scene in INDEX_SCENES:
             self.open_code_index()
         elif self.game.scene == Scene.BUILDER and key in (
@@ -425,7 +441,7 @@ class App:
     def checkpoint(self) -> tuple:
         game = self.game
         steps = tuple(topic.step for topic in game.learning.topics.values())
-        return game.world.id, game.won_battle, steps, game.adventure.to_json()
+        return game.world.id, game.won_battle, steps, game.adventure.to_json(), dict(game.learning.answers)
 
     def autosave(self) -> None:
         if self.game.scene != Scene.FIELD or self.confirmation:
@@ -455,6 +471,9 @@ class App:
             return
         if self.confirmation == "code_index":
             self.code_index_key(key)
+            return
+        if self.confirmation in ("tutorials", "answers", "branch_preview"):
+            self.review_key(key)
             return
         if self.confirmation in SLOT_ACTIONS:
             if key in CONFIRM_KEYS:
@@ -493,6 +512,10 @@ class App:
         elif self.dev_mode and key == pygame.K_F12 and scene in (Scene.FIELD, Scene.PAUSE):
             self.developer_parent = scene
             self.switch(Scene.DEVELOPER)
+        elif key == pygame.K_F3 and scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):
+            self.open_review("answers")
+        elif key == pygame.K_F2 and scene == Scene.BATTLE_LESSON and self.battle_lesson.lesson.id == "branch" and self.battle_lesson.page == Page.SAMPLE:
+            self.open_branch_preview()
         elif scene == Scene.BATTLE_LESSON:
             self.battle_lesson_key(key)
         elif scene == Scene.BUILDER:
@@ -615,6 +638,10 @@ class App:
             return
         if self.confirmation == "code_index" and target.index is not None:
             self.index_entry = target.index
+            return
+        if self.confirmation in ("tutorials", "answers") and target.index is not None:
+            self.review_index = target.index
+            self.answer_line = self.answer_column = 0
             return
         if self.confirmation:
             self.key(target.key)
@@ -763,12 +790,89 @@ class App:
             case 3:
                 self.confirmation = "quit"
 
-    def start_tutorial(self) -> None:
+    def start_tutorial(self, parent: Scene = Scene.FIELD) -> None:
+        self.tutorial_parent = parent
         self.tutorial_editor.code = CodeBuffer(EXAMPLE)
         self.tutorial_editor.clear_result()
         self.tutorial_elapsed = 0
         self.switch(Scene.TUTORIAL)
         self.tutorial_editor.start(load_saved=False)
+
+    def answer_entries(self) -> list[tuple[str, str, str]]:
+        records = self.game.learning.answers
+        entries = [(lesson.title, lesson.exam.prompt, records[key]) for lesson in self.battle_lesson.lessons
+                   if (key := f"lesson:{lesson.id}") in records]
+        for world in self.game.worlds.values():
+            for guardian in world.guardians:
+                key = f"{world.id}:{guardian.trial}"
+                if key in records:
+                    entries.append((guardian.enemy.name, TRIALS[guardian.trial].prompt, records[key]))
+            for index, trial in enumerate(BOSS_TRIALS.get(world.id, ())):
+                key = f"{world.id}:boss:{index}"
+                if key in records:
+                    entries.append((f"{world.name}のボス {index + 1}", trial.prompt, records[key]))
+        return entries
+
+    def open_review(self, section: str) -> None:
+        self.active_editor.release_input()
+        pygame.key.stop_text_input()
+        self.navigation_key = None
+        self.review_index = self.answer_line = self.answer_column = 0
+        self.confirmation = section
+
+    def open_branch_preview(self) -> None:
+        self.preview_parent = self.confirmation
+        self.confirmation = "branch_preview"
+        self.run_branch_preview("water")
+
+    def run_branch_preview(self, enemy: str) -> None:
+        self.preview_enemy = enemy
+        lesson = next(lesson for lesson in self.battle_lesson.lessons if lesson.id == "branch")
+        self.preview_output = evaluate(lesson.sample, lesson.level, enemy).output.rstrip("\n")
+
+    def review_key(self, key: int) -> None:
+        section = self.confirmation
+        if key == pygame.K_ESCAPE:
+            if section == "branch_preview" and self.preview_parent:
+                self.confirmation = self.preview_parent
+            else:
+                self.dismiss_editor_overlay()
+            return
+        if section == "branch_preview":
+            if key in (pygame.K_1, pygame.K_2):
+                self.run_branch_preview("water" if key == pygame.K_1 else "fire")
+            return
+        if section == "tutorials" and key == pygame.K_F3:
+            self.open_review("answers")
+            return
+        if section == "answers" and key == pygame.K_F3:
+            self.dismiss_editor_overlay()
+            return
+        if section == "tutorials" and key in CONFIRM_KEYS:
+            if self.review_index == 0:
+                self.confirmation = ""
+                self.start_tutorial(Scene.PAUSE)
+            elif self.battle_lesson.lessons[self.review_index - 1].id == "branch":
+                self.open_branch_preview()
+            return
+        entries = self.answer_entries() if section == "answers" else self.battle_lesson.lessons
+        count = len(entries) + int(section == "tutorials")
+        vertical = DIRECTION.get(key, (0, 0))[1]
+        if vertical and count:
+            self.review_index = max(0, min(count - 1, self.review_index + vertical))
+            self.answer_line = self.answer_column = 0
+        elif section == "answers" and entries and key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+            lines = entries[self.review_index][2].splitlines()
+            step = -12 if key == pygame.K_PAGEUP else 12
+            self.answer_line = max(0, min(max(0, len(lines) - 12), self.answer_line + step))
+        elif section == "answers" and entries and key in (pygame.K_a, pygame.K_d):
+            lines = entries[self.review_index][2].splitlines()
+            step = -24 if key == pygame.K_a else 24
+            self.answer_column = max(0, min(max(0, max(map(len, lines)) - 34), self.answer_column + step))
+        elif section == "answers" and entries and key in (pygame.K_LEFT, pygame.K_RIGHT):
+            offset = -9 if key == pygame.K_LEFT else 9
+            self.review_index = max(0, min(count - 1, self.review_index + offset))
+            self.answer_line = self.answer_column = 0
 
     def editor_guides(self) -> tuple[GuideCard, ...]:
         scene = self.game.scene
@@ -794,6 +898,8 @@ class App:
             self.save()
         elif target == "code_index":
             self.open_code_index()
+        elif target == "tutorials":
+            self.open_review("tutorials")
         elif target == Scene.TITLE:
             self.confirmation = "title"
         elif target == Scene.DEVELOPER:

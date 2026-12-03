@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass, field
 
+from interpreter.evaluator import Rejected, read_source
 from learning.lessons import COMPLETED_STEP, Lesson
 
 LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes")
@@ -32,8 +33,9 @@ class LessonProgress:
 
 
 class LearningProgress:
-    def __init__(self, topics: dict[str, LessonProgress] | None = None) -> None:
+    def __init__(self, topics: dict[str, LessonProgress] | None = None, answers: dict[str, str] | None = None) -> None:
         self.topics = topics if topics is not None else {name: LessonProgress() for name in LESSON_IDS}
+        self.answers = answers if answers is not None else {}
 
     @property
     def level(self) -> int:
@@ -61,7 +63,7 @@ class LearningProgress:
             self.topics[LESSON_IDS[level - 1]].applied = True
 
     def to_json(self) -> dict:
-        return {key: asdict(topic) for key, topic in self.topics.items()}
+        return {**{key: asdict(topic) for key, topic in self.topics.items()}, "answers": dict(self.answers)}
 
     @classmethod
     def from_json(cls, data: object, met_npc: bool) -> "LearningProgress":
@@ -92,4 +94,14 @@ class LearningProgress:
                    for previous, current in zip(LESSON_IDS, LESSON_IDS[1:]))
         ):
             raise ValueError("レッスンの順番が不正です。")
-        return cls(topics)
+        answers = data.get("answers", {})
+        if not isinstance(answers, dict) or len(answers) > 128:
+            raise ValueError("解答の記録の形式が不正です。")
+        for key, source in answers.items():
+            if not isinstance(key, str) or len(key) > 100 or not isinstance(source, str):
+                raise ValueError("解答の記録の形式が不正です。")
+            try:
+                read_source(source)
+            except Rejected as error:
+                raise ValueError("解答の記録のサイズが不正です。") from error
+        return cls(topics, answers)

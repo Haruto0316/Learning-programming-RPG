@@ -133,7 +133,7 @@ class ProjectEvaluator(Evaluator):
 
     @staticmethod
     def unsupported(node: ast.AST) -> None:
-        fail("使用不可", node, "この書き方はRPG制作では使えません。", "F4の「書き方・魔法」で使える書き方を見られます。")
+        fail("使用不可", node, "この書き方は王国の復旧では使えません。", "F4の「書き方・魔法」で使える書き方を見られます。")
 
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:

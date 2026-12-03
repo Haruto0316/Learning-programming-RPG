@@ -357,21 +357,68 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
     assert not battle.analyzed
     app.editor.shortcut(pygame.K_F5, game)
     assert battle.analyzed and "敵の情報" in app.editor.message
-    assert (battle.turn, game.player.hp, game.player.mp, battle.enemy_hp, battle.trial_index) == original_turn
+    turn, hp, mp, enemy_hp, trial_index = original_turn
+    assert (battle.turn, game.player.mp, battle.enemy_hp, battle.trial_index) == (turn + 1, mp, enemy_hp, trial_index)
+    assert game.player.hp == hp - battle.enemy.hit and battle.effects == ("counter",)
 
     app.open_matchups()
     texts.clear()
     app.view.draw(app)
     assert f"HP  {battle.enemy.hp} / {battle.enemy.hp}" in texts
-    assert battle.enemy.name in texts and "現在の敵の属性  水" in texts
+    assert battle.enemy.name in texts and "現在の敵の属性  " in texts and "水" in texts
     app.key(pygame.K_ESCAPE)
     app.editor.close()
     texts.clear()
     app.view.draw(app)
-    assert battle.enemy.name in texts and "属性  水" in texts
+    assert battle.enemy.name in texts and "属性  " in texts and "水" in texts
     assert game.act(Action.FLEE)
     walk_to(app, guardian.position)
     assert game.battle is not battle and not game.battle.analyzed
+
+
+def test_tutorial_replay_and_personal_answers_are_read_only(app):
+    game = app.game
+    game.prepare_developer_stage("frost")
+    original = (game.world.id, game.player.position, game.learning.level)
+    app.switch(Scene.PAUSE, app.pause_index("tutorials"))
+    app.key(pygame.K_RETURN)
+    assert app.confirmation == "tutorials"
+    app.review_index = 3
+    app.key(pygame.K_RETURN)
+    assert app.confirmation == "branch_preview" and app.preview_output == "water"
+    app.key(pygame.K_2)
+    assert app.preview_output == "fire"
+    app.key(pygame.K_ESCAPE)
+    assert app.confirmation == "tutorials"
+    app.review_index = 0
+    app.key(pygame.K_RETURN)
+    assert game.scene == Scene.TUTORIAL
+    app.editor_key(pygame.K_F11, 0)
+    assert app.confirmation == "code_index"
+    app.key(pygame.K_ESCAPE)
+    app.editor_key(pygame.K_ESCAPE, 0)
+    assert game.scene == Scene.PAUSE
+    assert (game.world.id, game.player.position, game.learning.level) == original
+
+    game.learning.topics["branch"].step = COMPLETED_STEP
+    app.switch(Scene.FIELD)
+    guardian = game.world.guardians[0]
+    walk_to(app, guardian.position)
+    app.editor.start()
+    source = ANSWERS[game.battle.trial.skill]
+    app.editor.insert(source)
+    app.editor_key(pygame.K_F5, 0)
+    assert game.learning.answers[game.battle.guardian_id] == source
+    app.editor.insert("# 戦闘の下書き")
+    app.editor_key(pygame.K_F3, 0)
+    assert app.confirmation == "answers" and app.answer_entries()[0][2] == source
+    app.key(pygame.K_ESCAPE)
+    assert app.editor.code.text == "# 戦闘の下書き"
+    app.editor.close()
+    assert game.act(Action.FLEE)
+    app.frame(0)
+    app.storage.load(game, automatic=True)
+    assert app.answer_entries()[0][2] == source
 
 
 def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):
@@ -429,6 +476,9 @@ def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app,
         draw_code(value, x, y, size, color)
 
     monkeypatch.setattr(app.view, "code_text", record)
+    app.frame(0)
+    assert not lines
+    app.editor_key(pygame.K_F1, 0)
     app.frame(0)
     assert tuple(value for value, _ in lines) == game.battle.trial.guide
     assert lines[0][1] < lines[-1][1] < 661
@@ -831,6 +881,8 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     walk_to(app, game.world.encounter)
     solve_trials(app)
     assert not game.rest_at_campfire()
+    assert game.battle.element == "fire"
+    assert game.act(Action.GUARD)
     assert game.battle.element == "water"
     app.editor.start()
     app.editor.insert('cast("wind", 16)')
@@ -880,6 +932,8 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     solve_trials(app)
+    assert game.battle.element == "fire"
+    assert game.act(Action.GUARD)
     app.editor.start()
     app.editor.insert('cast("fire", 15)')
     app.editor.shortcut(pygame.K_F5, game)

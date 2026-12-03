@@ -45,6 +45,7 @@ class Action(Enum):
     GUARD = "防御（MP +2）"
     FLEE = "逃げる"
     HERB = "薬草を使う"
+    ANALYZE = "敵を調べる"
 
 
 @dataclass
@@ -67,6 +68,7 @@ class Battle:
     trials: tuple[Trial, ...] = ()
     trial_index: int = 0
     ward: bool = False
+    show_hint: bool = False
     analyzed: bool = False
     effects: tuple[str, ...] = ()
     effect_ms: int = 0
@@ -299,13 +301,17 @@ class Game:
             self.player.position = self.battle.retreat_position or self.world.start
             self.leave_result()
 
-    def answer_trial(self, outcome: Outcome) -> bool:
+    def answer_trial(self, outcome: Outcome, source: str = "") -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None or battle.trial is None:
             return False
         if not battle.trial.accepts(outcome, battle.element):
             return False
+        if source:
+            key = battle.guardian_id or f"{self.world.id}:boss:{battle.trial_index}"
+            self.learning.answers[key] = source
         battle.trial_index += 1
+        battle.show_hint = False
         battle.ward = True
         battle.messages = ["正解！ 次の反撃を1回防げます。",
                            "敵の盾が外れました！" if battle.trial is None else "次のコード問題に進みます。"]
@@ -362,7 +368,10 @@ class Game:
             effects = ("staff",)
 
         battle.messages = []
-        if action == Action.HERB:
+        if action == Action.ANALYZE:
+            battle.analyzed = True
+            battle.messages.append("敵の情報を表示しました。")
+        elif action == Action.HERB:
             hp_before = self.player.hp
             battle.messages.append(self.use_herb())
             if self.player.hp == hp_before:

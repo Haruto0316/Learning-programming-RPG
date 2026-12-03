@@ -645,6 +645,9 @@ def syntax_diagnostic(error: SyntaxError) -> Diagnostic:
     elif "unterminated string literal" in error.msg:
         message = "文字列を閉じる引用符がありません。"
         hint = "文字列の前後を、同じ種類の半角の引用符で囲みましょう。"
+    elif "expected ':'" in error.msg:
+        message = "条件や定義の行の最後に、半角のコロン : が必要です。"
+        hint = "if 条件: のように書き、次の行を空白4つぶん右へずらします。"
     elif "invalid character" in error.msg:
         message = "Pythonの書き方に使えない文字が含まれています。"
         hint = "括弧、記号、引用符は半角で入力しましょう。"

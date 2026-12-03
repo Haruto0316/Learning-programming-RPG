@@ -10,6 +10,7 @@
     "sample_enemy": "water",
     "notes": [
       "if は条件に合うとき、elif は次の条件、else は残りの場合です。",
+      "if と else の行の最後に半角の : が必要です。その下の行は空白4つぶん右へ。",
       "戦闘では print(enemy) で分析してから、enemy.element で属性を読みます。"
     ],
     "detailed_notes": [
@@ -22,7 +23,7 @@
       {"code": "enemy.element", "description": "相手の属性。水は water、火は fire。"},
       {"code": "==", "description": "左と右が同じかを調べます。"},
       {"code": "if / elif / else", "description": "もし〜なら／次の条件／それ以外。"},
-      {"code": ": と字下げ", "description": ": の次の行を空白4つぶん右へ。"},
+      {"code": ": と字下げ", "description": "条件の最後に半角の :。次の行は空白4つぶん右へ。"},
       {"code": "cast(魔法名, 威力)", "description": "火は fire、水は water、風は wind と書きます。"},
       {"code": "cast(\"wind\", 16)", "description": "風の魔法を威力16で使います。"}
     ],

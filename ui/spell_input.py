@@ -5,7 +5,7 @@ from functools import lru_cache
 
 import pygame
 
-from core.game import Game, Scene
+from core.game import Action, Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
@@ -252,12 +252,12 @@ class SpellInput:
             if battle is not None and outcome.analyzes_enemy:
                 battle.analyzed = True
                 if not outcome.output and outcome.spell is None and not outcome.features:
-                    self.message = "敵の情報を表示しました。"
-                    battle.messages = [self.message]
+                    game.act(Action.ANALYZE)
+                    self.message = "敵の情報を表示しました。敵も行動しました。"
                     return
             opened_shield = False
             if battle is not None and battle.trial is not None:
-                if not game.answer_trial(outcome):
+                if not game.answer_trial(outcome, self.code.text):
                     self.message = "まだ盾が外れません。問題にある出力や魔法の結果を確認しましょう。"
                     if battle.trial.skill == "str" and battle.trial.output_matches(outcome.output, battle.element):
                         self.message = "表示は合っています。数の8を str(8) で文字に変えましょう。"
@@ -268,19 +268,27 @@ class SpellInput:
                     elif battle.trial.output is not None or battle.trial.show_enemy_element:
                         if not battle.trial.output_matches(outcome.output, battle.element):
                             self.message = "右の出力結果を、画面上の問題に書かれた文字・数・行数と見比べましょう。"
+                    if outcome.analyzes_enemy:
+                        game.act(Action.ANALYZE)
                     return
                 self.release_input()
                 self.code.seek(0)
                 self.code.seek(len(self.code.text), selecting=True)
                 self.code.replace("")
+                if outcome.analyzes_enemy and not outcome.spells:
+                    game.act(Action.ANALYZE)
                 if battle.trial is not None:
                     self.message = "正解！ 次のコード問題に進みます。"
                     return
                 opened_shield = True
                 if outcome.spell is None:
-                    self.message = "正解！ 盾が外れました。次の反撃を1回防げます。"
+                    self.message = ("正解！ 盾が外れ、分析したターンの反撃を防ぎました。" if outcome.analyzes_enemy
+                                    else "正解！ 盾が外れました。次の反撃を1回防げます。")
                     return
             if not outcome.spells:
+                if outcome.analyzes_enemy:
+                    game.act(Action.ANALYZE)
+                    self.message = "敵の情報を表示しました。敵も行動しました。"
                 return
             cost = game.spell_cost(outcome.spells)
             summoned = outcome.spell_level == 7
@@ -291,6 +299,8 @@ class SpellInput:
                 prefix = "召喚獣が援護！ " if summoned else ""
                 self.message = f"{prefix}{name}発動。威力 {power} / MP {cost}"
             else:
+                if outcome.analyzes_enemy:
+                    game.act(Action.ANALYZE)
                 self.message = f"MP不足です。必要なMPは {cost} です。"
             if opened_shield:
                 self.message = "正解！ 盾が外れました。\n" + self.message

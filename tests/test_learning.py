@@ -21,7 +21,7 @@ def test_code_index_examples_and_unlock_information():
     assert FUNCTIONS[0].requirement(0, ()) and not FUNCTIONS[0].requirement(1, ())
     assert "ゲーム専用" in next(entry.kind for entry in FUNCTIONS if entry.name == "cast()")
     for entry in FUNCTIONS:
-        if "RPG制作" not in entry.kind:
+        if "王国の復旧" not in entry.kind:
             result = evaluate(entry.example, entry.level, "water", enemy_analyzed=entry.name != "print(enemy)")
             assert result.error is None, entry.name
             if entry.name == "print(enemy)":

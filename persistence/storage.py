@@ -16,6 +16,7 @@ from magic.spells import ELEMENTS, FIRE_NAME, MAX_COMBAT_POWER, SPELL_LABELS, Sp
 RESOLUTIONS = ((960, 540), (1280, 720), (1600, 900))
 DEFAULT_BGM_VOLUME = 60
 MAX_BYTES = 16 * 1024
+CAMPAIGN_BYTES = 8 * 1024 * 1024
 VERSION = 1
 SPELL_SLOTS = 3
 SPELL_HISTORY = 4
@@ -165,7 +166,7 @@ class Storage:
         _validate_save(data, game)
         primary, backup = self.save_files(automatic)
         try:
-            previous, raw = _read(primary)
+            previous, raw = _read(primary, CAMPAIGN_BYTES)
             _validate_save(previous, game)
         except NewerVersion:
             raise
@@ -180,13 +181,13 @@ class Storage:
         """保存を復元し、バックアップから復元した場合は True を返す。"""
         primary, backup = self.save_files(automatic)
         try:
-            data, _ = _read(primary)
+            data, _ = _read(primary, CAMPAIGN_BYTES)
             state = _validate_save(data, game)
         except NewerVersion:
             raise
         except (OSError, StorageError):
             try:
-                data, _ = _read(backup)
+                data, _ = _read(backup, CAMPAIGN_BYTES)
                 state = _validate_save(data, game)
             except (OSError, StorageError) as error:
                 raise StorageError("復元できる旅の記録がありません。") from error

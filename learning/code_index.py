@@ -31,7 +31,7 @@ FUNCTIONS = (
     Entry("print()", "Pythonの関数", "文字や数を画面に出します。かっこの中に出したいものを書きます。",
           'print("こんにちは")', "画面に「こんにちは」と出ます。", 1),
     Entry("print(enemy)", "ゲーム専用の書き方・戦闘", "戦闘中にこのコードを書いて F5 を押すと、今の敵を調べられます。",
-          "print(enemy)", "敵の名前・今のHP・属性が見えるようになります。HPやMPは使いません。"),
+          "print(enemy)", "敵の名前・今のHP・属性が分かります。MPは使わず、敵も行動します。"),
     Entry("cast()", "ゲーム専用の関数・戦闘", "威力を決めて魔法を使います。かっこの左に魔法名、右に1〜30の数を書きます。",
           'cast("fire", 10)', "威力10の火の魔法を使います。", 1),
     Entry("int()", "Pythonの関数", "小数点のない数に変えます。かっこの中には数や、数字が書かれた文字を入れます。",
@@ -80,9 +80,9 @@ FUNCTIONS = (
           'class Bird:\n    def call(self):\n        return "羽音"\nprint(Bird().call())', "画面に「羽音」と出ます。", 7),
     Entry("継承", "Pythonの書き方", "class 新しい名前(元の名前): と書くと、元のメソッドを新しいクラスでも使えます。",
           'class Bird:\n    def call(self):\n        return "星"\nclass StarBird(Bird): pass\nprint(StarBird().call())', "StarBird でも「星」が出ます。", 7),
-    Entry("def / return", "Pythonの書き方・RPG制作", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
+    Entry("def / return", "Pythonの書き方・王国の復旧", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
-    Entry("min() / max()", "Pythonの関数・RPG制作", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
+    Entry("min() / max()", "Pythonの関数・王国の復旧", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
           "max(0, -3)", "0と-3のうち大きい0が答えです。", 2),
 )
 

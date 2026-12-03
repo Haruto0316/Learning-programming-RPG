@@ -114,6 +114,7 @@ class BattleLesson:
             if mismatch:
                 self.editor.message = mismatch
             return
+        game.learning.answers[f"lesson:{self.lesson.id}"] = self.editor.code.text
         topic.step = COMPLETED_STEP
         self.feedback = "合格しました。覚えたコードを、この敵との戦闘で使いましょう。"
         self.editor.close()
