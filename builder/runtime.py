@@ -9,6 +9,8 @@ ENEMY_NAME = "スライム"
 ENEMY_HP = 12
 HERB_NAME = "薬草"
 HERB_HEALING = 8
+GUIDE = ("案内役リネ", "森の魔物を倒してね。")
+FOREST_QUEST = ("森の見回り", ENEMY_NAME)
 
 
 def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK):
@@ -33,17 +35,31 @@ def cast_spell(hero, enemy, mp, spell, damage, battle_result):
     return hero, enemy, state, mp - cost
 
 
-def victory_lines(experience, level_for, enemy_name):
+def quest_intro(npc, quest):
+    name, line = npc
+    title, target = quest
+    return f"{name}「{line}」", f"依頼「{title}」を受けた。{target}を倒そう。"
+
+
+def victory_lines(experience, level_for, enemy_name, quest):
     previous_exp = 0
     new_exp = experience(previous_exp, 1)
     previous_level, new_level = level_for(previous_exp), level_for(new_exp)
     growth = (f"レベルアップ！ Lv.{previous_level} → Lv.{new_level}" if new_level > previous_level
               else f"現在のレベル Lv.{new_level}")
-    return f"経験値 +{new_exp - previous_exp}", growth, f"{enemy_name}を倒した。冒険クリア！"
+    title, target = quest
+    lines = (f"経験値 +{new_exp - previous_exp}", growth)
+    if enemy_name == target:
+        lines += (f"依頼達成「{title}」",)
+    return (*lines, f"{enemy_name}を倒した。冒険クリア！")
 
 
-def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell):
+def play(title, damage, battle_result, experience, item_count, heal, level_for,
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest):
     print(title())
+    quest = make_quest(*FOREST_QUEST)
+    for line in quest_intro(make_npc(*GUIDE), quest):
+        print(line)
     enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
     print(f"森で{enemy_name}が現れた！")
     hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
@@ -83,7 +99,7 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for, 
             continue
         hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result, attack=attack)
     if state == "victory":
-        for line in victory_lines(experience, level_for, enemy_name):
+        for line in victory_lines(experience, level_for, enemy_name, quest):
             print(line)
     else:
         print("力尽きた。ゲームオーバー。")

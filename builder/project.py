@@ -23,6 +23,8 @@ from recovery import heal
 from player import Player
 from item import Item
 from spell import Spell
+from npc import NPC
+from quest import Quest
 from runtime import play
 
 
@@ -46,8 +48,19 @@ def make_spell(name, power, cost):
     return spell.name, spell.power, spell.cost
 
 
+def make_npc(name, line):
+    npc = NPC(name, line)
+    return npc.name, npc.line
+
+
+def make_quest(title, target):
+    quest = Quest(title, target)
+    return quest.title, quest.target
+
+
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell)
+    play(title, damage, battle_result, experience, item_count, heal, level_for,
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest)
 """
 
 
@@ -172,8 +185,11 @@ from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from main import make_enemy, make_item, make_player, make_spell
-from runtime import ENEMY_HP, ENEMY_NAME, FIRE_SPELL, HERO_HP, HERO_NAME, HERO_ATTACK, HERO_MP, advance, cast_spell, use_herb, victory_lines
+from main import make_enemy, make_item, make_npc, make_player, make_quest, make_spell
+from runtime import (
+    ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERO_HP, HERO_NAME, HERO_ATTACK,
+    HERO_MP, advance, cast_spell, quest_intro, use_herb, victory_lines,
+)
 
 
 class GameTests(unittest.TestCase):
@@ -215,6 +231,17 @@ class GameTests(unittest.TestCase):
         self.assertIsNone(cast_spell(20, 12, 3, spell, damage, battle_result))
         self.assertEqual(cast_spell(20, 12, 4, spell, damage, battle_result), (16, 3, "ongoing", 0))
 
+    def test_guide_and_quest(self):
+        for make, cases in ((make_npc, {MISSIONS[11].cases!r}), (make_quest, {MISSIONS[12].cases!r})):
+            for inputs, expected in cases:
+                with self.subTest(inputs=inputs):
+                    self.assertEqual(make(*inputs), expected)
+        quest = make_quest(*FOREST_QUEST)
+        greeting, request = quest_intro(make_npc(*GUIDE), quest)
+        self.assertEqual(greeting, "案内役リネ「森の魔物を倒してね。」")
+        self.assertIn("スライム", request)
+        self.assertFalse(any("依頼達成" in line for line in victory_lines(experience, level_for, "別の敵", quest)))
+
     def test_battle(self):
         enemy_name, initial_hp = make_enemy(ENEMY_NAME, ENEMY_HP)
         player_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
@@ -231,7 +258,8 @@ class GameTests(unittest.TestCase):
         self.assertEqual((hero, enemy, result, mp), (16, 4, "ongoing", 2))
         hero, enemy, result = advance(hero, enemy, False, damage, battle_result, attack=attack)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))
-        reward, growth, ending = victory_lines(experience, level_for, enemy_name)
+        reward, growth, completion, ending = victory_lines(experience, level_for, enemy_name, make_quest(*FOREST_QUEST))
+        self.assertEqual(completion, "依頼達成「森の見回り」")
         self.assertEqual(reward, "経験値 +5")
         self.assertEqual(growth, "レベルアップ！ Lv.1 → Lv.2")
         self.assertIn("冒険クリア", ending)

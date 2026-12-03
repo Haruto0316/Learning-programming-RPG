@@ -6,8 +6,8 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import (ENEMY_HP, ENEMY_NAME, FIRE_SPELL, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP,
-                             HERO_MP, HERO_NAME, advance, cast_spell, use_herb, victory_lines)
+from builder.runtime import (ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP,
+                             HERO_MP, HERO_NAME, advance, cast_spell, quest_intro, use_herb, victory_lines)
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -180,7 +180,8 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell = tuple(
+    (title, damage, outcome, experience, item_count, heal, level_for,
+     make_enemy, make_player, make_item, make_spell, make_npc, make_quest) = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
@@ -189,7 +190,8 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
         enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
         herb_name, amount = make_item(HERB_NAME, HERB_HEALING)
         herbs = item_count("herb")
-        lines = [title(), f"{herb_name} {herbs}個", f"{hero_name} HP {hero} ／ {enemy_name} HP {enemy}"]
+        quest = make_quest(*FOREST_QUEST)
+        lines = [title(), *quest_intro(make_npc(*GUIDE), quest), f"{herb_name} {herbs}個", f"{hero_name} HP {hero} ／ {enemy_name} HP {enemy}"]
         hero, enemy, state = advance(hero, enemy, True, damage, outcome, attack=attack)
         lines.append(f"防御  自分 {hero} ／ {enemy_name} {enemy}")
         recovery = use_herb(hero, herbs, heal, amount=amount, maximum_hp=maximum_hp)
@@ -203,7 +205,7 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
             hero, enemy, state = advance(hero, enemy, False, damage, outcome, attack=attack)
             lines.append(f"攻撃  自分 {hero} ／ {enemy_name} {enemy}")
             if (hero, enemy, state) == (16, 0, "victory"):
-                lines.extend(victory_lines(experience, level_for, enemy_name))
+                lines.extend(victory_lines(experience, level_for, enemy_name, quest))
                 return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass

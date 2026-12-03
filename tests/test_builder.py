@@ -60,15 +60,30 @@ SPELL = ("class Spell:\n"
          "        self.name = name\n")
 
 
+NPC = ("class NPC:\n"
+       "    def __init__(self, name, line):\n"
+       "        self.name = name\n"
+       "        self.line = line\n")
+QUEST = ("class Quest:\n"
+         "    def __init__(self, title, target):\n"
+         "        self.title = title\n"
+         "        self.target = target\n")
+
+
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL))), preview=True)
-    assert len(reports) == 12 and all(report.passed for report in reports)
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST))), preview=True)
+    assert len(reports) == 14 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
     assert "レベルアップ！ Lv.1 → Lv.2" in reports[-1].output
     assert verify(((7, MISSIONS[7].starter),), level=7)[0].error.kind == "テスト不合格"
     assert "火花  スライム HP 4 ／ 残りMP 2" in reports[-1].output
+    assert "案内役リネ「森の魔物を倒してね。」" in reports[-1].output
+    assert "依頼達成「森の見回り」" in reports[-1].output
+    fixed_target = QUEST.replace("self.target = target", 'self.target = "スライム"')
+    failed = verify(((12, fixed_target),), level=7)[0]
+    assert failed.error.kind == "テスト不合格" and "木の番人" in failed.output
     fixed_cost = SPELL.replace("self.cost = cost", "self.cost = 3")
     failed = verify(((10, fixed_cost),), level=7)[0]
     assert failed.error.kind == "テスト不合格" and "水の矢" in failed.output
@@ -125,6 +140,10 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 9 and not app.active_editor.active
         app.builder.select(10, 6)
         assert app.builder.index == 10 and not app.active_editor.active
+        app.builder.select(11, 6)
+        assert app.builder.index == 11 and not app.active_editor.active
+        app.builder.select(12, 6)
+        assert app.builder.index == 12 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -138,7 +157,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -183,6 +202,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("player.py").decode("utf-8") == PLAYER
         assert archive.read("item.py").decode("utf-8") == ITEM
         assert archive.read("spell.py").decode("utf-8") == SPELL
+        assert archive.read("npc.py").decode("utf-8") == NPC
+        assert archive.read("quest.py").decode("utf-8") == QUEST
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n4\n4\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
@@ -191,13 +212,15 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
     assert "薬草を1個使った。HPが2回復した。" in run.stdout
     assert "火花を使った。消費MP 3 / 残りMP 2" in run.stdout
     assert "MPが足りません。" in run.stdout
+    assert run.stdout.index("案内役リネ") < run.stdout.index("森でスライム")
+    assert "依頼達成「森の見回り」" in run.stdout
     assert "あなた HP 20 / スライム HP 12 / 薬草 1個" in run.stdout
     subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
                    capture_output=True, timeout=15, check=True)
     subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)
     run = subprocess.run([sys.executable, "-X", "utf8", "my-rpg.pyz"], cwd=extracted, input="2\n" * 10,
                          text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
-    assert "ゲームオーバー" in run.stdout and "レベルアップ" not in run.stdout
+    assert "ゲームオーバー" in run.stdout and "レベルアップ" not in run.stdout and "依頼達成" not in run.stdout
 
 
 def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
@@ -218,6 +241,8 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[8].draft.startswith("class Player:")
     assert restored.modules[9].draft.startswith("class Item:")
     assert restored.modules[10].draft.startswith("class Spell:")
+    assert restored.modules[11].draft.startswith("class NPC:")
+    assert restored.modules[12].draft.startswith("class Quest:")
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

@@ -294,3 +294,25 @@ class Spell:
         self.power = power
         self.cost = cost
 ```
+
+### 課題12 `npc.py`
+
+案内役に、受け取った名前とセリフを覚えさせます。
+
+```python
+class NPC:
+    def __init__(self, name, line):
+        self.name = name
+        self.line = line
+```
+
+### 課題13 `quest.py`
+
+作った依頼に、受け取った名前と討伐する敵を覚えさせます。
+
+```python
+class Quest:
+    def __init__(self, title, target):
+        self.title = title
+        self.target = target
+```
