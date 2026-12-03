@@ -117,6 +117,15 @@ MISSIONS = (
             "class / def __init__() / self.項目 = 値",
             ((("あなた", 20, 6), ("あなた", 20, 6)), (("リネ", 12, 9), ("リネ", 12, 9)),
              (("ノア", 31, 1), ("ノア", 31, 1))), fields=("name", "hp", "attack")),
+    Mission("item.py", "道具の名前と回復量を決める", "Item", ("name", "recovery"), 7,
+            ("Item は道具を作る設計図です。",
+             "名前 name と回復量 recovery を、",
+             "その道具の self. の項目に入れます。"),
+            'class Item:\n    def __init__(self, name, recovery):\n        self.name = ""\n        self.recovery = 0\n',
+            ("self.name に name を入れます。", "self.recovery に recovery を入れます。"),
+            "class / def __init__() / self.項目 = 値",
+            ((("薬草", 8), ("薬草", 8)), (("上薬草", 12), ("上薬草", 12)), (("空き瓶", 0), ("空き瓶", 0))),
+            fields=("name", "recovery")),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -128,4 +137,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n",
              "def level_for(exp):\n    return 1 + max(0, exp) // 5\n",
              "class Enemy:\n    def __init__(self, name, hp):\n        self.name = name\n        self.hp = hp\n",
-             "class Player:\n    def __init__(self, name, hp, attack):\n        self.name = name\n        self.hp = hp\n        self.attack = attack\n")
+             "class Player:\n    def __init__(self, name, hp, attack):\n        self.name = name\n        self.hp = hp\n        self.attack = attack\n",
+             "class Item:\n    def __init__(self, name, recovery):\n        self.name = name\n        self.recovery = recovery\n")

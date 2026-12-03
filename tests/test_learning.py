@@ -75,3 +75,14 @@ def test_learning_milestones_depend_on_application_and_review():
     progress.topics["intro"].reviewed = True
     restored = LearningProgress.from_json(progress.to_json(), True)
     assert restored.state(intro, True) == "習熟済み"
+
+
+def test_code_index_attack_examples_execute_at_their_unlock_levels():
+    from learning.code_index import ATTACK_EXAMPLES
+
+    for entry in FUNCTIONS:
+        if entry.name in ATTACK_EXAMPLES:
+            example = ATTACK_EXAMPLES[entry.name]
+            enemy = "wind" if entry.name == "and / or / not" else "water"
+            result = evaluate(example.code, max(1, entry.level), enemy, enemy_analyzed=False)
+            assert result.error is None and result.spells, entry.name

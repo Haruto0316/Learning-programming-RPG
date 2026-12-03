@@ -15,8 +15,8 @@ Phase 5は許可された部分集合で安全なプレビューを提供する�
 
 ## Phase 5 テキストRPG初版
 
-- `title()`、`damage(hp, amount)`、`battle_result(hero_hp, enemy_hp)`、`experience(current, wins)`、`item_count(name)`、`heal(hp, amount, maximum)`、`level_for(exp)`、`Enemy(name, hp)`、`Player(name, hp, attack)` を実装する。制作画面で下書き、直近4件の保存履歴、最新合格コード、完成状況を管理する。
+- `title()`、`damage(hp, amount)`、`battle_result(hero_hp, enemy_hp)`、`experience(current, wins)`、`item_count(name)`、`heal(hp, amount, maximum)`、`level_for(exp)`、`Enemy(name, hp)`、`Player(name, hp, attack)`、`Item(name, recovery)` を実装する。制作画面で下書き、直近4件の保存履歴、最新合格コード、完成状況を管理する。
 - ミッションごとの境界値テストに加えて、防御、薬草での回復、攻撃、勝利後のレベルアップを統合テストする。どちらかで失敗したコードは下書きとして保存し、最新合格コードを保つ。
 - 制作用ワーカーが許可したASTの構文を評価する。式の計算と資源制限は戦闘評価器と共通の処理を使い、呼び出せる関数を `min()` と `max()` に限定する。プレビューはゲームのHP進行を表示する。
-- 全9課題の合格後、同じ検証を通してから独立したテキストRPGを書き出す。ZIPにはソース、単体・統合テスト、起動手順、依存の情報、配布条件に関する案内、Python用配布アーカイブを作るスクリプトを含める。ゲーム内容の更新時は、新しい版の保存先に空のプロジェクトを用意する。
+- 全10課題の合格後、同じ検証を通してから独立したテキストRPGを書き出す。ZIPにはソース、単体・統合テスト、起動手順、依存の情報、配布条件に関する案内、Python用配布アーカイブを作るスクリプトを含める。ゲーム内容の更新時は、新しい版の保存先に空のプロジェクトを用意する。
 - 制作画面におすすめの章と、編集を始めるためのレッスンを表示する。習った書き方は前の制作課題でも使える。開発時の動作確認には[模範解答](DEVELOPER_ANSWERS.md)を使う。

@@ -5,6 +5,7 @@ HERO_HP = 20
 HERO_ATTACK = 6
 ENEMY_NAME = "スライム"
 ENEMY_HP = 12
+HERB_NAME = "薬草"
 HERB_HEALING = 8
 
 
@@ -16,10 +17,10 @@ def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK)
     return hero, enemy, battle_result(hero, enemy)
 
 
-def use_herb(hero, herbs, heal, *, maximum_hp=HERO_HP):
+def use_herb(hero, herbs, heal, *, amount=HERB_HEALING, maximum_hp=HERO_HP):
     if herbs <= 0:
         return hero, herbs
-    return heal(hero, HERB_HEALING, maximum_hp), herbs - 1
+    return heal(hero, amount, maximum_hp), herbs - 1
 
 
 def victory_lines(experience, level_for, enemy_name):
@@ -31,29 +32,30 @@ def victory_lines(experience, level_for, enemy_name):
     return f"経験値 +{new_exp - previous_exp}", growth, f"{enemy_name}を倒した。冒険クリア！"
 
 
-def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player):
+def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item):
     print(title())
     enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
     print(f"森で{enemy_name}が現れた！")
     hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
     maximum_hp = hero
+    herb_name, amount = make_item(HERB_NAME, HERB_HEALING)
     herbs = item_count("herb")
     state = "ongoing"
     while state == "ongoing":
-        print(f"{hero_name} HP {hero} / {enemy_name} HP {enemy} / 薬草 {herbs}個")
+        print(f"{hero_name} HP {hero} / {enemy_name} HP {enemy} / {herb_name} {herbs}個")
         try:
-            command = input("1 攻撃 ／ 2 防御 ／ 3 薬草 ／ 0 終了 > ").strip()
+            command = input(f"1 攻撃 ／ 2 防御 ／ 3 {herb_name} ／ 0 終了 > ").strip()
         except (EOFError, KeyboardInterrupt):
             return
         if command == "0":
             return
         if command == "3" and herbs:
             before = hero
-            hero, herbs = use_herb(hero, herbs, heal, maximum_hp=maximum_hp)
-            print(f"薬草を1個使った。HPが{hero - before}回復した。")
+            hero, herbs = use_herb(hero, herbs, heal, amount=amount, maximum_hp=maximum_hp)
+            print(f"{herb_name}を1個使った。HPが{hero - before}回復した。")
             continue
         if command == "3":
-            print("薬草がありません。")
+            print(f"{herb_name}がありません。")
             continue
         if command not in ("1", "2"):
             print("1、2、3、0のいずれかを入力してください。")

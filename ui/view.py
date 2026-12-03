@@ -15,7 +15,7 @@ from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
-from learning.code_index import ENTRIES, PAGE_SIZE, SECTIONS
+from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import active_effect, draw_effect
@@ -750,10 +750,18 @@ class View:
         level = app.game.learning.level
         completed = sum(module.accepted is not None for module in project.modules)
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
-        self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
-        row_top, row_step = 166, 28
-        for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, row_top + row_step * index, 286, 26)
+        row_top, row_step, page_size = 166, 28, 9
+        start = builder.index // page_size * page_size
+        end = min(start + page_size, len(MISSIONS))
+        page = start // page_size + 1
+        pages = (len(MISSIONS) + page_size - 1) // page_size
+        self.text(f"F2 / F3  前後   {page}/{pages}ページ", 134, 144, 14, MUTED)
+        page_target = start - 1 if start else end
+        if 0 <= page_target < len(MISSIONS):
+            self.button((313, 138, 103, 25), "前の一覧" if start else "次の一覧", pygame.K_F3, index=page_target)
+        for index in range(start, end):
+            mission, module = MISSIONS[index], project.modules[index]
+            box = pygame.Rect(132, row_top + row_step * (index - start), 286, 26)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
@@ -762,7 +770,7 @@ class View:
             self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 13, 13, MUTED)
 
         mission = MISSIONS[builder.index]
-        details_top = row_top + row_step * len(MISSIONS) + 9
+        details_top = row_top + row_step * page_size + 9
         self.text(mission.label, 134, details_top, 20, GOLD)
         self.text(f"おすすめの進み具合  {mission.recommendation}", 134, details_top + 28, 16, TEAL)
         self.text(f"先に「{mission.lesson}」に合格", 134, details_top + 50, 15, MUTED)
@@ -1201,8 +1209,15 @@ class View:
             row = pygame.Rect(127, 186 + (index - start) * 48, 343, 43)
             self.panel(row, "#254844" if index == selected else PANEL)
             self.click_targets.append(ClickTarget(row, pygame.K_RETURN, index))
-            self.code_text(entry.name, 145, row.y + 9, 18, ELEMENT_COLORS.get(entry.element, GOLD if index == selected else INK))
-            if entry.requirement(level, elements):
+            locked = entry.requirement(level, elements)
+            name = entry.name
+            max_width = 245 if locked else 306
+            if self.code_width(name, 18) > max_width:
+                while self.code_width(name + "…", 18) > max_width:
+                    name = name[:-1]
+                name += "…"
+            self.code_text(name, 145, row.y + 9, 18, ELEMENT_COLORS.get(entry.element, GOLD if index == selected else INK))
+            if locked:
                 self.text("未習得" if entry.element is None else "未解放", 402, row.y + 11, 15, MUTED)
         end = min(start + PAGE_SIZE, len(entries))
         self.text(f"{start + 1}–{end} / {len(entries)}", 128, 604, 16, MUTED)
@@ -1219,13 +1234,25 @@ class View:
         if requirement and entry.element is None:
             self.paragraph(requirement, 520, 308, 29, 20)
             return
-        self.paragraph(entry.description, 520, 295, 31, 19)
-        self.text("コードの例", 520, 369, 17, GOLD)
-        for index, line in enumerate(entry.example.splitlines()):
-            self.code_text(line, 520, 402 + index * 25, 19)
-        self.paragraph(entry.result, 520, 521, 32, 18)
+        attack = ATTACK_EXAMPLES.get(entry.name)
+        if attack:
+            self.button((958, 246, 174, 35), "F4 基本の使い方" if app.index_attack else "F4 戦闘での使い方", pygame.K_F4)
+        if attack and app.index_attack:
+            if level == 0:
+                self.text("「はじめての火花」に合格すると攻撃できます。", 520, 310, 19)
+                return
+            self.text("戦闘に入力するコード", 520, 297, 18, GOLD)
+            y, example, result = 333, attack.code, attack.effect
+        else:
+            end_description = self.paragraph(entry.description, 520, 295, 34, 17)
+            self.text("コードの例", 520, end_description + 6, 17, GOLD)
+            y, example, result = end_description + 35, entry.example, entry.result
+        for line in example.splitlines():
+            self.code_text(line, 520, y, 18)
+            y += 22
+        result_end = self.paragraph(result, 520, y + 13, 34, 17)
         if requirement:
-            self.paragraph(requirement, 520, 575, 33, 17, GOLD)
+            self.paragraph(requirement, 520, result_end + 8, 33, 17, GOLD)
         elif app.index_section == SECTIONS.index("記号"):
             self.text("例で使う関数や書き方は、レッスンで覚えていきます。", 520, 583, 16, MUTED)
 

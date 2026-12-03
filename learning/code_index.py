@@ -90,6 +90,44 @@ FUNCTIONS = (
           "max(0, -3)", "0と-3のうち大きい0が答えです。", 2),
 )
 
+@dataclass(frozen=True)
+class BattleExample:
+    code: str
+    effect: str
+
+
+ATTACK_EXAMPLES = {
+    "print()": BattleExample('print(12)\ncast("fire", 12)', "print() で威力を確認し、cast() で威力12の火の魔法を使います。"),
+    "print(enemy)": BattleExample('print(enemy)\ncast("fire", 14)', "敵を調べながら威力14の火の魔法を使います。分析と詠唱で基本MPは合計6です。"),
+    "cast()": BattleExample('cast("fire", 14)', "威力14の火の魔法を使います。"),
+    "int()": BattleExample('cast("fire", int("14"))', "文字の14を整数に直して、火の魔法の威力に使います。"),
+    "float()": BattleExample('power = float("7.5") * 2\ncast("fire", int(power))', "小数で計算し、答えを整数の15に直して詠唱します。"),
+    "str()": BattleExample('power = 14\nprint("威力 " + str(power))\ncast("fire", power)', "威力を文字にして表示し、詠唱には数の14を使います。"),
+    "変数": BattleExample('power = 7 * 2\ncast("fire", power)', "計算した14を変数に覚えさせ、火の魔法の威力に使います。"),
+    "if / elif / else": BattleExample('print(enemy)\nif enemy.element == "water":\n    cast("wind", 14)\nelif enemy.element == "fire":\n    cast("water", 14)\nelse:\n    cast("fire", 14)', "水には風、火には水、風には火を選びます。序章と第1章で解放された属性を使います。"),
+    "and / or / not": BattleExample('print(enemy)\nif enemy.element == "wind" and 14 >= 10:\n    cast("fire", 14)', "敵が風で、威力が10以上という両方の条件を満たしたときだけ攻撃します。"),
+    "True / False": BattleExample('attack = True\nif attack:\n    cast("fire", 14)', "attack が True なら攻撃します。False に変えると詠唱しません。"),
+    "enemy.element": BattleExample('print(enemy)\nif enemy.element == "water":\n    cast("wind", 14)', "敵を調べ、水の相手にだけ風の魔法を使います。"),
+    "for / range()": BattleExample('for count in range(2):\n    cast("fire", 10)', "同じ火の魔法を2回使います。消費MPは2回分です。"),
+    "while": BattleExample('count = 0\nwhile count < 2:\n    cast("fire", 10)\n    count = count + 1', "回数が2になるまで、威力10の火を繰り返します。"),
+    "break": BattleExample('for i in range(3):\n    if i == 2:\n        break\n    cast("fire", 10)', "i が2になった時点で止めるため、魔法は2回です。"),
+    "continue": BattleExample('for i in range(3):\n    if i == 1:\n        continue\n    cast("fire", 10)', "i が1のときだけ飛ばし、0と2のときに攻撃します。"),
+    "リスト [ ]": BattleExample('spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)', "リストの先頭から、火と水の魔法を1回ずつ使います。"),
+    "辞書 {鍵: 値}": BattleExample('powers = {"fire": 14, "wind": 12}\ncast("fire", powers["fire"])', "辞書の fire に対応する14を取り出し、火の威力に使います。"),
+    "タプル ( )": BattleExample('powers = (10, 14)\ncast("fire", powers[1])', "タプルの2番目に入っている14を威力に使います。"),
+    "集合 {値, 値} / in": BattleExample('print(enemy)\nif enemy.element in {"water", "wind"}:\n    cast("fire", 14)', "敵の属性が集合の中にあれば、火で攻撃します。"),
+    "append()": BattleExample('powers = [10]\npowers.append(14)\ncast("fire", powers[1])', "リストの最後に足した14を取り出して詠唱します。"),
+    "型変換で攻撃する": BattleExample('power = int("7") * 2\ncast("fire", power)', "文字を数に直してから2倍にし、威力14で攻撃します。"),
+    "自作関数で攻撃する": BattleExample('def power(base):\n    return base + 4\ncast("fire", power(10))', "power(10) が返した14を威力に使います。"),
+    "自作関数 def / return": BattleExample('def power(base):\n    return base * 2\ncast("fire", power(7))', "作った関数が7を2倍して返し、威力14で攻撃します。"),
+    "引数の初期値": BattleExample('def boost(n, bonus=3):\n    return n + bonus\ncast("fire", boost(11))', "bonus を省略すると3になり、威力14で攻撃します。"),
+    "関数の中の変数": BattleExample('power = 9\ndef boost():\n    power = 14\n    return power\ncast("fire", boost())\nprint(power)', "関数の中の14で攻撃します。外側の power を表示すると9のままです。"),
+    "class / self / __init__": BattleExample('class Fox:\n    def __init__(self, power):\n        self.power = power\nfox = Fox(14)\ncast("fire", fox.power)', "作った召喚獣が覚えている14を火の威力に使います。"),
+    "メソッド": BattleExample('class Bird:\n    def strike(self):\n        return 14\ncast("fire", Bird().strike())', "召喚獣のメソッドが返した14を威力に使います。"),
+    "継承": BattleExample('class Bird:\n    def strike(self):\n        return 14\nclass StarBird(Bird):\n    pass\ncast("fire", StarBird().strike())', "引き継いだ strike() が返した14を威力に使います。"),
+}
+
+
 SPELLS = tuple(
     Entry(element, f"ゲーム専用の魔法名・{name}", f"{element}は{name}の魔法を表します。cast()のかっこの左に書きます。",
           f'cast("{element}", 14)',

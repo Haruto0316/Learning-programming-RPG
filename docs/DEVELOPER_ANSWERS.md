@@ -271,3 +271,14 @@ class Player:
         self.hp = hp
         self.attack = attack
 ```
+
+### 課題10 `item.py`
+
+道具を1個作るたびに、受け取った名前と回復量をその道具に覚えさせます。
+
+```python
+class Item:
+    def __init__(self, name, recovery):
+        self.name = name
+        self.recovery = recovery
+```

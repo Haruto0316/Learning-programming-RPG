@@ -15,7 +15,7 @@ from editor.buffer import CodeBuffer
 from interpreter.evaluator import evaluate
 from interpreter.worker import execute
 from learning.battle_trials import BOSS_TRIALS, TRIALS
-from learning.code_index import ENTRIES, PAGE_SIZE
+from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
@@ -128,6 +128,7 @@ class App:
         self.explanation_choice = int(self.settings.detailed_explanations)
         self.index_section = 2
         self.index_entry = 0
+        self.index_attack = False
         self.menu_click: tuple[int, int] | None = None
         self.dialogue_page = 0
         self.last_checkpoint = self.checkpoint()
@@ -646,6 +647,7 @@ class App:
             return
         if self.confirmation == "code_index" and target.index is not None:
             self.index_entry = target.index
+            self.index_attack = False
             return
         if self.confirmation in ("tutorials", "answers") and target.index is not None:
             self.review_index = target.index
@@ -700,6 +702,13 @@ class App:
         self.confirmation = "code_index"
 
     def code_index_key(self, key: int) -> None:
+        if key == pygame.K_F4:
+            if ENTRIES[self.index_section][self.index_entry].name in ATTACK_EXAMPLES:
+                self.index_attack = not self.index_attack
+            return
+        if key in (*VERTICAL_KEYS, *INDEX_TABS, pygame.K_LEFT, pygame.K_RIGHT,
+                   pygame.K_a, pygame.K_d, pygame.K_TAB, pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+            self.index_attack = False
         if key in (pygame.K_ESCAPE, pygame.K_F11):
             self.dismiss_editor_overlay()
         elif key in INDEX_TABS:

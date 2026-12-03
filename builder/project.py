@@ -21,6 +21,7 @@ from growth import level_for
 from inventory import item_count
 from recovery import heal
 from player import Player
+from item import Item
 from runtime import play
 
 
@@ -34,8 +35,13 @@ def make_player(name, hp, attack):
     return player.name, player.hp, player.attack
 
 
+def make_item(name, recovery):
+    item = Item(name, recovery)
+    return item.name, item.recovery
+
+
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player)
+    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item)
 """
 
 
@@ -160,7 +166,7 @@ from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from main import make_enemy, make_player
+from main import make_enemy, make_item, make_player
 from runtime import ENEMY_HP, ENEMY_NAME, HERO_HP, HERO_NAME, HERO_ATTACK, advance, use_herb, victory_lines
 
 
@@ -187,6 +193,13 @@ class GameTests(unittest.TestCase):
         for inputs, expected in {MISSIONS[8].cases!r}:
             with self.subTest(inputs=inputs):
                 self.assertEqual(make_player(*inputs), expected)
+
+    def test_item(self):
+        for inputs, expected in {MISSIONS[9].cases!r}:
+            with self.subTest(inputs=inputs):
+                self.assertEqual(make_item(*inputs), expected)
+        _, amount = make_item("上薬草", 12)
+        self.assertEqual(use_herb(3, 1, heal, amount=amount), (15, 0))
 
     def test_battle(self):
         enemy_name, initial_hp = make_enemy(ENEMY_NAME, ENEMY_HP)

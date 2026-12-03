@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import ENEMY_HP, ENEMY_NAME, HERO_ATTACK, HERO_HP, HERO_NAME, advance, use_herb, victory_lines
+from builder.runtime import ENEMY_HP, ENEMY_NAME, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP, HERO_NAME, advance, use_herb, victory_lines
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -179,19 +179,20 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player = tuple(
+    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player, make_item = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
         hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
         maximum_hp = hero
         enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
+        herb_name, amount = make_item(HERB_NAME, HERB_HEALING)
         herbs = item_count("herb")
-        lines = [title(), f"薬草 {herbs}個", f"{hero_name} HP {hero} ／ {enemy_name} HP {enemy}"]
+        lines = [title(), f"{herb_name} {herbs}個", f"{hero_name} HP {hero} ／ {enemy_name} HP {enemy}"]
         hero, enemy, state = advance(hero, enemy, True, damage, outcome, attack=attack)
         lines.append(f"防御  自分 {hero} ／ {enemy_name} {enemy}")
-        recovery = use_herb(hero, herbs, heal, maximum_hp=maximum_hp)
-        lines.append(f"薬草  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
+        recovery = use_herb(hero, herbs, heal, amount=amount, maximum_hp=maximum_hp)
+        lines.append(f"{herb_name}  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
         valid = (hero, enemy, state) == (18, 12, "ongoing") and recovery == (20, 1)
         hero = recovery[0]
         for expected in ((16, 6, "ongoing"), (16, 0, "victory")):
