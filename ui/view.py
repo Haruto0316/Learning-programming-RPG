@@ -714,6 +714,9 @@ class View:
         else:
             self.spell_status(app)
 
+        if in_battle and not editor.preview:
+            self.text(editor.mp_advice(app.game), 485, 605, 15, TEAL)
+
         for x, y, width, height, key, text in BUTTONS:
             if in_battle or key != pygame.K_F5:
                 left = x if in_battle else x - 128

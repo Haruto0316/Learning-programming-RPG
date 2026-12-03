@@ -44,6 +44,7 @@ def execute(source: str, level: int = 2, enemy_element: str = FIRE_NAME,
             features=tuple(data["features"]),
             analyzes_enemy=data["analyzes_enemy"],
             function_count=data["function_count"],
+            repeated_calculation_line=data["repeated_calculation_line"],
         )
     except TimeoutError:
         return Outcome(error=Diagnostic("実行制限", None, "実行時間の上限を超えました。", "文や式を減らしてください。"))

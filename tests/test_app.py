@@ -112,7 +112,7 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         type_code('power = 8 + 8\ncast("fire", power)')
         tap(pygame.K_F6, enter, pygame.K_F5)
         assert app.game.battle.enemy_hp == 14
-        assert app.game.player.mp == 7
+        assert app.game.player.mp == 8
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a, mod=pygame.KMOD_CTRL))
         type_code('print("別のコード")')
         tap(pygame.K_F8, enter)
@@ -208,7 +208,7 @@ def test_spell_unlock_is_enforced_in_battle(editing_app):
     app.game.learning.topics["intro"].step = 4
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
-    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, MAX_MP - 4)
+    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, MAX_MP - 3)
     assert app.game.learning.topics["intro"].applied
 
 
@@ -758,16 +758,26 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
     for name in ("intro", "power"):
         app.game.learning.topics[name].step = 4
     editor = app.editor
-    editor.insert('power = int("10")\ncast("fire", power)')
+    editor.insert('cast("fire", int("5") + int("5"))')
     assert "計算中" in editor.estimate_label(app.game)
     app.frame(ESTIMATE_DELAY)
     assert editor.estimate_task is not None
     editor.estimate_task[1].result(timeout=5)
     app.frame(0)
     assert "消費MP 6" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert "1行目" in editor.mp_advice(app.game) and "変数" in editor.mp_advice(app.game)
+    assert "MP 6" in app.options(Scene.BATTLE)[1]
+    editor.code.seek(0)
+    editor.code.seek(len(editor.code.text), selecting=True)
+    editor.insert('power = int("5")\ncast("fire", power + power)')
+    editor.run_spell(app.game)
+    assert "消費MP 5" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert "繰り返していないので MP −1" in editor.mp_advice(app.game)
+    assert "MP 5" in app.options(Scene.BATTLE)[1]
     assert app.game.battle.turn == 1
+    app.game.player.mp = 5
     app.editor_key(pygame.K_F5, 0)
-    assert app.game.player.mp == 19 and app.game.battle.enemy_hp == 17
+    assert app.game.player.mp == 0 and app.game.battle.enemy_hp == 17
     assert "最終ダメージ 13" in editor.message
     assert "火の魔法で 13 ダメージ！" in app.game.battle.messages
 

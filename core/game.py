@@ -337,7 +337,7 @@ class Game:
         return 18 + 6 * int("balm" in self.adventure.skills)
 
     def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0,
-            function_count: int = 1) -> bool:
+            function_count: int = 1, efficient: bool = False) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -355,7 +355,7 @@ class Game:
         if battle.trial is not None and (spells or action == Action.ATTACK):
             battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
             return False
-        cost = self.spell_cost(spells, function_count) + analysis_cost
+        cost = self.spell_cost(spells, function_count, efficient=efficient) + analysis_cost
         if cost > self.player.mp:
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
@@ -466,7 +466,7 @@ class Game:
         extra = max(0, function_count - 1)
         return spell.damage * 13**extra // 10**extra
 
-    def spell_cost(self, spells: Spell | tuple[Spell, ...], function_count: int = 1) -> int:
+    def spell_cost(self, spells: Spell | tuple[Spell, ...], function_count: int = 1, *, efficient: bool = False) -> int:
         if isinstance(spells, Spell):
             spells = (spells,)
         reduction = int("focus" in self.adventure.skills)
@@ -474,7 +474,8 @@ class Game:
         base = sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
         extra = max(0, function_count - 1)
         divisor = 2**extra
-        return (base * 3**extra + divisor - 1) // divisor
+        cost = (base * 3**extra + divisor - 1) // divisor
+        return max(len(spells), cost - int(efficient))
 
     def use_herb(self) -> str:
         if not self.adventure.herbs:

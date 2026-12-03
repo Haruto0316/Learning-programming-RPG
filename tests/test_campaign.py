@@ -123,10 +123,12 @@ def cast(app, source):
     game = app.game
     result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements, game.battle.analyzed)
     assert result.error is None and result.spell is not None
-    if game.player.mp < game.spell_cost(result.spells, result.function_count) + result.analysis_cost:
+    cost = game.spell_cost(result.spells, result.function_count, efficient=result.efficient_cast) + result.analysis_cost
+    if game.player.mp < cost:
         assert game.act(Action.GUARD)
     else:
-        assert game.act(result.spells, function_count=result.function_count, analysis_cost=result.analysis_cost)
+        assert game.act(result.spells, function_count=result.function_count, analysis_cost=result.analysis_cost,
+                        efficient=result.efficient_cast)
         game.learning.apply_spell(result.spell_level)
 
 
@@ -310,7 +312,7 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
         assert not app.editor.code.text
         if index == 0:
             assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 19)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 20)
     assert game.player.hp == MAX_HP
     app.editor.insert(ANSWERS["cast"])
     app.editor.shortcut(pygame.K_F5, game)
@@ -458,13 +460,13 @@ def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):
     app.switch(Scene.BATTLE)
     app.editor.start()
     app.editor.insert('print(enemy)\ncast("fire", 14)')
-    game.player.mp = 7
+    game.player.mp = 6
     app.editor.run_spell(game)
-    assert "消費MP 8" in app.editor.estimate_label(game)
+    assert "消費MP 7" in app.editor.estimate_label(game)
     app.editor.shortcut(pygame.K_F5, game)
-    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 7
+    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 6
     assert game.battle.enemy_hp == 30
-    game.player.mp = 8
+    game.player.mp = 7
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.analyzed and game.battle.turn == 2 and game.player.mp == 0
     assert game.battle.enemy_hp == 12
@@ -668,14 +670,14 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.insert(FINALS["loop-grove"])
     app.editor.shortcut(pygame.K_F5, game)
     assert not app.editor.code.text and game.battle.trial is None
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 11)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 12)
     assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
-    game.player.mp = 8
+    game.player.mp = 7
     app.editor.insert(finish)
     app.editor.shortcut(pygame.K_F5, game)
     assert "MP不足" in app.editor.message
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 8)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 7)
     clear(app, finish, 3)
     assert not game.finished and "第4章" in game.chapter
     walk_to(app, (22, 6))

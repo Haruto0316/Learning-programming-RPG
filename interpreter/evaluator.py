@@ -55,6 +55,11 @@ class Outcome:
     features: tuple[str, ...] = ()
     analyzes_enemy: bool = False
     function_count: int = 0
+    repeated_calculation_line: int | None = None
+
+    @property
+    def efficient_cast(self) -> bool:
+        return bool(self.spells) and self.repeated_calculation_line is None
 
     @property
     def analysis_cost(self) -> int:
@@ -154,6 +159,8 @@ class Evaluator:
         self.variable_power = False
         self.features: set[str] = set()
         self.called_functions: set[tuple[str, str | int]] = set()
+        self.calculations: set[tuple[str, tuple[str, ...]]] = set()
+        self.repeated_calculation_line: int | None = None
         self.steps = 0
         self.deadline = time.monotonic() + TIME_LIMIT
 
@@ -198,7 +205,16 @@ class Evaluator:
             level = min(2, self.level) if self.spells else 0
         return Outcome(self.output, tuple(self.spells), spell_level=level, variable_power=self.variable_power,
                        features=tuple(sorted(self.features)), analyzes_enemy=self.analyzes_enemy,
-                       function_count=len(self.called_functions))
+                       function_count=len(self.called_functions), repeated_calculation_line=self.repeated_calculation_line)
+
+    def record_calculation(self, node: ast.AST, operation: str, *arguments: Scalar) -> None:
+        if self.enemy_analyzed is None or self.repeated_calculation_line is not None:
+            return
+        key = (operation, tuple(repr(argument) for argument in arguments))
+        if key in self.calculations:
+            self.repeated_calculation_line = node.lineno
+        else:
+            self.calculations.add(key)
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for statement in statements:
@@ -313,6 +329,7 @@ class Evaluator:
             fail("ValueError", node, "この関数には0以上の整数を渡します。", "例は math.isqrt(81) です。")
         self.called_functions.add((module, name))
         self.features.update(("module_call", f"{module}.{name}"))
+        self.record_calculation(node, f"{module}.{name}", *values)
         return self.checked(result, node)
 
     def define_function(self, node: ast.FunctionDef) -> None:
@@ -659,9 +676,12 @@ class Evaluator:
         if not both_numbers and not join_text:
             fail("TypeError", node, "この演算に使えない値の組み合わせです。", "数値どうしを計算し、文字列どうしは + でつなぎます。")
         try:
-            return self.checked(BINARY_OPS[type(op)](left, right), node)
+            result = self.checked(BINARY_OPS[type(op)](left, right), node)
         except ZeroDivisionError:
             fail("ZeroDivisionError", node, "0で割ることはできません。", "割る数を0以外にしてください。")
+        if both_numbers:
+            self.record_calculation(node, type(op).__name__, left, right)
+        return result
 
     def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
         self.called_functions.add(("builtin", name))
@@ -691,9 +711,12 @@ class Evaluator:
             fail("TypeError", node, "型変換には値を1つ指定してください。", '例は int("10") です。')
         try:
             convert = {"int": int, "float": float, "str": str}[name]
-            return self.checked(convert(args[0]), node)
+            result = self.checked(convert(args[0]), node)
         except (ValueError, TypeError, OverflowError):
             fail("ValueError", node, "その値は指定された型に変換できません。", "数値に変換する文字列には数字を書いてください。")
+        if name in ("int", "float"):
+            self.record_calculation(node, name, args[0])
+        return result
 
     @staticmethod
     def checked(value: Value, node: ast.AST) -> Value:

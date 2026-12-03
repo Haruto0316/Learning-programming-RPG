@@ -31,6 +31,16 @@ def test_worker_reports_executed_features_without_altering_spell_power():
     assert other_path.function_count == 1
 
 
+def test_spell_efficiency_counts_repeated_calculations_only_on_executed_paths():
+    source = 'for n in range(2):\n    cast("fire", n + 10)'
+    distinct = evaluate(source, 4, enemy_analyzed=False)
+    assert distinct.efficient_cast and distinct.spells == (fire(10), fire(11))
+    repeated = evaluate(source.replace("n + 10", "1 + 10"), 4, enemy_analyzed=False)
+    assert repeated.repeated_calculation_line == 2 and not repeated.efficient_cast
+    branch = evaluate('if False:\n    x = 2 + 2\ncast("fire", 2 + 2)', 3, enemy_analyzed=False)
+    assert branch.efficient_cast and branch.spell == fire(4)
+
+
 def test_loop_casts_are_bounded_and_returned_together():
     result = execute('for i in range(3):\n    cast("fire", 10)', 4)
     assert result.spells == (fire(10),) * 3 and result.spell_level == 4

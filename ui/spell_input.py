@@ -189,11 +189,26 @@ class SpellInput:
                 return ()
         return outcome.spells
 
+    def cast_cost(self, game: Game, outcome: Outcome, spells: tuple[Spell, ...]) -> int:
+        return (game.spell_cost(spells, outcome.function_count, efficient=outcome.efficient_cast)
+                + outcome.analysis_cost)
+
+    def mp_advice(self, game: Game) -> str:
+        outcome = self.estimated(game)
+        if outcome is None or outcome.error is not None:
+            return ""
+        spells = self.castable_spells(game, outcome)
+        if game.spell_cost(spells, outcome.function_count) <= len(spells):
+            return ""
+        if outcome.repeated_calculation_line is not None:
+            return f"{outcome.repeated_calculation_line}行目に同じ計算や変換。結果を変数に入れて使い回すと MP −1。"
+        return "同じ計算や変換を繰り返していないので MP −1。"
+
     def estimate_label(self, game: Game) -> str:
         outcome = self.estimated(game)
         spells = self.castable_spells(game, outcome) if outcome is not None else ()
         if spells:
-            cost = game.spell_cost(spells, outcome.function_count) + outcome.analysis_cost
+            cost = self.cast_cost(game, outcome, spells)
             warning = "  MP不足" if cost > game.player.mp else ""
             power = sum(game.spell_power(spell, outcome.function_count) for spell in spells)
             return f"消費MP {cost}  ／  威力 {power}{warning}"
@@ -256,7 +271,7 @@ class SpellInput:
                 return
             battle = game.battle
             analysis_cost = outcome.analysis_cost
-            cost = game.spell_cost(self.castable_spells(game, outcome), outcome.function_count) + analysis_cost
+            cost = self.cast_cost(game, outcome, self.castable_spells(game, outcome))
             if cost > game.player.mp:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
                 return
@@ -302,7 +317,8 @@ class SpellInput:
                     self.message = "敵の情報を表示しました。敵も行動しました。"
                 return
             summoned = outcome.spell_level == 7
-            if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost, function_count=outcome.function_count):
+            if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost,
+                        function_count=outcome.function_count, efficient=outcome.efficient_cast):
                 game.learning.apply_spell(outcome.spell_level)
                 name = outcome.spells[0].name if len(outcome.spells) == 1 else f"連続魔法 {len(outcome.spells)}回"
                 prefix = "召喚獣が援護！\n" if summoned else ""
