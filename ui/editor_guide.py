@@ -30,6 +30,8 @@ LESSON_BASICS = {
                            "def double(n):\n    return n * 2\nprint(double(7))"),
     "classes": GuideCard("クラスの中にメソッドを書く", "class の下は空白4つ、メソッドで動かす行は8つです。召喚獣を作る行は左端に戻します。",
                          "class Fox:\n    def __init__(self, power):\n        self.power = power\nfox = Fox(6)"),
+    "modules": GuideCard("まとめた関数を読み込む", "先に import を書きます。使うときは、モジュールの名前と関数の名前を半角の点でつなぎます。",
+                         "import spell_math\nprint(spell_math.double(6))"),
 }
 RUN = GuideCard("F5  実行", "いま書いてあるコードを動かします。下の「出力結果」を見ると、画面に出した文字や数を確認できます。")
 CHECK = GuideCard("F5  判定", "いまの答えを試します。間違えたときは下の説明を読み、書き直して何度でも試せます。")

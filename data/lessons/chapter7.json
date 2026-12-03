@@ -1,0 +1,87 @@
+[
+  {
+    "id": "modules",
+    "title": "魔法の統合",
+    "category": "第7章 · モジュール",
+    "goal": "別の場所にまとめた関数を読み込んで使う",
+    "requirements": "第6章をクリアし、「生命の創造」に合格する",
+    "prerequisite": "classes",
+    "required_clear": "familiar-garden",
+    "level": 8,
+    "notes": [
+      "関数などをまとめたものをモジュールと呼びます。import を使うと、まとめて用意できます。",
+      "import spell_math のあと、spell_math.double(6) のように、名前と関数を点でつないで呼びます。",
+      "from spell_math import boost なら boost だけ読み込み、boost(11, 6) のように使えます。",
+      "spell_math はゲーム専用のモジュールです。math からは整数の平方根を求める isqrt() を使えます。"
+    ],
+    "sample": "import spell_math\npower = spell_math.double(6)\nprint(power)",
+    "sample_output": "12\n",
+    "references": [
+      {
+        "code": "import spell_math",
+        "description": "関数の集まりを読み込みます。"
+      },
+      {
+        "code": "spell_math.double(6)",
+        "description": "6を2倍にして12を返します。"
+      },
+      {
+        "code": "from spell_math import boost",
+        "description": "boost だけを読み込みます。"
+      },
+      {
+        "code": "boost(11, 6)",
+        "description": "かっこの中の2つの数を足して返します。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "import spell_math のあと、double を使うにはどう書きますか？",
+        "context": "import spell_math\npower = □",
+        "options": [
+          "spell_math.double(6)",
+          "double.spell_math(6)",
+          "double(6)"
+        ],
+        "answer": 0,
+        "hint": "モジュール名、点、関数名の順に並べます。"
+      },
+      {
+        "prompt": "boost だけを読み込んだとき、点を付けずにどう呼びますか？",
+        "context": "from spell_math import boost\nprint(□)",
+        "options": [
+          "spell_math(4, 5)",
+          "boost(4, 5)",
+          "import boost"
+        ],
+        "answer": 1,
+        "hint": "from で読み込んだ関数は名前だけで呼べます。"
+      }
+    ],
+    "exam": {
+      "prompt": "from で boost だけを読み込もう。11と6を渡して、返った17を表示しよう。",
+      "context": "from spell_math import □\nprint(boost(□, □))",
+      "output": "17\n",
+      "power": null,
+      "required_features": [
+        "from_import",
+        "spell_math.boost"
+      ],
+      "hints": [
+        "from spell_math import のあとに boost と書きます。",
+        "boost(11, 6) の返す答えを print() に入れます。"
+      ]
+    },
+    "review": {
+      "prompt": "spell_math の boost を使って、7と4を足した答えを表示しよう。",
+      "output": "11\n",
+      "power": null,
+      "required_features": [
+        "spell_math.boost"
+      ],
+      "hints": [
+        "boost(7, 4) が返した数を表示します。"
+      ]
+    }
+  }
+]

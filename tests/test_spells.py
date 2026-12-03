@@ -157,3 +157,15 @@ def test_class_scope_keeps_fields_and_methods_in_the_game_instance():
     assert evaluate("class Fox:\n    def call():\n        return 1", 7).error.kind == "TypeError"
     recursion = "class Fox:\n    def call(self):\n        return self.call()\nFox().call()"
     assert evaluate(recursion, 7).error.kind == "実行制限"
+
+
+def test_lesson_modules_expose_only_the_named_functions():
+    source = ('from spell_math import boost as add\nimport math as numbers\n'
+              'cast("fire", add(8, numbers.isqrt(36)))')
+    assert evaluate(source, 7).error.kind == "未習得"
+    result = execute(source, 8)
+    assert result.spell == fire(14) and result.spell_level == 8
+    assert {"from_import", "import_alias", "spell_math.boost", "math.isqrt"} <= set(result.features)
+    assert evaluate("from math import cos", 8).error.kind == "ImportError"
+    assert evaluate("import math\nprint(math.cos(0))", 8).error.kind == "AttributeError"
+    assert evaluate("import math\nprint(math.isqrt(-4))", 8).error.kind == "ValueError"

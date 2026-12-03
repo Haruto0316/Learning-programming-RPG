@@ -121,6 +121,14 @@ TRIALS = {
     "inherit_familiar": Trial("inheritance", "Bird の call() は「星」を返す。Bird を引き継いだ StarBird から call() を使い表示しよう。", "星",
                                also=("method",), writing_start=("class Bird:", "    def call(self):", '        return "□"',
                                               "class StarBird(Bird):", "    pass", "print(StarBird().call())")),
+    "module_import": Trial("spell_math.double", "spell_math の double() に9を渡し、答えを表示しよう。", "18",
+                           writing_start=("import spell_math", "print(spell_math.double(□))")),
+    "module_from": Trial("from_import", "from で boost だけを読み込み、8と5を渡して答えを表示しよう。", "13",
+                         also=("spell_math.boost",), writing_start=("from spell_math import boost", "print(boost(□, □))")),
+    "module_alias": Trial("import_alias", "spell_math を sm という短い名前で読み込み、7を2倍して表示しよう。", "14",
+                          also=("spell_math.double",), writing_start=("import spell_math as sm", "print(sm.double(□))")),
+    "module_math": Trial("math.isqrt", "math の isqrt() で、何を2回掛けると81になるか調べ、答えを表示しよう。", "9",
+                         writing_start=("import math", "print(math.isqrt(□))")),
 }
 
 BOSS_FINALS = {
@@ -143,6 +151,10 @@ BOSS_FINALS = {
     "familiar-garden": Trial("method", "威力22を返す Fox の strike() を作り、返った数で風（wind）の魔法を使おう。",
                             spell_power=22, spell_elements=("wind",),
                             writing_start=("class Fox:", "    def strike(self):", "        return □", 'cast("wind", Fox().strike())')),
+    "echo-library": Trial("module_call", "81の平方根と4を2倍した数を足そう。その答えを水（water）の威力に使おう。",
+                          spell_power=17, spell_elements=("water",), also=("math.isqrt", "spell_math.double"),
+                          writing_start=("import math", "import spell_math", "root = math.isqrt(□)", "extra = spell_math.double(□)", "power = root + extra",
+                                         'cast("water", power)')),
 }
 
 BOSS_TRIALS = {
@@ -160,5 +172,8 @@ BOSS_TRIALS = {
                               writing_start=("class Bird:", "    def call(self):", '        return "□"',
                                              "class StormBird(Bird):", "    def call(self):", '        return "□"',
                                              "print(Bird().call())", "print(StormBird().call())")),),
+    "echo-library": (Trial("import_alias", "spell_math を sm として使い、20と9の平方根を boost() に渡して答えを表示しよう。",
+                            "23", also=("spell_math.boost", "math.isqrt"),
+                            writing_start=("import spell_math as sm", "import math", "root = math.isqrt(□)", "print(sm.boost(□, root))")),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

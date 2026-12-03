@@ -17,7 +17,7 @@ ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
 STARTING_SPELL_SLOTS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library")
 TOWN_AREAS = ("canal-town", "forge-town")
 
 
@@ -178,7 +178,10 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第6章クリア。コード図鑑で召喚獣の作り方を復習できる"
+            return "第7章クリア。コード図鑑でモジュールの使い方を復習できる"
+        if "familiar-garden" in self.adventure.defeated:
+            return ("反響の書院のボスを倒す" if self.world.id == "echo-library" else
+                    "星灯りの庭の東から反響の書院へ進む")
         if "wind-tower" in self.adventure.defeated:
             return ("星灯りの庭のボスを倒す" if self.world.id == "familiar-garden" else
                     "風鳴りの塔の東から星灯りの庭へ進む")
@@ -208,7 +211,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第6章クリア"
+            return "第7章クリア"
+        if "familiar-garden" in self.adventure.defeated:
+            return "第7章・反響の書院"
         if "wind-tower" in self.adventure.defeated:
             return "第6章・星灯りの庭"
         if "spell-vault" in self.adventure.defeated:

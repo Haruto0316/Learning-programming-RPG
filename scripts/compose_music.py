@@ -200,6 +200,17 @@ def garden() -> Score:
     return score
 
 
+def echo_library() -> Score:
+    score = Score(92, 32, 0.48)
+    for bar, root in enumerate((45, 48, 50, 47, 45, 53, 50, 47)):
+        beat = bar * 4
+        score.add(beat, root, 3.2, "pad", 0.17)
+        score.add(beat + 0.25, root + 12, 0.7, "reed", 0.21)
+        score.add(beat + 1.5, root + 19, 0.45, "glass", 0.13)
+        score.add(beat + 2.6, root + 12, 0.65, "glass", 0.10)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -282,6 +293,7 @@ if __name__ == "__main__":
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
         "archive": dungeon(False), "frost": dungeon(True), "grove": grove(), "tower": tower(), "garden": garden(),
+        "echo": echo_library(),
         **{place: district(place) for place in ("canal", "workshop", "forge")},
     }
     for name, score in scores.items():

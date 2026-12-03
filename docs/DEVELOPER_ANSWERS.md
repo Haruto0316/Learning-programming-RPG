@@ -163,6 +163,24 @@ class Fox:
 cast("wind", Fox().strike())
 ```
 
+### 第7章「魔法の統合」
+
+選択問題の答えは `spell_math.double(6)` と `boost(4, 5)` です。実践試験は次のコードで17を出します。
+
+```python
+from spell_math import boost
+print(boost(11, 6))
+```
+
+ボスの最初の問題では `import spell_math as sm` と `import math` を書き、`print(sm.boost(20, math.isqrt(9)))` で23を出します。最後は2つのモジュールから得た9と8を足して、水の魔法に使います。
+
+```python
+import math
+import spell_math
+power = math.isqrt(81) + spell_math.double(4)
+cast("water", power)
+```
+
 ## RPG制作
 
 ### 課題1 `presentation.py`

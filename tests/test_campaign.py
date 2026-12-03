@@ -55,6 +55,10 @@ ANSWERS = {
     "method": BIRD.format("羽音") + "\nprint(Bird().call())",
     "instances": FOX + "\nfox1 = Fox(3)\nfox2 = Fox(16)\nprint(fox1.power)\nprint(fox2.power)",
     "inheritance": BIRD.format("星") + "\nclass StarBird(Bird):\n    pass\nprint(StarBird().call())",
+    "spell_math.double": "import spell_math\nprint(spell_math.double(9))",
+    "from_import": "from spell_math import boost\nprint(boost(8, 5))",
+    "import_alias": "import spell_math as sm\nprint(sm.double(7))",
+    "math.isqrt": "import math\nprint(math.isqrt(81))",
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -65,6 +69,7 @@ BOSS_OPENERS = {
     "wind-tower": "def add(base, bonus=4):\n    return base + bonus\nprint(add(8))\nprint(add(8, 1))",
     "familiar-garden": BIRD.format("風") + '\nclass StormBird(Bird):\n    def call(self):\n        return "嵐"'
                        '\nprint(Bird().call())\nprint(StormBird().call())',
+    "echo-library": "import spell_math as sm\nimport math\nprint(sm.boost(20, math.isqrt(9)))",
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
@@ -74,6 +79,7 @@ FINALS = {
     "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)',
     "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
     "familiar-garden": 'class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())',
+    "echo-library": 'import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -182,6 +188,7 @@ def clear_guardians(app):
                 "collections": 'power = {"wind": 17}\nprint(power["wind"])',
                 "functions": 'def power(base, bonus=3):\n    return base + bonus\nprint(power(8))',
                 "classes": FOX + "\nfox = Fox(9)\nprint(fox.power)",
+                "modules": "from spell_math import boost\nprint(boost(11, 6))",
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -557,7 +564,7 @@ def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app,
     assert lines[0][1] < lines[-1][1] < 661
 
 
-def test_prologue_to_chapter_six_and_separate_autosave(app):
+def test_prologue_to_chapter_seven_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -716,18 +723,34 @@ def test_prologue_to_chapter_six_and_separate_autosave(app):
     assert game.battle.enemy_hp == 31 and not app.editor.code.text
     assert game.battle.effects[:2] == ("summon", "wind")
     clear(app, 'cast("wind", 24)', 2)
-    assert game.finished and game.chapter == "第6章クリア"
+    assert not game.finished and "第7章" in game.chapter
+    previous_save = json.loads(app.storage.autosave_path.read_bytes())
+    del previous_save["learning"]["modules"]
+    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
+    app.storage.load(game, automatic=True)
+    walk_to(app, (22, 6))
+    assert game.world.id == "echo-library" and game.learning.level == 7
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    app.editor.start()
+    app.editor.insert(FINALS["echo-library"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.enemy_hp == 34
+    clear(app, 'cast("water", 24)', 2)
+    assert game.finished and game.chapter == "第7章クリア"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "familiar-garden" and game.finished
+    assert game.world.id == "echo-library" and game.finished
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
-    assert game.learning.level == 7 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
+    assert game.learning.level == 8 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
     assert game.learning.topics["collections"].applied
     assert game.learning.topics["functions"].applied
     assert game.learning.topics["classes"].applied
-    assert len(game.adventure.guardians_defeated) == 35
+    assert game.learning.topics["modules"].applied
+    assert len(game.adventure.guardians_defeated) == 39
     assert set(game.unlocked_elements) == set(ELEMENTS)
 
 
@@ -753,7 +776,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault", "wind-tower"))
+    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden"))
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():

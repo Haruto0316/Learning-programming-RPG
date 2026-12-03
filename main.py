@@ -47,6 +47,9 @@ if __name__ == "__main__":
             familiar = execute('class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())', 7)
             if familiar.spell is None or familiar.spell.damage != 22 or familiar.spell_level != 7:
                 raise RuntimeError(familiar.error or familiar.spell)
+            combined = execute('import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))', 8)
+            if combined.spell is None or combined.spell.damage != 17 or combined.spell_level != 8:
+                raise RuntimeError(combined.error or combined.spell)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

@@ -20,8 +20,12 @@ TIME_LIMIT = 0.1
 LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
-LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造", "生命の創造")
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造", "生命の創造", "魔法の統合")
 COLLECTION_LIMIT = 16
+LESSON_MODULES = {
+    "spell_math": {"boost": (2, operator.add), "double": (1, lambda number: number * 2)},
+    "math": {"isqrt": (1, math.isqrt)},
+}
 CALL_DEPTH_LIMIT = 8
 BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -53,7 +57,7 @@ class Outcome:
 
     @property
     def analysis_cost(self) -> int:
-        calls = APIS | {"function", "method", "instance", "range", "append"}
+        calls = APIS | {"function", "method", "instance", "range", "append", "module_call"}
         return 2 if self.analyzes_enemy and calls.intersection(self.features) else 0
 
     @property
@@ -128,6 +132,8 @@ class Evaluator:
         self.global_values = self.values
         self.functions: dict[str, Function] = {}
         self.classes: dict[str, ClassSpec] = {}
+        self.modules: dict[str, str] = {}
+        self.imported_functions: dict[str, tuple[str, str]] = {}
         self.instances_created = 0
         self.local_names: frozenset[str] = frozenset()
         self.call_depth = 0
@@ -174,7 +180,9 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and "method" in self.features:
+        if self.spells and "module_call" in self.features:
+            level = 8
+        elif self.spells and "method" in self.features:
             level = 7
         elif self.spells and "function" in self.features:
             level = 6
@@ -209,6 +217,8 @@ class Evaluator:
                     self.define_function(statement)
                 case ast.ClassDef():
                     self.define_class(statement)
+                case ast.Import() | ast.ImportFrom():
+                    self.import_module(statement)
                 case ast.Assign(targets=[ast.Attribute(value=receiver, attr=name)], value=expression):
                     instance = self.instance(receiver, name, statement)
                     if name in instance.specification.methods:
@@ -249,6 +259,58 @@ class Evaluator:
                 case _:
                     self.unsupported(statement)
 
+    def import_module(self, node: ast.Import | ast.ImportFrom) -> None:
+        if self.call_depth or self.loop_depth:
+            self.unsupported(node)
+        if isinstance(node, ast.ImportFrom):
+            if node.level or node.module not in LESSON_MODULES:
+                self.unsupported(node)
+            if any(alias.name not in LESSON_MODULES[node.module] for alias in node.names):
+                fail("ImportError", node, "指定した関数はこのモジュールにありません。", "コード図鑑にある名前を確認しましょう。")
+            self.require(8, node)
+            for alias in node.names:
+                name = alias.asname or alias.name
+                self.bind_import(name, node)
+                self.imported_functions[name] = (node.module, alias.name)
+            self.features.add("from_import")
+        else:
+            if any(alias.name not in LESSON_MODULES for alias in node.names):
+                self.unsupported(node)
+            self.require(8, node)
+            for alias in node.names:
+                name = alias.asname or alias.name
+                self.bind_import(name, node)
+                self.modules[name] = alias.name
+        self.features.add("import")
+        if any(alias.asname for alias in node.names):
+            self.features.add("import_alias")
+
+    def bind_import(self, name: str, node: ast.AST) -> None:
+        self.check_variable(name, node)
+        self.global_values.pop(name, None)
+        self.functions.pop(name, None)
+        self.classes.pop(name, None)
+        self.modules.pop(name, None)
+        self.imported_functions.pop(name, None)
+
+    def visible_import(self, name: str) -> bool:
+        return name not in self.local_names and name not in self.values and name not in self.global_values
+
+    def call_module(self, module: str, name: str, args: list[ast.expr], node: ast.AST) -> Value:
+        allowed = LESSON_MODULES[module].get(name)
+        if allowed is None:
+            fail("AttributeError", node, "指定した関数はこのモジュールにありません。", "コード図鑑にある名前を使いましょう。")
+        arity, calculate = allowed
+        values = [self.value(arg) for arg in args]
+        if len(values) != arity or any(type(value) is not int for value in values):
+            fail("TypeError", node, "関数に渡す整数の個数を確認しましょう。", f"{name}() には整数を{arity}個渡します。")
+        try:
+            result = calculate(*values)
+        except ValueError:
+            fail("ValueError", node, "この関数には0以上の整数を渡します。", "例は math.isqrt(81) です。")
+        self.features.update(("module_call", f"{module}.{name}"))
+        return self.checked(result, node)
+
     def define_function(self, node: ast.FunctionDef) -> None:
         self.require(6, node)
         if self.call_depth or self.loop_depth:
@@ -256,6 +318,8 @@ class Evaluator:
         function = self.parse_function(node)
         self.values.pop(node.name, None)
         self.classes.pop(node.name, None)
+        self.modules.pop(node.name, None)
+        self.imported_functions.pop(node.name, None)
         self.functions[node.name] = function
 
     def parse_function(self, node: ast.FunctionDef, *, method: bool = False) -> Function:
@@ -296,6 +360,8 @@ class Evaluator:
                 self.unsupported(statement)
             methods[statement.name] = self.parse_function(statement, method=True)
         self.functions.pop(node.name, None)
+        self.modules.pop(node.name, None)
+        self.imported_functions.pop(node.name, None)
         self.values.pop(node.name, None)
         self.classes[node.name] = ClassSpec(node.name, methods, bool(node.bases))
         self.features.add("class")
@@ -528,6 +594,10 @@ class Evaluator:
                 values.append(self.scalar(item))
                 self.features.add("append")
                 return None
+            case ast.Call(func=ast.Attribute(value=ast.Name(id=module), attr=name), args=args, keywords=[]) if (
+                module in self.modules and self.visible_import(module)
+            ):
+                return self.call_module(self.modules[module], name, args, node)
             case ast.Call(func=ast.Attribute(value=receiver, attr=name), args=args, keywords=[]):
                 instance = self.instance(receiver, name, node)
                 method = instance.specification.methods.get(name)
@@ -537,6 +607,9 @@ class Evaluator:
                 return self.invoke_function(method, [instance, *(self.value(arg) for arg in args)], node)
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 if name not in APIS:
+                    if name in self.imported_functions and self.visible_import(name):
+                        module, member = self.imported_functions[name]
+                        return self.call_module(module, member, args, node)
                     if name in self.functions or name in self.classes:
                         if name in self.values or name in self.local_names or name in self.global_values:
                             fail("TypeError", node, "この名前は変数に使われています。", "関数と変数には違う名前を付けましょう。")

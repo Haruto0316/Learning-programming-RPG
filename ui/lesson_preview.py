@@ -55,6 +55,11 @@ STEPS = {
         PreviewStep(3, "self は今作った1体です。その1体に威力6を覚えさせます。"),
         PreviewStep(5, "fox.power で、その1体が覚えた6を読み、表示します。", 1),
     ),
+    "modules": (
+        PreviewStep(1, "import で spell_math にまとめられた関数を使えるようにします。"),
+        PreviewStep(2, "モジュール名の後ろに点を付け、double() を呼びます。6が12になります。"),
+        PreviewStep(3, "power に覚えた12を画面に表示します。", 1),
+    ),
 }
 
 

@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass, field
 from interpreter.evaluator import Rejected, read_source
 from learning.lessons import COMPLETED_STEP, Lesson
 
-LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes")
+LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes", "modules")
 
 
 @dataclass

@@ -193,6 +193,7 @@ class View:
             "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
             "tower": pygame.transform.scale_by(sprite(WIND_BIRD, "#b3a5e1"), 12),
             "garden": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 12),
+            "echo": pygame.transform.scale_by(sprite(CRYSTAL, "#8cc9cf"), 12),
         }
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
@@ -369,6 +370,7 @@ class View:
             "grove": ("#274e3c", "#2f5a43"), "workshop": ("#523d42", "#60464a"),
             "canal": ("#405a60", "#4c6567"), "forge": ("#624838", "#705441"), "tower": ("#424263", "#494966"),
             "garden": ("#254944", "#28514a"),
+            "echo": ("#263b50", "#30475e"),
         }
         barriers = {
             "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
@@ -378,6 +380,7 @@ class View:
             "canal": ("#263e43", "#597277", "#92aaa6"),
             "forge": ("#442e2d", "#93624b", "#dda875"), "tower": ("#282641", "#69628c", "#a6a2c8"),
             "garden": ("#293c37", "#526b53", "#d0aa69"),
+            "echo": ("#232c41", "#52627f", "#98cbce"),
         }
         grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
         base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
@@ -394,7 +397,7 @@ class View:
                     pygame.draw.rect(board, base, (left, top, TILE, TILE))
                     pygame.draw.rect(board, wall, (left + 2, top + 4, 40, 31), border_radius=3)
                     pygame.draw.line(board, ridge, (left + 4, top + 7), (left + 39, top + 7), 2)
-                    if world.theme == "archive":
+                    if world.theme in ("archive", "echo"):
                         for book in (8, 15, 24, 31):
                             pygame.draw.rect(board, ridge if book % 2 else base, (left + book, top + 14, 4, 15))
                     elif world.theme == "workshop":
@@ -421,7 +424,7 @@ class View:
                     pygame.draw.line(board, "#bdae73", (star_x, star_y - 4), (star_x, star_y + 4))
                 elif world.theme == "tower":
                     pygame.draw.line(board, "#6e6b8e", (left + 5, top + 35), (left + 38, top + 6), 1)
-                elif world.theme in ("archive", "workshop", "canal", "forge"):
+                elif world.theme in ("archive", "echo", "workshop", "canal", "forge"):
                     pygame.draw.line(board, base, (left, top + TILE - 1), (left + TILE - 1, top + TILE - 1))
                     pygame.draw.line(board, base, (left + TILE - 1, top), (left + TILE - 1, top + TILE - 1))
                 elif world.theme == "ice" and (x + 2 * y) % 3 == 0:
@@ -1550,7 +1553,7 @@ class View:
             if not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
-            step = 44 if scene in (Scene.DEVELOPER, Scene.PAUSE) else 55
+            step = 40 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
             self.menu(app.options(scene), app.selection, 112, top, 594, step=step)
             footer = top + len(app.options(scene)) * step + 17
             if scene == Scene.PAUSE:
