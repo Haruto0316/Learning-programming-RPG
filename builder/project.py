@@ -22,6 +22,7 @@ from inventory import item_count
 from recovery import heal
 from player import Player
 from item import Item
+from spell import Spell
 from runtime import play
 
 
@@ -40,8 +41,13 @@ def make_item(name, recovery):
     return item.name, item.recovery
 
 
+def make_spell(name, power, cost):
+    spell = Spell(name, power, cost)
+    return spell.name, spell.power, spell.cost
+
+
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item)
+    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell)
 """
 
 
@@ -166,8 +172,8 @@ from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from main import make_enemy, make_item, make_player
-from runtime import ENEMY_HP, ENEMY_NAME, HERO_HP, HERO_NAME, HERO_ATTACK, advance, use_herb, victory_lines
+from main import make_enemy, make_item, make_player, make_spell
+from runtime import ENEMY_HP, ENEMY_NAME, FIRE_SPELL, HERO_HP, HERO_NAME, HERO_ATTACK, HERO_MP, advance, cast_spell, use_herb, victory_lines
 
 
 class GameTests(unittest.TestCase):
@@ -201,6 +207,14 @@ class GameTests(unittest.TestCase):
         _, amount = make_item("上薬草", 12)
         self.assertEqual(use_herb(3, 1, heal, amount=amount), (15, 0))
 
+    def test_spell(self):
+        for inputs, expected in {MISSIONS[10].cases!r}:
+            with self.subTest(inputs=inputs):
+                self.assertEqual(make_spell(*inputs), expected)
+        spell = make_spell("水の矢", 9, 4)
+        self.assertIsNone(cast_spell(20, 12, 3, spell, damage, battle_result))
+        self.assertEqual(cast_spell(20, 12, 4, spell, damage, battle_result), (16, 3, "ongoing", 0))
+
     def test_battle(self):
         enemy_name, initial_hp = make_enemy(ENEMY_NAME, ENEMY_HP)
         player_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
@@ -212,8 +226,10 @@ class GameTests(unittest.TestCase):
         self.assertEqual((hero, herbs), (20, 1))
         self.assertEqual(use_herb(8, 1, heal), (16, 0))
         self.assertEqual(use_herb(8, 0, heal), (8, 0))
-        for _ in range(2):
-            hero, enemy, result = advance(hero, enemy, False, damage, battle_result, attack=attack)
+        spell = make_spell(*FIRE_SPELL)
+        hero, enemy, result, mp = cast_spell(hero, enemy, HERO_MP, spell, damage, battle_result)
+        self.assertEqual((hero, enemy, result, mp), (16, 4, "ongoing", 2))
+        hero, enemy, result = advance(hero, enemy, False, damage, battle_result, attack=attack)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))
         reward, growth, ending = victory_lines(experience, level_for, enemy_name)
         self.assertEqual(reward, "経験値 +5")

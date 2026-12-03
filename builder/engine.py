@@ -6,7 +6,8 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import ENEMY_HP, ENEMY_NAME, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP, HERO_NAME, advance, use_herb, victory_lines
+from builder.runtime import (ENEMY_HP, ENEMY_NAME, FIRE_SPELL, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP,
+                             HERO_MP, HERO_NAME, advance, cast_spell, use_herb, victory_lines)
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -179,7 +180,7 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player, make_item = tuple(
+    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
@@ -194,18 +195,20 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
         recovery = use_herb(hero, herbs, heal, amount=amount, maximum_hp=maximum_hp)
         lines.append(f"{herb_name}  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
         valid = (hero, enemy, state) == (18, 12, "ongoing") and recovery == (20, 1)
-        hero = recovery[0]
-        for expected in ((16, 6, "ongoing"), (16, 0, "victory")):
+        spell = make_spell(*FIRE_SPELL)
+        cast_result = cast_spell(recovery[0], enemy, HERO_MP, spell, damage, outcome)
+        if valid and cast_result == (16, 4, "ongoing", 2):
+            hero, enemy, _, mp = cast_result
+            lines.append(f"{spell[0]}  {enemy_name} HP {enemy} ／ 残りMP {mp}")
             hero, enemy, state = advance(hero, enemy, False, damage, outcome, attack=attack)
-            valid = valid and (hero, enemy, state) == expected
             lines.append(f"攻撃  自分 {hero} ／ {enemy_name} {enemy}")
-        if valid:
-            lines.extend(victory_lines(experience, level_for, enemy_name))
-            return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
+            if (hero, enemy, state) == (16, 0, "victory"):
+                lines.extend(victory_lines(experience, level_for, enemy_name))
+                return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass
     return Report("戦闘の統合テストに不合格でした。", error=Diagnostic(
-        "統合テスト不合格", None, "防御、薬草、2回の攻撃で勝利する流れを確認できません。", "ダメージ計算、勝敗判定、薬草の回復を確認しましょう。"))
+        "統合テスト不合格", None, "防御、薬草、魔法と攻撃で勝利する流れを確認できません。", "ダメージ計算、勝敗判定、薬草の回復を確認しましょう。"))
 
 
 def _worker(sources: tuple[tuple[int, bytes, int], ...], preview: bool, outbound: Connection) -> None:

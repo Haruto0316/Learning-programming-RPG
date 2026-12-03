@@ -3,6 +3,8 @@
 HERO_NAME = "あなた"
 HERO_HP = 20
 HERO_ATTACK = 6
+HERO_MP = 5
+FIRE_SPELL = ("火花", 8, 3)
 ENEMY_NAME = "スライム"
 ENEMY_HP = 12
 HERB_NAME = "薬草"
@@ -23,6 +25,14 @@ def use_herb(hero, herbs, heal, *, amount=HERB_HEALING, maximum_hp=HERO_HP):
     return heal(hero, amount, maximum_hp), herbs - 1
 
 
+def cast_spell(hero, enemy, mp, spell, damage, battle_result):
+    _, power, cost = spell
+    if mp < cost:
+        return None
+    hero, enemy, state = advance(hero, enemy, False, damage, battle_result, attack=power)
+    return hero, enemy, state, mp - cost
+
+
 def victory_lines(experience, level_for, enemy_name):
     previous_exp = 0
     new_exp = experience(previous_exp, 1)
@@ -32,7 +42,7 @@ def victory_lines(experience, level_for, enemy_name):
     return f"経験値 +{new_exp - previous_exp}", growth, f"{enemy_name}を倒した。冒険クリア！"
 
 
-def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item):
+def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player, make_item, make_spell):
     print(title())
     enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
     print(f"森で{enemy_name}が現れた！")
@@ -41,10 +51,13 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for, 
     herb_name, amount = make_item(HERB_NAME, HERB_HEALING)
     herbs = item_count("herb")
     state = "ongoing"
+    mp = HERO_MP
+    spell = make_spell(*FIRE_SPELL)
+    spell_name, _, cost = spell
     while state == "ongoing":
-        print(f"{hero_name} HP {hero} / {enemy_name} HP {enemy} / {herb_name} {herbs}個")
+        print(f"{hero_name} HP {hero} / {enemy_name} HP {enemy} / {herb_name} {herbs}個 / MP {mp}")
         try:
-            command = input(f"1 攻撃 ／ 2 防御 ／ 3 {herb_name} ／ 0 終了 > ").strip()
+            command = input(f"1 攻撃 ／ 2 防御 ／ 3 {herb_name} ／ 4 {spell_name}（MP {cost}） ／ 0 終了 > ").strip()
         except (EOFError, KeyboardInterrupt):
             return
         if command == "0":
@@ -57,8 +70,16 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for, 
         if command == "3":
             print(f"{herb_name}がありません。")
             continue
+        if command == "4":
+            result = cast_spell(hero, enemy, mp, spell, damage, battle_result)
+            if result is None:
+                print("MPが足りません。")
+            else:
+                hero, enemy, state, mp = result
+                print(f"{spell_name}を使った。消費MP {cost} / 残りMP {mp}")
+            continue
         if command not in ("1", "2"):
-            print("1、2、3、0のいずれかを入力してください。")
+            print("1、2、3、4、0のいずれかを入力してください。")
             continue
         hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result, attack=attack)
     if state == "victory":

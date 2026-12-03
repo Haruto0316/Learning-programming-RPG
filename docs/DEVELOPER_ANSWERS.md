@@ -282,3 +282,15 @@ class Item:
         self.name = name
         self.recovery = recovery
 ```
+
+### 課題11 `spell.py`
+
+受け取った名前、威力、消費MPを、作った魔法に覚えさせます。
+
+```python
+class Spell:
+    def __init__(self, name, power, cost):
+        self.name = name
+        self.power = power
+        self.cost = cost
+```
