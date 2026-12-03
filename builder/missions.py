@@ -17,7 +17,7 @@ class Mission:
     starter: str
     hints: tuple[str, ...]
     writing: str
-    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[str, int]], ...] = ()
+    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[int | str, ...]], ...] = ()
     fields: tuple[str, ...] = ()
 
     @property
@@ -107,6 +107,16 @@ MISSIONS = (
             "class / def __init__() / self.項目 = 値",
             ((("スライム", 12), ("スライム", 12)), (("森の鳥", 7), ("森の鳥", 7)),
              (("星の精", 25), ("星の精", 25)), (("影", 1), ("影", 1))), fields=("name", "hp")),
+    Mission("player.py", "主人公の名前・HP・攻撃力", "Player", ("name", "hp", "attack"), 7,
+            ("Player は主人公を作る設計図です。",
+             "名前 name と体力 hp を覚えさせ、",
+             "攻撃力 attack も覚えさせます。"),
+            'class Player:\n    def __init__(self, name, hp, attack):\n        self.name = ""\n        self.hp = 0\n        self.attack = 0\n',
+            ("name は名前、hp は体力、attack は攻撃力です。",
+             "self.attack = attack で、受け取った攻撃力をその1人に入れます。"),
+            "class / def __init__() / self.項目 = 値",
+            ((("あなた", 20, 6), ("あなた", 20, 6)), (("リネ", 12, 9), ("リネ", 12, 9)),
+             (("ノア", 31, 1), ("ノア", 31, 1))), fields=("name", "hp", "attack")),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -117,4 +127,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              'def item_count(name):\n    items = {"herb": 2, "key": 1}\n    if name in items:\n        return items[name]\n    return 0\n',
              "def heal(hp, amount, maximum):\n    return min(maximum, hp + max(0, amount))\n",
              "def level_for(exp):\n    return 1 + max(0, exp) // 5\n",
-             "class Enemy:\n    def __init__(self, name, hp):\n        self.name = name\n        self.hp = hp\n")
+             "class Enemy:\n    def __init__(self, name, hp):\n        self.name = name\n        self.hp = hp\n",
+             "class Player:\n    def __init__(self, name, hp, attack):\n        self.name = name\n        self.hp = hp\n        self.attack = attack\n")

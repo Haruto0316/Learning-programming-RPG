@@ -751,15 +751,15 @@ class View:
         completed = sum(module.accepted is not None for module in project.modules)
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
         self.text("F2 / F3  前後のファイル", 134, 147, 16, MUTED)
-        row_top, row_step = 166, 31
+        row_top, row_step = 166, 28
         for index, (mission, module) in enumerate(zip(MISSIONS, project.modules)):
-            box = pygame.Rect(132, row_top + row_step * index, 286, 29)
+            box = pygame.Rect(132, row_top + row_step * index, 286, 26)
             current = index == builder.index
             self.panel(box, "#254844" if current else PANEL)
             self.click_targets.append(ClickTarget(box, pygame.K_F3, index))
-            self.code_text(mission.filename, 149, box.top + 1, 15, GOLD if current else INK)
+            self.code_text(mission.filename, 149, box.top, 14, GOLD if current else INK)
             status = "まだ開けません" if level < mission.level else "合格" if module.accepted is not None else "未完成"
-            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 15, 13, MUTED)
+            self.text(f"課題{index + 1}  {mission.recommendation}から ／ {status}", 149, box.top + 13, 13, MUTED)
 
         mission = MISSIONS[builder.index]
         details_top = row_top + row_step * len(MISSIONS) + 9
@@ -799,7 +799,7 @@ class View:
         level = app.game.learning.level
         self.text("書き方・魔法", 203, 115, 27, GOLD)
         self.text("最初から入っているコード（ひな形）", 203, 164, 19, GOLD)
-        starter_help = ("class と def の行を残し、その下に敵の名前とHPを入れる行を書きます。" if mission.fields else
+        starter_help = ("class と def の行を残し、その下の self. で始まる行を書き換えます。" if mission.fields else
                         "ひな形は、課題を始めやすいように用意した書きかけのコードです。1行目の名前とかっこを残して、その下を自分で書きます。")
         self.paragraph(starter_help, 203, 197, 22, 17)
         self.text("この課題で使う書き方", 203, 309, 19, GOLD)
@@ -847,7 +847,7 @@ class View:
             if not editor.message:
                 if app.game.scene == Scene.BUILDER:
                     self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
-                    instruction = ("class と def の行を残し、self.name と self.hp の右側を変えましょう。"
+                    instruction = ("class と def の行を残し、self. で始まる行の右側を書き換えましょう。"
                                    if MISSIONS[app.builder.index].fields else "1行目はそのままにして、その下を書き換えましょう。")
                     self.text(instruction, 493, 483, 17, MUTED)
                     if app.settings.detailed_explanations:
@@ -1243,7 +1243,9 @@ class View:
         else:
             self.button((817, 84, 170, 35), "F3 過去の解答", pygame.K_F3)
             entries = [("最初のプログラム", "コードを上から順に動かし、図鑑の使い方を練習します。", EXAMPLE)]
-            entries.extend((lesson.title, lesson.goal, lesson.sample) for lesson in app.battle_lesson.lessons)
+            lessons = app.review_lessons()
+            entries.extend((lesson.title, lesson.goal, lesson.sample) for lesson in lessons)
+            self.text("「学」の印をクリアすると追加", 128, 548, 17, MUTED)
         selected = app.review_index
         start = selected // 9 * 9
         for index, (title, _, _) in enumerate(entries[start:start + 9], start):
@@ -1261,7 +1263,7 @@ class View:
         self.paragraph(prompt, 480, 201, 36, 17)
         code_y, line_spacing = 266, 25
         if not answers and selected:
-            lesson = app.battle_lesson.lessons[selected - 1]
+            lesson = lessons[selected - 1]
             y = 239
             for note in lesson.notes:
                 y = self.paragraph(note, 480, y, 39, 15) + 4

@@ -40,14 +40,24 @@ ENEMY = ("class Enemy:\n"
          "        self.name = name\n")
 
 
+PLAYER = ("class Player:\n"
+          "    def __init__(self, name, hp, attack):\n"
+          "        self.name = name\n"
+          "        self.hp = hp\n"
+          "        self.attack = attack\n")
+
+
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY))), preview=True)
-    assert len(reports) == 9 and all(report.passed for report in reports)
+    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER))), preview=True)
+    assert len(reports) == 10 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
     assert "レベルアップ！ Lv.1 → Lv.2" in reports[-1].output
     assert verify(((7, MISSIONS[7].starter),), level=7)[0].error.kind == "テスト不合格"
+    fixed_attack = PLAYER.replace("self.attack = attack", "self.attack = 6")
+    failed = verify(((8, fixed_attack),), level=7)[0]
+    assert failed.error.kind == "テスト不合格" and "リネ" in failed.output
     missing = ENEMY.replace("        self.name = name\n", "")
     failed = verify(((7, missing),), level=7)[0]
     assert failed.error.kind == "値がありません" and "self.name" in failed.error.message
@@ -89,6 +99,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 6 and not app.active_editor.active
         app.builder.select(7, 6)
         assert app.builder.index == 7 and not app.active_editor.active
+        app.builder.select(8, 6)
+        assert app.builder.index == 8 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -102,7 +114,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY)):
+        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER)):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -144,6 +156,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("recovery.py").decode("utf-8") == RECOVERY
         assert archive.read("growth.py").decode("utf-8") == GROWTH
         assert archive.read("enemy.py").decode("utf-8") == ENEMY
+        assert archive.read("player.py").decode("utf-8") == PLAYER
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n1\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
@@ -174,6 +187,7 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[5].draft.startswith("def heal(")
     assert restored.modules[6].draft.startswith("def level_for(")
     assert restored.modules[7].draft.startswith("class Enemy:")
+    assert restored.modules[8].draft.startswith("class Player:")
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
-from builder.runtime import ENEMY_HP, ENEMY_NAME, HERO_HP, advance, use_herb, victory_lines
+from builder.runtime import ENEMY_HP, ENEMY_NAME, HERO_ATTACK, HERO_HP, HERO_NAME, advance, use_herb, victory_lines
 from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
@@ -33,7 +33,7 @@ class ProjectEvaluator(Evaluator):
             if (len(tree.body) != 1 or not isinstance(tree.body[0], ast.ClassDef)
                     or tree.body[0].name != mission.function or tree.body[0].bases or tree.body[0].keywords
                     or tree.body[0].decorator_list or tree.body[0].type_params):
-                fail("クラスの書き方", tree, f"class {mission.function}: で始めます。", "このファイルには敵を作るクラスを1つ書きます。")
+                fail("クラスの書き方", tree, f"class {mission.function}: で始めます。", "このファイルには課題のクラスを1つ書きます。")
             members = tree.body[0].body
             function_name, params = "__init__", ("self", *params)
         expected = f"def {function_name}({', '.join(params)}):"
@@ -179,22 +179,23 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    title, damage, outcome, experience, item_count, heal, level_for, make_enemy = tuple(
+    title, damage, outcome, experience, item_count, heal, level_for, make_enemy, make_player = tuple(
         ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
         for index, source, level in sources)
     try:
-        hero = HERO_HP
+        hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
+        maximum_hp = hero
         enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
         herbs = item_count("herb")
-        lines = [title(), f"薬草 {herbs}個", f"あなた HP {hero} ／ {enemy_name} HP {enemy}"]
-        hero, enemy, state = advance(hero, enemy, True, damage, outcome)
+        lines = [title(), f"薬草 {herbs}個", f"{hero_name} HP {hero} ／ {enemy_name} HP {enemy}"]
+        hero, enemy, state = advance(hero, enemy, True, damage, outcome, attack=attack)
         lines.append(f"防御  自分 {hero} ／ {enemy_name} {enemy}")
-        recovery = use_herb(hero, herbs, heal)
+        recovery = use_herb(hero, herbs, heal, maximum_hp=maximum_hp)
         lines.append(f"薬草  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
         valid = (hero, enemy, state) == (18, 12, "ongoing") and recovery == (20, 1)
         hero = recovery[0]
         for expected in ((16, 6, "ongoing"), (16, 0, "victory")):
-            hero, enemy, state = advance(hero, enemy, False, damage, outcome)
+            hero, enemy, state = advance(hero, enemy, False, damage, outcome, attack=attack)
             valid = valid and (hero, enemy, state) == expected
             lines.append(f"攻撃  自分 {hero} ／ {enemy_name} {enemy}")
         if valid:

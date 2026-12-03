@@ -394,16 +394,11 @@ def test_tutorial_replay_and_personal_answers_are_read_only(app):
     app.switch(Scene.PAUSE, app.pause_index("tutorials"))
     app.key(pygame.K_RETURN)
     assert app.confirmation == "tutorials"
-    app.review_index = 3
-    app.key(pygame.K_RETURN)
-    assert app.confirmation == "lesson_preview" and app.preview_result.output == "water\n"
-    assert app.lesson_preview_step().line == 2
-    app.key(pygame.K_2)
-    assert app.preview_result.output == "fire\n" and app.lesson_preview_step().line == 4
-    app.key(pygame.K_3)
-    assert app.preview_result.output == "wind\n" and app.lesson_preview_step().line == 6
-    app.key(pygame.K_ESCAPE)
-    assert app.confirmation == "tutorials"
+    assert "branch" not in {lesson.id for lesson in app.review_lessons()}
+    app.key(pygame.K_DOWN)
+    app.key(pygame.K_DOWN)
+    app.key(pygame.K_DOWN)
+    assert app.review_index == 2
     app.review_index = 0
     app.key(pygame.K_RETURN)
     assert game.scene == Scene.TUTORIAL
@@ -415,6 +410,7 @@ def test_tutorial_replay_and_personal_answers_are_read_only(app):
     assert (game.world.id, game.player.position, game.learning.level) == original
 
     game.learning.topics["branch"].step = COMPLETED_STEP
+    assert "branch" not in {lesson.id for lesson in app.review_lessons()}
     app.switch(Scene.FIELD)
     guardian = game.world.guardians[0]
     walk_to(app, guardian.position)
@@ -429,10 +425,23 @@ def test_tutorial_replay_and_personal_answers_are_read_only(app):
     app.key(pygame.K_ESCAPE)
     assert app.editor.code.text == "# 戦闘の下書き"
     app.editor.close()
-    assert game.act(Action.FLEE)
-    app.frame(0)
+    assert "branch" not in {lesson.id for lesson in app.review_lessons()}
+    clear(app, 'cast("wind", 24)', 2)
     app.storage.load(game, automatic=True)
     assert app.answer_entries()[0][2] == source
+    assert [lesson.id for lesson in app.review_lessons()] == ["intro", "power", "branch"]
+    app.switch(Scene.PAUSE, app.pause_index("tutorials"))
+    app.key(pygame.K_RETURN)
+    app.review_index = 3
+    app.key(pygame.K_RETURN)
+    assert app.confirmation == "lesson_preview" and app.preview_result.output == "water\n"
+    assert app.lesson_preview_step().line == 2
+    app.key(pygame.K_2)
+    assert app.preview_result.output == "fire\n" and app.lesson_preview_step().line == 4
+    app.key(pygame.K_3)
+    assert app.preview_result.output == "wind\n" and app.lesson_preview_step().line == 6
+    app.key(pygame.K_ESCAPE)
+    assert app.confirmation == "tutorials"
 
 
 def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):

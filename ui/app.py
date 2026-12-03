@@ -807,6 +807,19 @@ class App:
         self.switch(Scene.TUTORIAL)
         self.tutorial_editor.start(load_saved=False)
 
+    def review_lessons(self) -> tuple[Lesson, ...]:
+        game = self.game
+        cleared_levels = set()
+        for world in game.worlds.values():
+            if world.guardians:
+                guardian = world.guardians[0]
+                key = f"{world.id}:{guardian.trial}"
+                cleared_area = game.won_battle if world == game.home else world.id in game.adventure.defeated
+                if key in game.adventure.guardians_defeated or cleared_area:
+                    cleared_levels.add(guardian.enemy.lesson)
+        return tuple(lesson for lesson in self.battle_lesson.lessons
+                     if lesson.level in cleared_levels and game.learning.topics[lesson.id].learned)
+
     def answer_entries(self) -> list[tuple[str, str, str]]:
         records = self.game.learning.answers
         entries = [(lesson.title, lesson.exam.prompt, records[key]) for lesson in self.battle_lesson.lessons
@@ -883,9 +896,11 @@ class App:
                 self.confirmation = ""
                 self.start_tutorial(Scene.PAUSE)
             else:
-                self.open_lesson_preview(self.battle_lesson.lessons[self.review_index - 1])
+                lessons = self.review_lessons()
+                if self.review_index <= len(lessons):
+                    self.open_lesson_preview(lessons[self.review_index - 1])
             return
-        entries = self.answer_entries() if section == "answers" else self.battle_lesson.lessons
+        entries = self.answer_entries() if section == "answers" else self.review_lessons()
         count = len(entries) + int(section == "tutorials")
         vertical = DIRECTION.get(key, (0, 0))[1]
         if vertical and count:

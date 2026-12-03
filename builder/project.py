@@ -20,6 +20,7 @@ from experience import experience
 from growth import level_for
 from inventory import item_count
 from recovery import heal
+from player import Player
 from runtime import play
 
 
@@ -28,8 +29,13 @@ def make_enemy(name, hp):
     return enemy.name, enemy.hp
 
 
+def make_player(name, hp, attack):
+    player = Player(name, hp, attack)
+    return player.name, player.hp, player.attack
+
+
 if __name__ == "__main__":
-    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy)
+    play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player)
 """
 
 
@@ -154,8 +160,8 @@ from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
-from main import make_enemy
-from runtime import ENEMY_HP, ENEMY_NAME, advance, use_herb, victory_lines
+from main import make_enemy, make_player
+from runtime import ENEMY_HP, ENEMY_NAME, HERO_HP, HERO_NAME, HERO_ATTACK, advance, use_herb, victory_lines
 
 
 class GameTests(unittest.TestCase):
@@ -177,16 +183,24 @@ class GameTests(unittest.TestCase):
                 self.assertEqual(make_enemy(*inputs), expected)
         self.assertIsInstance(Enemy("森の鳥", 7).hp, int)
 
+    def test_player(self):
+        for inputs, expected in {MISSIONS[8].cases!r}:
+            with self.subTest(inputs=inputs):
+                self.assertEqual(make_player(*inputs), expected)
+
     def test_battle(self):
         enemy_name, initial_hp = make_enemy(ENEMY_NAME, ENEMY_HP)
-        hero, enemy, result = advance(20, initial_hp, True, damage, battle_result)
+        player_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
+        self.assertEqual(player_name, "あなた")
+        maximum_hp = hero
+        hero, enemy, result = advance(hero, initial_hp, True, damage, battle_result, attack=attack)
         self.assertEqual((hero, enemy, result), (18, 12, "ongoing"))
-        hero, herbs = use_herb(hero, item_count("herb"), heal)
+        hero, herbs = use_herb(hero, item_count("herb"), heal, maximum_hp=maximum_hp)
         self.assertEqual((hero, herbs), (20, 1))
         self.assertEqual(use_herb(8, 1, heal), (16, 0))
         self.assertEqual(use_herb(8, 0, heal), (8, 0))
         for _ in range(2):
-            hero, enemy, result = advance(hero, enemy, False, damage, battle_result)
+            hero, enemy, result = advance(hero, enemy, False, damage, battle_result, attack=attack)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))
         reward, growth, ending = victory_lines(experience, level_for, enemy_name)
         self.assertEqual(reward, "経験値 +5")

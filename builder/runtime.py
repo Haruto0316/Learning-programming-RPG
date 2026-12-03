@@ -1,23 +1,25 @@
 """書き出した小規模RPGの進行。制作モードのプレビューからも使う。"""
 
+HERO_NAME = "あなた"
 HERO_HP = 20
+HERO_ATTACK = 6
 ENEMY_NAME = "スライム"
 ENEMY_HP = 12
 HERB_HEALING = 8
 
 
-def advance(hero, enemy, guarding, damage, battle_result):
+def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK):
     if not guarding:
-        enemy = damage(enemy, 6)
+        enemy = damage(enemy, attack)
     if battle_result(hero, enemy) == "ongoing":
         hero = damage(hero, 2 if guarding else 4)
     return hero, enemy, battle_result(hero, enemy)
 
 
-def use_herb(hero, herbs, heal):
+def use_herb(hero, herbs, heal, *, maximum_hp=HERO_HP):
     if herbs <= 0:
         return hero, herbs
-    return heal(hero, HERB_HEALING, HERO_HP), herbs - 1
+    return heal(hero, HERB_HEALING, maximum_hp), herbs - 1
 
 
 def victory_lines(experience, level_for, enemy_name):
@@ -29,15 +31,16 @@ def victory_lines(experience, level_for, enemy_name):
     return f"経験値 +{new_exp - previous_exp}", growth, f"{enemy_name}を倒した。冒険クリア！"
 
 
-def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy):
+def play(title, damage, battle_result, experience, item_count, heal, level_for, make_enemy, make_player):
     print(title())
     enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
     print(f"森で{enemy_name}が現れた！")
-    hero = HERO_HP
+    hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
+    maximum_hp = hero
     herbs = item_count("herb")
     state = "ongoing"
     while state == "ongoing":
-        print(f"あなた HP {hero} / {enemy_name} HP {enemy} / 薬草 {herbs}個")
+        print(f"{hero_name} HP {hero} / {enemy_name} HP {enemy} / 薬草 {herbs}個")
         try:
             command = input("1 攻撃 ／ 2 防御 ／ 3 薬草 ／ 0 終了 > ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -46,7 +49,7 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for, 
             return
         if command == "3" and herbs:
             before = hero
-            hero, herbs = use_herb(hero, herbs, heal)
+            hero, herbs = use_herb(hero, herbs, heal, maximum_hp=maximum_hp)
             print(f"薬草を1個使った。HPが{hero - before}回復した。")
             continue
         if command == "3":
@@ -55,7 +58,7 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for, 
         if command not in ("1", "2"):
             print("1、2、3、0のいずれかを入力してください。")
             continue
-        hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result)
+        hero, enemy, state = advance(hero, enemy, command == "2", damage, battle_result, attack=attack)
     if state == "victory":
         for line in victory_lines(experience, level_for, enemy_name):
             print(line)

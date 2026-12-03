@@ -259,3 +259,15 @@ class Enemy:
         self.name = name
         self.hp = hp
 ```
+
+### 課題9 `player.py`
+
+名前、HP、攻撃力を、今作っている主人公に覚えさせます。
+
+```python
+class Player:
+    def __init__(self, name, hp, attack):
+        self.name = name
+        self.hp = hp
+        self.attack = attack
+```
