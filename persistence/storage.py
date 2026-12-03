@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from core.adventure import Adventure
-from core.game import MAX_HP, MAX_MP, Game, Player, Scene
+from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
 from interpreter.evaluator import Rejected, read_source
 from learning.progress import LearningProgress
 from magic.spells import ELEMENTS, FIRE_NAME, MAX_COMBAT_POWER, SPELL_LABELS, Spell
@@ -18,9 +18,9 @@ DEFAULT_BGM_VOLUME = 60
 MAX_BYTES = 16 * 1024
 CAMPAIGN_BYTES = 8 * 1024 * 1024
 VERSION = 1
-SPELL_SLOTS = 3
+SPELL_SLOTS = STARTING_SPELL_SLOTS + len(CHAPTER_AREAS)
 SPELL_HISTORY = 4
-SPELL_LIBRARY_BYTES = 512 * 1024
+SPELL_LIBRARY_BYTES = 2 * 1024 * 1024
 
 
 class StorageError(Exception):
@@ -228,7 +228,7 @@ class Storage:
         except FileNotFoundError:
             return [[] for _ in range(SPELL_SLOTS)]
         slots = data.get("slots")
-        if not isinstance(slots, list) or len(slots) != SPELL_SLOTS:
+        if not isinstance(slots, list) or not STARTING_SPELL_SLOTS <= len(slots) <= SPELL_SLOTS:
             raise StorageError("魔法の保存枠を読み込めません。")
         result: list[list[SavedSpell]] = []
         for history in slots:
@@ -253,13 +253,15 @@ class Storage:
                 records.append(SavedSpell(source, None, None, None) if legacy_element
                                else SavedSpell(source, damage, mp, element))
             result.append(records)
-        return result
+        return result + [[] for _ in range(SPELL_SLOTS - len(result))]
 
     def save_spell(self, slot: int, source: str, spell: Spell | None = None) -> None:
         try:
             read_source(source)
         except Rejected as error:
             raise StorageError("コードの形式を確認できません。") from error
+        if not 0 <= slot < SPELL_SLOTS:
+            raise StorageError("保存枠の番号が不正です。")
         slots = self.load_spells()
         record = (SavedSpell(source, spell.damage, spell.mp, spell.element) if spell
                   else SavedSpell(source, None, None, None))

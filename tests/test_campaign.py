@@ -380,14 +380,28 @@ def test_tutorial_replay_and_personal_answers_are_read_only(app):
     game = app.game
     game.prepare_developer_stage("frost")
     original = (game.world.id, game.player.position, game.learning.level)
+    for lesson in app.battle_lesson.lessons:
+        app.open_lesson_preview(lesson)
+        app.view.draw(app)
+        assert app.preview_result.error is None
+        if lesson.id != "branch":
+            for _ in range(8):
+                app.key(pygame.K_RIGHT)
+            step = app.lesson_preview_step()
+            assert step.output_lines == len(app.preview_result.output.splitlines())
+            assert step.cast == bool(app.preview_result.spells)
+        app.key(pygame.K_ESCAPE)
     app.switch(Scene.PAUSE, app.pause_index("tutorials"))
     app.key(pygame.K_RETURN)
     assert app.confirmation == "tutorials"
     app.review_index = 3
     app.key(pygame.K_RETURN)
-    assert app.confirmation == "branch_preview" and app.preview_output == "water"
+    assert app.confirmation == "lesson_preview" and app.preview_result.output == "water\n"
+    assert app.lesson_preview_step().line == 2
     app.key(pygame.K_2)
-    assert app.preview_output == "fire"
+    assert app.preview_result.output == "fire\n" and app.lesson_preview_step().line == 4
+    app.key(pygame.K_3)
+    assert app.preview_result.output == "wind\n" and app.lesson_preview_step().line == 6
     app.key(pygame.K_ESCAPE)
     assert app.confirmation == "tutorials"
     app.review_index = 0
@@ -419,6 +433,56 @@ def test_tutorial_replay_and_personal_answers_are_read_only(app):
     app.frame(0)
     app.storage.load(game, automatic=True)
     assert app.answer_entries()[0][2] == source
+
+
+def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):
+    game = app.game
+    game.learning.topics["intro"].step = COMPLETED_STEP
+    game.battle = Battle(enemy_hp=30)
+    app.switch(Scene.BATTLE)
+    app.editor.start()
+    app.editor.insert('print(enemy)\ncast("fire", 14)')
+    game.player.mp = 5
+    app.editor.run_spell(game)
+    assert "消費MP 6" in app.editor.estimate_label(game)
+    app.editor.shortcut(pygame.K_F5, game)
+    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 5
+    assert game.battle.enemy_hp == 30
+    game.player.mp = 6
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.analyzed and game.battle.turn == 2 and game.player.mp == 0
+    assert game.battle.enemy_hp == 16
+    game.player.mp = 2
+    app.editor.code.anchor = 0
+    app.editor.insert('print(enemy)\nprint("確認")')
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.turn == 3 and game.player.mp == 0
+
+
+def test_spell_slot_capacity_follows_cleared_chapters_and_preserves_new_slot(app):
+    game = app.game
+    assert game.spell_slot_count == 3
+    game.prepare_developer_stage("frost")
+    assert game.spell_slot_count == 4
+    app.switch(Scene.PAUSE, app.pause_index(Scene.CODE_EDITOR))
+    app.key(pygame.K_RETURN)
+    for _ in range(3):
+        app.editor_key(pygame.K_F7, 0)
+    assert app.menu_editor.slot == 3
+    source = 'cast("wind", 12)'
+    app.menu_editor.insert(source)
+    app.editor_key(pygame.K_F6, 0)
+    app.key(pygame.K_RETURN)
+    assert app.storage.load_spells()[3][0].source == source
+    app.editor_key(pygame.K_F7, 0)
+    assert app.menu_editor.slot == 0
+    app.menu_editor.close()
+    game.new_game()
+    app.switch(Scene.PAUSE, app.pause_index(Scene.CODE_EDITOR))
+    app.menu_editor.slot = 3
+    app.key(pygame.K_RETURN)
+    assert app.menu_editor.slot < game.spell_slot_count == 3
+    assert app.storage.load_spells()[3][0].source == source
 
 
 def test_archive_str_trial_accepts_extra_spaces_and_explains_missing_str(app):

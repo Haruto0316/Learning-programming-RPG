@@ -16,6 +16,7 @@ MAX_MP = 12
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
+STARTING_SPELL_SLOTS = 3
 CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden")
 TOWN_AREAS = ("canal-town", "forge-town")
 
@@ -147,6 +148,10 @@ class Game:
     @property
     def finished(self) -> bool:
         return CHAPTER_AREAS[-1] in self.adventure.defeated
+
+    @property
+    def spell_slot_count(self) -> int:
+        return STARTING_SPELL_SLOTS + sum(area in self.adventure.defeated for area in CHAPTER_AREAS)
 
     @property
     def unlocked_elements(self) -> tuple[str, ...]:
@@ -325,7 +330,7 @@ class Game:
     def herb_healing(self) -> int:
         return 18 + 6 * int("balm" in self.adventure.skills)
 
-    def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False) -> bool:
+    def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -343,7 +348,8 @@ class Game:
         if battle.trial is not None and (spells or action == Action.ATTACK):
             battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
             return False
-        if spells and self.player.mp < self.spell_cost(spells):
+        cost = self.spell_cost(spells) + analysis_cost
+        if cost > self.player.mp:
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
         locked = next((spell.element for spell in spells if spell.element not in self.unlocked_elements), None)
@@ -369,6 +375,7 @@ class Game:
 
         battle.messages = []
         if action == Action.ANALYZE:
+            self.player.mp -= analysis_cost
             battle.analyzed = True
             battle.messages.append("敵の情報を表示しました。")
         elif action == Action.HERB:
@@ -381,7 +388,7 @@ class Game:
             battle.messages.append("身を守り、魔力を整えた。")
         else:
             if spells:
-                self.player.mp -= self.spell_cost(spells)
+                self.player.mp -= cost
                 for spell in spells:
                     factor = damage_factor(spell.element, battle.element)
                     damage += spell.damage * factor // 2

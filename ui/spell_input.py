@@ -9,7 +9,7 @@ from core.game import Action, Game, Scene
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Diagnostic, Outcome
 from interpreter.worker import execute
-from magic.spells import FIRE_NAME
+from magic.spells import FIRE_NAME, Spell
 from persistence.storage import SPELL_SLOTS, SavedSpell, Storage, StorageError
 
 BUTTONS = (
@@ -182,21 +182,26 @@ class SpellInput:
             return self.estimate_result[1]
         return None
 
+    def castable_spells(self, game: Game, outcome: Outcome) -> tuple[Spell, ...]:
+        battle = game.battle
+        if battle is not None and battle.trial is not None:
+            if battle.trial_index != len(battle.trials) - 1 or not battle.trial.accepts(outcome, battle.element):
+                return ()
+        return outcome.spells
+
     def estimate_label(self, game: Game) -> str:
         outcome = self.estimated(game)
-        spells = outcome.spells if outcome is not None else ()
-        battle = game.battle
-        if spells and battle is not None and battle.trial is not None:
-            last_trial = battle.trial_index == len(battle.trials) - 1
-            if not last_trial or not battle.trial.accepts(outcome, battle.element):
-                return "消費MP 0  ／  コード問題の判定"
+        spells = self.castable_spells(game, outcome) if outcome is not None else ()
         if spells:
-            cost = game.spell_cost(spells)
+            cost = game.spell_cost(spells) + outcome.analysis_cost
             warning = "  MP不足" if cost > game.player.mp else ""
             power = sum(spell.damage for spell in spells)
             return f"消費MP {cost}  ／  威力 {power}{warning}"
         if outcome is not None and outcome.error is None:
-            return "消費MP 0  ／  敵を分析" if outcome.analyzes_enemy else "消費MP 0  ／  詠唱なし"
+            if outcome.analyzes_enemy:
+                cost = outcome.analysis_cost
+                return f"消費MP {cost}  ／  敵を分析" + ("  MP不足" if cost > game.player.mp else "")
+            return "消費MP 0  ／  コード問題の判定" if outcome.spells else "消費MP 0  ／  詠唱なし"
         status = ("未入力" if not self.code.text.strip() else "計算中" if outcome is None else "コードを確認")
         return f"消費MP —  ／  {status}"
 
@@ -221,8 +226,9 @@ class SpellInput:
         return outcome
 
     def shortcut(self, key: int, game: Game) -> None:
+        self.slot %= game.spell_slot_count
         if key == pygame.K_F7:
-            self.slot = (self.slot + 1) % SPELL_SLOTS
+            self.slot = (self.slot + 1) % game.spell_slot_count
             self.preview = True
             self.preview_offset = 0
         elif key == pygame.K_F8:
@@ -249,10 +255,15 @@ class SpellInput:
             if outcome.error:
                 return
             battle = game.battle
+            analysis_cost = outcome.analysis_cost
+            cost = game.spell_cost(self.castable_spells(game, outcome)) + analysis_cost
+            if outcome.analyzes_enemy and cost > game.player.mp:
+                self.message = f"MP不足です。必要なMPは {cost} です。"
+                return
             if battle is not None and outcome.analyzes_enemy:
                 battle.analyzed = True
                 if not outcome.output and outcome.spell is None and not outcome.features:
-                    game.act(Action.ANALYZE)
+                    game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                     self.message = "敵の情報を表示しました。敵も行動しました。"
                     return
             opened_shield = False
@@ -269,14 +280,14 @@ class SpellInput:
                         if not battle.trial.output_matches(outcome.output, battle.element):
                             self.message = "右の出力結果を、画面上の問題に書かれた文字・数・行数と見比べましょう。"
                     if outcome.analyzes_enemy:
-                        game.act(Action.ANALYZE)
+                        game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                     return
                 self.release_input()
                 self.code.seek(0)
                 self.code.seek(len(self.code.text), selecting=True)
                 self.code.replace("")
                 if outcome.analyzes_enemy and not outcome.spells:
-                    game.act(Action.ANALYZE)
+                    game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                 if battle.trial is not None:
                     self.message = "正解！ 次のコード問題に進みます。"
                     return
@@ -287,12 +298,12 @@ class SpellInput:
                     return
             if not outcome.spells:
                 if outcome.analyzes_enemy:
-                    game.act(Action.ANALYZE)
+                    game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                     self.message = "敵の情報を表示しました。敵も行動しました。"
                 return
-            cost = game.spell_cost(outcome.spells)
+            cost = game.spell_cost(outcome.spells) + analysis_cost
             summoned = outcome.spell_level == 7
-            if game.act(outcome.spells, summoned=summoned):
+            if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost):
                 game.learning.apply_spell(outcome.spell_level)
                 name = f"{outcome.spells[0].name}が" if len(outcome.spells) == 1 else f"連続魔法が{len(outcome.spells)}回"
                 power = sum(spell.damage for spell in outcome.spells)
@@ -300,7 +311,7 @@ class SpellInput:
                 self.message = f"{prefix}{name}発動。威力 {power} / MP {cost}"
             else:
                 if outcome.analyzes_enemy:
-                    game.act(Action.ANALYZE)
+                    game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                 self.message = f"MP不足です。必要なMPは {cost} です。"
             if opened_shield:
                 self.message = "正解！ 盾が外れました。\n" + self.message

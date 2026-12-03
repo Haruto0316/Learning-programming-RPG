@@ -20,6 +20,7 @@ from learning.lessons import Lesson
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import active_effect, draw_effect
 from ui.battle_lesson import Page
+from ui.lesson_preview import STEPS, preview_source
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
 from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, result_rows
 from world.map_data import World
@@ -619,6 +620,8 @@ class View:
                 self.click_targets.clear()
                 return
             details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
+            if game.result_quest and game.world != game.home:
+                details.append(f"保存枠が1つ増えました（全{game.spell_slot_count}枠）")
             if game.result_unlocks:
                 unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
                 details.extend(("新しい属性を解放しました！", unlocked))
@@ -691,7 +694,7 @@ class View:
             title = "コード問題" if app.game.battle.trial else "詠唱コード"
         self.text(title, 478, 110 + offset, 25, GOLD)
         saved = editor.saved.name if editor.saved is not None else "空き"
-        self.text(f"保存枠 {editor.slot + 1} / 3  {saved}", 478, 146 + offset, 18, MUTED)
+        self.text(f"保存枠 {editor.slot + 1} / {app.game.spell_slot_count}  {saved}", 478, 146 + offset, 18, MUTED)
         if in_battle:
             self.text(editor.estimate_label(app.game), 838, 146 + offset, 17, GOLD)
         self.button((609 if in_battle else 700, 104 + offset, 124, 33), "F11 図鑑", pygame.K_F11)
@@ -995,6 +998,8 @@ class View:
         self.heading("戦闘チュートリアル", game.world.name)
         self.button((1030, 27, 138, 33), "F11 コード図鑑", pygame.K_F11)
         self.button((736, 27, 144, 28), "F3 過去の解答", pygame.K_F3)
+        if journal.page != Page.SAMPLE:
+            self.button((548, 27, 174, 28), "F4 実行プレビュー", pygame.K_F4)
         self.objective(app)
         self.panel((112, 90, 326, 579))
         self.panel((455, 90, 713, 579))
@@ -1037,8 +1042,7 @@ class View:
             if journal.feedback:
                 self.text(journal.feedback, 478, 548, 18, GOLD)
             self.button((478, 582, 310, 40), "F5 / Enter サンプルを実行", pygame.K_F5, primary=True)
-            if lesson.id == "branch":
-                self.button((805, 582, 339, 40), "F2 字下げと if の動きを見る", pygame.K_F2)
+            self.button((805, 582, 339, 40), "F2 一手ずつ動きを見る", pygame.K_F2)
         elif journal.page == Page.QUESTION:
             question = lesson.questions[topic.step - 1]
             self.text(f"練習問題  {topic.step} / {len(lesson.questions)}", 478, 112, 25, GOLD)
@@ -1274,40 +1278,58 @@ class View:
             self.button((478, 607, 117, 32), "PgUp 上へ", pygame.K_PAGEUP)
             self.button((606, 607, 117, 32), "PgDn 下へ", pygame.K_PAGEDOWN)
             self.text("A / D 左右にスクロール", 744, 614, 16, MUTED)
-        elif selected == 0 or app.battle_lesson.lessons[selected - 1].id == "branch":
-            label = "Enter もう一度試す" if selected == 0 else "Enter if の動きを見る"
+        else:
+            label = "Enter もう一度試す" if selected == 0 else "Enter 実行プレビュー"
             self.button((478, 603, 258, 38), label, pygame.K_RETURN, primary=True)
 
-    def branch_preview(self, app: "App") -> None:
+    def lesson_preview(self, app: "App") -> None:
         self.veil()
         self.panel((100, 65, 1080, 591), "#162b36")
-        self.text("if と字下げの動きを見る", 128, 86, 28, GOLD)
+        lesson = app.preview_lesson
+        outcome = app.preview_result
+        assert lesson is not None and outcome is not None
+        branch = lesson.id == "branch"
+        title = "if・elif・else と字下げ" if branch else f"{lesson.title}の実行プレビュー"
+        self.text(title, 128, 86, 28, GOLD)
         self.button((1000, 84, 152, 35), "Esc 戻る", pygame.K_ESCAPE)
-        water = app.preview_enemy == "water"
-        self.button((130, 143, 193, 43), "1 相手を水にする", pygame.K_1, primary=water)
-        self.button((338, 143, 193, 43), "2 相手を火にする", pygame.K_2, primary=not water)
-        match = "条件が合う → if の下を実行" if water else "条件が合わない → else の下を実行"
-        self.element_text(f"{ELEMENT_NAMES[app.preview_enemy]}の相手  ／  {match}", 132, 202, 19)
-        self.panel((130, 246, 607, 205), "#101e2b")
-        lesson = next(lesson for lesson in app.battle_lesson.lessons if lesson.id == "branch")
-        active = 1 if water else 3
-        for index, line in enumerate(lesson.sample.splitlines()):
-            y = 261 + index * 43
-            if index == active:
-                self.panel((143, y - 4, 573, 36), "#254844")
-            self.text(str(index + 1), 154, y, 17, MUTED)
+        step = app.lesson_preview_step()
+        if branch:
+            for index, element in enumerate(("water", "fire", "wind")):
+                self.button((130 + index * 208, 143, 193, 43), f"{index + 1} 相手を{ELEMENT_NAMES[element]}にする",
+                            pygame.K_1 + index, primary=app.preview_enemy == element)
+            self.element_text(f"{ELEMENT_NAMES[app.preview_enemy]}の相手", 132, 202, 19)
+        else:
+            total = len(STEPS[lesson.id])
+            self.text(f"実行の流れ  {app.preview_step + 1} / {total}", 132, 157, 20, GOLD)
+            self.button((391, 143, 123, 43), "← 前の手順", pygame.K_LEFT)
+            self.button((523, 143, 123, 43), "→ 次の手順", pygame.K_RIGHT, primary=app.preview_step + 1 < total)
+            self.button((655, 143, 167, 43), "F5 最初に戻る", pygame.K_F5)
+        self.panel((130, 235, 607, 248), "#101e2b")
+        for index, line in enumerate(preview_source(lesson).splitlines(), 1):
+            y = 250 + (index - 1) * 37
+            active = index == step.line
+            if active:
+                self.panel((143, y - 4, 573, 33), "#254844")
+            self.text(str(index), 154, y, 17, GOLD if active else MUTED)
             if line.endswith(":"):
-                self.code_text(line[:-1], 190, y, 20)
-                self.code_text(":", 190 + self.code_width(line[:-1], 20), y, 20, GOLD)
+                self.code_text(line[:-1], 190, y, 19)
+                self.code_text(":", 190 + self.code_width(line[:-1], 19), y, 19, GOLD)
             else:
-                self.code_text(line, 190, y, 20, TEAL if index == active else MUTED)
-        self.panel((759, 246, 390, 205), "#101e2b")
-        self.text("画面に出る内容", 777, 263, 20, GOLD)
-        self.element_text(app.preview_output, 777, 317, 27)
-        self.text(f"{active + 1}行目の print() が動きました。", 777, 377, 17)
-        self.text("条件を書いた行の最後には、半角のコロン : が必要です。", 132, 477, 20, GOLD)
-        self.text("次の行を空白4つぶん右へずらすと、条件が合うときに動く命令になります。", 132, 520, 19)
-        self.text("条件が合わないときは else: の下へ進みます。こちらも : と字下げが必要です。", 132, 559, 19)
+                self.code_text(line, 190, y, 19, TEAL if active else INK)
+        self.panel((759, 235, 390, 248), "#101e2b")
+        self.text("ここまでの出力", 777, 253, 20, GOLD)
+        output = outcome.output.splitlines()[:step.output_lines]
+        if not output:
+            self.text("（まだ出力なし）", 777, 299, 18, MUTED)
+        for index, line in enumerate(output):
+            self.element_text(line, 777, 297 + index * 29, 22)
+        if step.cast and outcome.spell:
+            spell = outcome.spell
+            self.element_text(f"{spell.name}が発動   威力 {spell.damage} / MP {spell.mp}", 777, 405, 18)
+        self.paragraph(step.explanation, 132, 513, 49, 20)
+        if branch:
+            self.text("elif は前の条件が合わなかったときだけ、次の条件を調べます。", 132, 568, 19)
+            self.text("条件の行の最後に半角の : を付け、動かす行を空白4つぶん右へずらします。", 132, 607, 19, GOLD)
 
     def modal(self, title: str, confirm: str, *, cancel: bool = False, details: tuple[str, ...] = ()) -> None:
         self.veil()
@@ -1540,8 +1562,8 @@ class View:
             self.code_index(app)
         elif app.confirmation in ("tutorials", "answers"):
             self.review_overlay(app)
-        elif app.confirmation == "branch_preview":
-            self.branch_preview(app)
+        elif app.confirmation == "lesson_preview":
+            self.lesson_preview(app)
         elif app.confirmation == "matchups":
             self.matchups(app)
         elif app.confirmation == "builder_guide":

@@ -9,8 +9,8 @@
     "level": 3,
     "sample_enemy": "water",
     "notes": [
-      "if は条件に合うとき、elif は次の条件、else は残りの場合です。",
-      "if と else の行の最後に半角の : が必要です。その下の行は空白4つぶん右へ。",
+      "if が合わないときだけ elif で次の条件を調べます。どの条件にも合わないときは else です。",
+      "if・elif・else の行の最後に半角の : が必要です。動かす行は空白4つぶん右へ。",
       "戦闘では print(enemy) で分析してから、enemy.element で属性を読みます。"
     ],
     "detailed_notes": [

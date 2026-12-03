@@ -16,11 +16,12 @@ from interpreter.evaluator import evaluate
 from interpreter.worker import execute
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.code_index import ENTRIES, PAGE_SIZE
-from learning.lessons import COMPLETED_STEP, load_lessons
+from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
 from ui.editor_guide import EXAM_GUIDES, LESSON_BASICS, SCENE_GUIDES, GuideCard
 from ui.battle_lesson import BattleLesson, Page
+from ui.lesson_preview import STEPS, PreviewStep, branch_step, preview_source
 from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
 from ui.view import LOGICAL_SIZE, View, editor_bounds
@@ -83,7 +84,9 @@ class App:
         self.review_index = 0
         self.answer_line = self.answer_column = 0
         self.preview_enemy = "water"
-        self.preview_output = ""
+        self.preview_lesson = None
+        self.preview_step = 0
+        self.preview_result = None
         self.preview_parent = ""
         self.editor_guide_page = 0
         self.builder = Builder(self.storage)
@@ -315,6 +318,8 @@ class App:
                 editor.show_result(result)
                 self.tutorial_elapsed = 0
                 editor.message = "画面に1行目から順に出ました。" if result.output else "print() で文字や計算の答えを出せます。"
+        elif key == pygame.K_F4 and not editor.composition and self.game.scene == Scene.BATTLE_LESSON:
+            self.open_lesson_preview(self.battle_lesson.lesson)
         elif key == pygame.K_F3 and not editor.composition and self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):
             self.open_review("answers")
         elif key == pygame.K_F1 and not editor.composition and self.game.scene == Scene.BATTLE and self.game.battle.trial:
@@ -472,7 +477,7 @@ class App:
         if self.confirmation == "code_index":
             self.code_index_key(key)
             return
-        if self.confirmation in ("tutorials", "answers", "branch_preview"):
+        if self.confirmation in ("tutorials", "answers", "lesson_preview"):
             self.review_key(key)
             return
         if self.confirmation in SLOT_ACTIONS:
@@ -514,8 +519,10 @@ class App:
             self.switch(Scene.DEVELOPER)
         elif key == pygame.K_F3 and scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):
             self.open_review("answers")
-        elif key == pygame.K_F2 and scene == Scene.BATTLE_LESSON and self.battle_lesson.lesson.id == "branch" and self.battle_lesson.page == Page.SAMPLE:
-            self.open_branch_preview()
+        elif scene == Scene.BATTLE_LESSON and (
+            key == pygame.K_F4 or (key == pygame.K_F2 and self.battle_lesson.page == Page.SAMPLE)
+        ):
+            self.open_lesson_preview(self.battle_lesson.lesson)
         elif scene == Scene.BATTLE_LESSON:
             self.battle_lesson_key(key)
         elif scene == Scene.BUILDER:
@@ -610,8 +617,9 @@ class App:
         if battle is not None:
             remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
             outcome = self.editor.estimated(self.game)
-            spells = outcome.spells if outcome is not None else ()
-            cost = self.game.spell_cost(spells) if spells else "—"
+            spells = self.editor.castable_spells(self.game, outcome) if outcome is not None else ()
+            cost = (self.game.spell_cost(spells) + outcome.analysis_cost
+                    if outcome is not None and outcome.error is None else "—")
             command = "コード問題を解く" if battle.trial else f"コードで詠唱（MP {cost}）"
             return (f"杖で攻撃（残り{remaining}回）", command, f"防御（MP +{self.game.guard_mp}）", BATTLE_OPTIONS[3])
         return BATTLE_OPTIONS
@@ -667,6 +675,7 @@ class App:
     def battle_action(self) -> None:
         action = BATTLE_ACTIONS[self.selection]
         if action is None:
+            self.editor.slot %= self.game.spell_slot_count
             self.editor.start()
         elif self.game.act(action) and action == Action.FLEE:
             self.switch(Scene.FIELD)
@@ -820,27 +829,48 @@ class App:
         self.review_index = self.answer_line = self.answer_column = 0
         self.confirmation = section
 
-    def open_branch_preview(self) -> None:
+    def open_lesson_preview(self, lesson: Lesson) -> None:
+        if self.active_editor.active:
+            self.active_editor.release_input()
+            pygame.key.stop_text_input()
         self.preview_parent = self.confirmation
-        self.confirmation = "branch_preview"
-        self.run_branch_preview("water")
+        self.confirmation = "lesson_preview"
+        self.preview_lesson = lesson
+        self.preview_step = 0
+        self.run_lesson_preview(lesson.sample_enemy or "water")
 
-    def run_branch_preview(self, enemy: str) -> None:
+    def run_lesson_preview(self, enemy: str) -> None:
+        assert self.preview_lesson is not None
         self.preview_enemy = enemy
-        lesson = next(lesson for lesson in self.battle_lesson.lessons if lesson.id == "branch")
-        self.preview_output = evaluate(lesson.sample, lesson.level, enemy).output.rstrip("\n")
+        self.preview_result = evaluate(preview_source(self.preview_lesson), self.preview_lesson.level, enemy)
+
+    def lesson_preview_step(self) -> PreviewStep:
+        assert self.preview_lesson is not None
+        if self.preview_lesson.id == "branch":
+            return branch_step(self.preview_enemy)
+        return STEPS[self.preview_lesson.id][self.preview_step]
 
     def review_key(self, key: int) -> None:
         section = self.confirmation
         if key == pygame.K_ESCAPE:
-            if section == "branch_preview" and self.preview_parent:
+            if section == "lesson_preview" and self.preview_parent:
                 self.confirmation = self.preview_parent
             else:
                 self.dismiss_editor_overlay()
             return
-        if section == "branch_preview":
-            if key in (pygame.K_1, pygame.K_2):
-                self.run_branch_preview("water" if key == pygame.K_1 else "fire")
+        if section == "lesson_preview":
+            if self.preview_lesson.id == "branch":
+                elements = {pygame.K_1: "water", pygame.K_2: "fire", pygame.K_3: "wind"}
+                if key in elements:
+                    self.run_lesson_preview(elements[key])
+            else:
+                last = len(STEPS[self.preview_lesson.id]) - 1
+                if key in (*CONFIRM_KEYS, pygame.K_RIGHT, pygame.K_d):
+                    self.preview_step = min(last, self.preview_step + 1)
+                elif key in (pygame.K_LEFT, pygame.K_a):
+                    self.preview_step = max(0, self.preview_step - 1)
+                elif key == pygame.K_F5:
+                    self.preview_step = 0
             return
         if section == "tutorials" and key == pygame.K_F3:
             self.open_review("answers")
@@ -852,8 +882,8 @@ class App:
             if self.review_index == 0:
                 self.confirmation = ""
                 self.start_tutorial(Scene.PAUSE)
-            elif self.battle_lesson.lessons[self.review_index - 1].id == "branch":
-                self.open_branch_preview()
+            else:
+                self.open_lesson_preview(self.battle_lesson.lessons[self.review_index - 1])
             return
         entries = self.answer_entries() if section == "answers" else self.battle_lesson.lessons
         count = len(entries) + int(section == "tutorials")
@@ -908,6 +938,7 @@ class App:
             if target == Scene.SETTINGS:
                 self.settings_parent = Scene.PAUSE
             elif target == Scene.CODE_EDITOR:
+                self.menu_editor.slot %= self.game.spell_slot_count
                 self.menu_editor.start()
             elif target == Scene.BUILDER:
                 self.builder.open(self.game.learning.level)

@@ -52,6 +52,11 @@ class Outcome:
     analyzes_enemy: bool = False
 
     @property
+    def analysis_cost(self) -> int:
+        calls = APIS | {"function", "method", "instance", "range", "append"}
+        return 2 if self.analyzes_enemy and calls.intersection(self.features) else 0
+
+    @property
     def spell(self) -> Spell | None:
         return self.spells[0] if self.spells else None
 

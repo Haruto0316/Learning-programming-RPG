@@ -4,7 +4,7 @@ import pytest
 
 from core.game import Game
 from magic.spells import SPARK, fire
-from persistence.storage import MAX_BYTES, SPELL_HISTORY, NewerVersion, Settings, Storage, StorageError
+from persistence.storage import MAX_BYTES, SPELL_HISTORY, SPELL_SLOTS, NewerVersion, Settings, Storage, StorageError
 from test_game import MAP
 from world.map_data import World
 
@@ -15,10 +15,10 @@ def test_spell_slots_and_bounded_revision_history(tmp_path):
     for power in range(1, 7):
         storage.save_spell(0, f'cast("fire", {power})', fire(power))
     storage.save_spell(0, 'cast("fire", 6)', fire(6))
-    first, second, third = Storage(tmp_path).load_spells()
+    first, second, third, *new_slots = Storage(tmp_path).load_spells()
     assert [spell.damage for spell in first] == [6, 5, 4, 3][:SPELL_HISTORY]
     assert second[0].source == 'print("Fire")'
-    assert third == []
+    assert third == [] and len(new_slots) == SPELL_SLOTS - 3 and not any(new_slots)
 
 
 def test_legacy_element_does_not_hide_saved_code_or_other_slots(tmp_path):
@@ -26,9 +26,10 @@ def test_legacy_element_does_not_hide_saved_code_or_other_slots(tmp_path):
     storage.save_spell(1, 'cast("fire", 14)', SPARK)
     data = json.loads(storage.spells_path.read_bytes())
     legacy = 'cast("ice", 12)'
+    data["slots"] = data["slots"][:3]
     data["slots"][0] = [{"source": legacy, "damage": 12, "mp": 4, "element": "ice"}]
     storage.spells_path.write_text(json.dumps(data), encoding="utf-8")
-    first, second, _ = storage.load_spells()
+    first, second, *_ = storage.load_spells()
     assert first[0].source == legacy and first[0].element is None
     assert second[0].element == "fire"
     storage.save_spell(0, 'cast("fire", 14)', SPARK)
