@@ -193,9 +193,9 @@ class SpellInput:
         outcome = self.estimated(game)
         spells = self.castable_spells(game, outcome) if outcome is not None else ()
         if spells:
-            cost = game.spell_cost(spells) + outcome.analysis_cost
+            cost = game.spell_cost(spells, outcome.function_count) + outcome.analysis_cost
             warning = "  MP不足" if cost > game.player.mp else ""
-            power = sum(spell.damage for spell in spells)
+            power = sum(game.spell_power(spell, outcome.function_count) for spell in spells)
             return f"消費MP {cost}  ／  威力 {power}{warning}"
         if outcome is not None and outcome.error is None:
             if outcome.analyzes_enemy:
@@ -256,8 +256,8 @@ class SpellInput:
                 return
             battle = game.battle
             analysis_cost = outcome.analysis_cost
-            cost = game.spell_cost(self.castable_spells(game, outcome)) + analysis_cost
-            if outcome.analyzes_enemy and cost > game.player.mp:
+            cost = game.spell_cost(self.castable_spells(game, outcome), outcome.function_count) + analysis_cost
+            if cost > game.player.mp:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
                 return
             if battle is not None and outcome.analyzes_enemy:
@@ -301,14 +301,12 @@ class SpellInput:
                     game.act(Action.ANALYZE, analysis_cost=analysis_cost)
                     self.message = "敵の情報を表示しました。敵も行動しました。"
                 return
-            cost = game.spell_cost(outcome.spells) + analysis_cost
             summoned = outcome.spell_level == 7
-            if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost):
+            if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost, function_count=outcome.function_count):
                 game.learning.apply_spell(outcome.spell_level)
-                name = f"{outcome.spells[0].name}が" if len(outcome.spells) == 1 else f"連続魔法が{len(outcome.spells)}回"
-                power = sum(spell.damage for spell in outcome.spells)
-                prefix = "召喚獣が援護！ " if summoned else ""
-                self.message = f"{prefix}{name}発動。威力 {power} / MP {cost}"
+                name = outcome.spells[0].name if len(outcome.spells) == 1 else f"連続魔法 {len(outcome.spells)}回"
+                prefix = "召喚獣が援護！\n" if summoned else ""
+                self.message = f"{prefix}{name}が発動。\n最終ダメージ {battle.last_spell_damage} / 消費MP {cost}"
             else:
                 if outcome.analyzes_enemy:
                     game.act(Action.ANALYZE, analysis_cost=analysis_cost)

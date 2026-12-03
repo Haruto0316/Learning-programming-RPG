@@ -623,6 +623,8 @@ class View:
                 self.click_targets.clear()
                 return
             details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
+            if battle.last_spell_damage is not None:
+                details.insert(0, f"最終ダメージ  {battle.last_spell_damage}")
             if game.result_quest and game.world != game.home:
                 details.append(f"保存枠が1つ増えました（全{game.spell_slot_count}枠）")
             if game.result_unlocks:

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from core.game import MAX_HP, MAX_MP, Action, Game, Scene
-from magic.spells import SPARK
+from magic.spells import SPARK, fire
 from world.map_data import World
 
 MAP = Path(__file__).resolve().parents[1] / "data" / "maps" / "village.json"
@@ -96,10 +96,22 @@ def test_staff_uses_at_most_three_attacks_and_new_battle_restores_uses(game: Gam
         assert battle.enemy_hp == hp
     assert battle.staff_attacks == 3
     assert not game.act(Action.ATTACK)
-    assert (battle.turn, battle.enemy_hp, game.player.hp, game.player.mp) == (4, 15, 18, 12)
+    assert (battle.turn, battle.enemy_hp, game.player.hp, game.player.mp) == (4, 15, 18, MAX_MP)
     game.act(Action.FLEE)
     enter_battle(game)
     assert game.battle.staff_attacks == 0
+
+
+def test_spell_damage_includes_element_and_caps_at_remaining_hp(game: Game) -> None:
+    enter_battle(game)
+    battle = game.battle
+    battle.enemy = replace(battle.enemy, element="wind")
+    assert game.spell_cost(fire(10), function_count=3) == 9
+    assert game.act(fire(10), function_count=3)
+    assert battle.last_spell_damage == 24
+    assert battle.enemy_hp == 6 and game.player.mp == 16
+    assert game.act(SPARK)
+    assert game.scene == Scene.RESULT and battle.last_spell_damage == 6
 
 
 def test_staff_stops_at_half_hp_even_with_attacks_left(game: Game) -> None:

@@ -12,7 +12,7 @@ from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_fac
 from world.map_data import Enemy, Guardian, NPC, Position, World
 
 MAX_HP = 36
-MAX_MP = 12
+MAX_MP = 25
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
@@ -71,6 +71,7 @@ class Battle:
     ward: bool = False
     show_hint: bool = False
     analyzed: bool = False
+    last_spell_damage: int | None = None
     effects: tuple[str, ...] = ()
     effect_ms: int = 0
 
@@ -335,7 +336,8 @@ class Game:
     def herb_healing(self) -> int:
         return 18 + 6 * int("balm" in self.adventure.skills)
 
-    def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0) -> bool:
+    def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0,
+            function_count: int = 1) -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -353,7 +355,7 @@ class Game:
         if battle.trial is not None and (spells or action == Action.ATTACK):
             battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
             return False
-        cost = self.spell_cost(spells) + analysis_cost
+        cost = self.spell_cost(spells, function_count) + analysis_cost
         if cost > self.player.mp:
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
@@ -379,6 +381,7 @@ class Game:
             effects = ("staff",)
 
         battle.messages = []
+        battle.last_spell_damage = None
         if action == Action.ANALYZE:
             self.player.mp -= analysis_cost
             battle.analyzed = True
@@ -396,14 +399,17 @@ class Game:
                 self.player.mp -= cost
                 for spell in spells:
                     factor = damage_factor(spell.element, battle.element)
-                    damage += spell.damage * factor // 2
+                    damage += self.spell_power(spell, function_count) * factor // 2
                     if factor == 3 and "edge" in self.adventure.skills:
                         damage += 2
                 if battle.analyzed and len(spells) == 1 and factor != 2:
                     battle.messages.append("有利な属性（1.5倍）" if factor == 3 else "不利な属性（0.5倍）")
-            battle.enemy_hp = max(0, battle.enemy_hp - damage)
+            damage = min(battle.enemy_hp, damage)
+            battle.enemy_hp -= damage
             attack = "連続魔法" if len(spells) > 1 else spells[0].name if spells else "杖"
-            battle.messages.append(f"{attack}で {damage} ダメージ！" if battle.analyzed else f"{attack}が当たった！")
+            if spells:
+                battle.last_spell_damage = damage
+            battle.messages.append(f"{attack}で {damage} ダメージ！" if spells or battle.analyzed else f"{attack}が当たった！")
 
         if battle.enemy_hp == 0:
             battle.effects = (*effects, "defeat")
@@ -455,12 +461,20 @@ class Game:
             battle.turn += 1
         return True
 
-    def spell_cost(self, spells: Spell | tuple[Spell, ...]) -> int:
+    @staticmethod
+    def spell_power(spell: Spell, function_count: int = 1) -> int:
+        extra = max(0, function_count - 1)
+        return spell.damage * 13**extra // 10**extra
+
+    def spell_cost(self, spells: Spell | tuple[Spell, ...], function_count: int = 1) -> int:
         if isinstance(spells, Spell):
             spells = (spells,)
         reduction = int("focus" in self.adventure.skills)
         chain = "chain" in self.adventure.skills
-        return sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
+        base = sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
+        extra = max(0, function_count - 1)
+        divisor = 2**extra
+        return (base * 3**extra + divisor - 1) // divisor
 
     def use_herb(self) -> str:
         if not self.adventure.herbs:

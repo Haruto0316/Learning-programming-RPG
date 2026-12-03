@@ -3,7 +3,7 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from core.game import Action, Scene
+from core.game import MAX_MP, Action, Scene
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
@@ -203,12 +203,12 @@ def test_spell_unlock_is_enforced_in_battle(editing_app):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
     assert app.editor.error.kind == "未習得"
-    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (1, 30, 12)
+    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (1, 30, MAX_MP)
     app.game.met_npc = True
     app.game.learning.topics["intro"].step = 4
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
-    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, 8)
+    assert (app.game.battle.turn, app.game.battle.enemy_hp, app.game.player.mp) == (2, 16, MAX_MP - 4)
     assert app.game.learning.topics["intro"].applied
 
 
@@ -290,7 +290,7 @@ def test_mouse_clicks_battle_actions_at_scaled_resolution(editing_app):
     click(3)
     assert app.game.scene == Scene.FIELD and app.game.battle is None
     assert app.game.player.position == retreat
-    assert (app.game.player.hp, app.game.player.mp) == (28, 12)
+    assert (app.game.player.hp, app.game.player.mp) == (28, MAX_MP)
     app.storage.save(app.game)
     app.move(pygame.K_DOWN)
     assert app.game.scene == Scene.BATTLE
@@ -538,7 +538,7 @@ def test_menu_and_battle_share_draft_slots_and_reset_only_the_editor(editing_app
     click(pygame.K_RETURN)
     first, previous = app.storage.load_spells()[0]
     assert (first.source, previous.source) == (source + " 12", source)
-    assert app.game.battle.turn == 1 and app.game.player.mp == 12
+    assert app.game.battle.turn == 1 and app.game.player.mp == MAX_MP
     click(pygame.K_F9)
     assert not app.editor.code.text
     click(pygame.K_F8)
@@ -764,10 +764,12 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
     assert editor.estimate_task is not None
     editor.estimate_task[1].result(timeout=5)
     app.frame(0)
-    assert "消費MP 4" in editor.estimate_label(app.game) and "威力 10" in editor.estimate_label(app.game)
+    assert "消費MP 6" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
     assert app.game.battle.turn == 1
     app.editor_key(pygame.K_F5, 0)
-    assert app.game.player.mp == 8 and app.game.battle.enemy_hp == 20
+    assert app.game.player.mp == 19 and app.game.battle.enemy_hp == 17
+    assert "最終ダメージ 13" in editor.message
+    assert "火の魔法で 13 ダメージ！" in app.game.battle.messages
 
     editor.insert("\n# changed")
     assert "計算中" in editor.estimate_label(app.game)

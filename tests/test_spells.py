@@ -17,20 +17,24 @@ def test_cast_uses_calculated_power():
     result = evaluate('power = int("10") + 4\nprint(power)\ncast("fire", power)')
     assert result.spell == fire(14)
     assert result.output == "14\n"
+    assert result.function_count == 3
 
 
 def test_worker_reports_executed_features_without_altering_spell_power():
     repeated = execute('power = int("10") + int("0")\ncast("fire", power)')
     assert set(repeated.features) == {"cast", "int", "variable"}
     assert repeated.spell == fire(10)
+    assert repeated.function_count == 2
     other_path = evaluate('if False:\n    print(str(12))\nelse:\n    cast("fire", 10)', level=3)
     assert set(other_path.features) == {"cast", "if", "else"}
     assert other_path.spell == fire(10)
+    assert other_path.function_count == 1
 
 
 def test_loop_casts_are_bounded_and_returned_together():
     result = execute('for i in range(3):\n    cast("fire", 10)', 4)
     assert result.spells == (fire(10),) * 3 and result.spell_level == 4
+    assert result.function_count == 2
     overflow = evaluate('for i in range(4):\n    cast("fire", 10)', 4)
     assert overflow.error.kind == "発動回数の上限" and not overflow.spells
     stalled = evaluate('cast("fire", 10)\nwhile True:\n    pass', 4)

@@ -54,6 +54,7 @@ class Outcome:
     variable_power: bool = False
     features: tuple[str, ...] = ()
     analyzes_enemy: bool = False
+    function_count: int = 0
 
     @property
     def analysis_cost(self) -> int:
@@ -152,6 +153,7 @@ class Evaluator:
         self.variable_reads = 0
         self.variable_power = False
         self.features: set[str] = set()
+        self.called_functions: set[tuple[str, str | int]] = set()
         self.steps = 0
         self.deadline = time.monotonic() + TIME_LIMIT
 
@@ -195,7 +197,8 @@ class Evaluator:
         else:
             level = min(2, self.level) if self.spells else 0
         return Outcome(self.output, tuple(self.spells), spell_level=level, variable_power=self.variable_power,
-                       features=tuple(sorted(self.features)), analyzes_enemy=self.analyzes_enemy)
+                       features=tuple(sorted(self.features)), analyzes_enemy=self.analyzes_enemy,
+                       function_count=len(self.called_functions))
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for statement in statements:
@@ -308,6 +311,7 @@ class Evaluator:
             result = calculate(*values)
         except ValueError:
             fail("ValueError", node, "この関数には0以上の整数を渡します。", "例は math.isqrt(81) です。")
+        self.called_functions.add((module, name))
         self.features.update(("module_call", f"{module}.{name}"))
         return self.checked(result, node)
 
@@ -375,10 +379,11 @@ class Evaluator:
         return value
 
     def construct(self, specification: ClassSpec, arguments: list[Value], node: ast.AST) -> Instance:
+        self.called_functions.add(("class", specification.name))
         instance = Instance(specification, {})
         constructor = specification.methods.get("__init__")
         if constructor is not None:
-            if self.invoke_function(constructor, [instance, *arguments], node) is not None:
+            if self.invoke_function(constructor, [instance, *arguments], node, count_callable=False) is not None:
                 fail("TypeError", node, "__init__ は初期の値を入れる処理です。", "__init__ の中の return の後ろに値を書かないようにします。")
             self.features.add("constructor")
         elif arguments:
@@ -391,12 +396,15 @@ class Evaluator:
             self.features.add("inheritance")
         return instance
 
-    def invoke_function(self, function: Function, arguments: list[Value], node: ast.AST) -> Value:
+    def invoke_function(self, function: Function, arguments: list[Value], node: ast.AST,
+                        *, count_callable: bool = True) -> Value:
         if self.call_depth >= CALL_DEPTH_LIMIT:
             fail("実行制限", node, "関数を呼び出せる深さは8回までです。", "関数の中で同じ関数を繰り返し呼ぶ部分を見直します。")
         missing = len(function.parameters) - len(arguments)
         if not 0 <= missing <= len(function.defaults):
             fail("TypeError", node, "関数に渡す値の数が合いません。", "def の行にある引数と呼び出す側のかっこを見比べます。")
+        if count_callable:
+            self.called_functions.add(("defined", function.body[0].lineno))
         self.features.add("function")
         if arguments:
             self.features.add("argument")
@@ -435,6 +443,7 @@ class Evaluator:
             fail("TypeError", node, "range() には整数を1〜3個書きます。", "range(3) は 0、1、2 の順に使います。")
         if len(values) == 3 and values[2] == 0:
             fail("ValueError", node, "range() の3つ目は0にできません。", "1なら1ずつ増え、-1なら1ずつ減ります。")
+        self.called_functions.add(("builtin", "range"))
         return range(*values)
 
     def loop_body(self, node: ast.For | ast.While) -> bool:
@@ -583,6 +592,7 @@ class Evaluator:
             case ast.Call(func=ast.Name(id="print"), args=[ast.Name(id="enemy")], keywords=[]):
                 if self.enemy_analyzed is None:
                     fail("戦闘専用", node, "print(enemy) は戦闘中に使います。", "文字を表示するには print() のかっこに文字を書きましょう。")
+                self.called_functions.add(("builtin", "print"))
                 self.analyzes_enemy = True
                 return None
             case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="append"), args=[item], keywords=[]):
@@ -592,6 +602,7 @@ class Evaluator:
                     fail("TypeError", node, "append() はリストに値を足します。", "先に items = [] のようにリストを作ります。")
                 self.check_collection_size(len(values) + 1, node)
                 values.append(self.scalar(item))
+                self.called_functions.add(("list", "append"))
                 self.features.add("append")
                 return None
             case ast.Call(func=ast.Attribute(value=ast.Name(id=module), attr=name), args=args, keywords=[]) if (
@@ -653,6 +664,7 @@ class Evaluator:
             fail("ZeroDivisionError", node, "0で割ることはできません。", "割る数を0以外にしてください。")
 
     def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
+        self.called_functions.add(("builtin", name))
         self.features.add(name)
         if name == "print":
             line = " ".join(str(value) for value in args) + "\n"

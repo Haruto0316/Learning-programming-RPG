@@ -619,7 +619,7 @@ class App:
             remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
             outcome = self.editor.estimated(self.game)
             spells = self.editor.castable_spells(self.game, outcome) if outcome is not None else ()
-            cost = (self.game.spell_cost(spells) + outcome.analysis_cost
+            cost = (self.game.spell_cost(spells, outcome.function_count) + outcome.analysis_cost
                     if outcome is not None and outcome.error is None else "—")
             command = "コード問題を解く" if battle.trial else f"コードで詠唱（MP {cost}）"
             return (f"杖で攻撃（残り{remaining}回）", command, f"防御（MP +{self.game.guard_mp}）", BATTLE_OPTIONS[3])

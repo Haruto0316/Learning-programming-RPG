@@ -123,10 +123,10 @@ def cast(app, source):
     game = app.game
     result = evaluate(source, game.learning.level, game.battle.element, game.unlocked_elements, game.battle.analyzed)
     assert result.error is None and result.spell is not None
-    if game.player.mp < game.spell_cost(result.spells):
+    if game.player.mp < game.spell_cost(result.spells, result.function_count) + result.analysis_cost:
         assert game.act(Action.GUARD)
     else:
-        assert game.act(result.spells)
+        assert game.act(result.spells, function_count=result.function_count, analysis_cost=result.analysis_cost)
         game.learning.apply_spell(result.spell_level)
 
 
@@ -310,7 +310,7 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
         assert not app.editor.code.text
         if index == 0:
             assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (16, 2, 8)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 19)
     assert game.player.hp == MAX_HP
     app.editor.insert(ANSWERS["cast"])
     app.editor.shortcut(pygame.K_F5, game)
@@ -458,16 +458,16 @@ def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):
     app.switch(Scene.BATTLE)
     app.editor.start()
     app.editor.insert('print(enemy)\ncast("fire", 14)')
-    game.player.mp = 5
+    game.player.mp = 7
     app.editor.run_spell(game)
-    assert "消費MP 6" in app.editor.estimate_label(game)
+    assert "消費MP 8" in app.editor.estimate_label(game)
     app.editor.shortcut(pygame.K_F5, game)
-    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 5
+    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 7
     assert game.battle.enemy_hp == 30
-    game.player.mp = 6
+    game.player.mp = 8
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.analyzed and game.battle.turn == 2 and game.player.mp == 0
-    assert game.battle.enemy_hp == 16
+    assert game.battle.enemy_hp == 12
     game.player.mp = 2
     app.editor.code.anchor = 0
     app.editor.insert('print(enemy)\nprint("確認")')
@@ -668,13 +668,14 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.insert(FINALS["loop-grove"])
     app.editor.shortcut(pygame.K_F5, game)
     assert not app.editor.code.text and game.battle.trial is None
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (26, 2, MAX_HP, 3)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 11)
     assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
+    game.player.mp = 8
     app.editor.insert(finish)
     app.editor.shortcut(pygame.K_F5, game)
     assert "MP不足" in app.editor.message
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (26, 2, 3)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 8)
     clear(app, finish, 3)
     assert not game.finished and "第4章" in game.chapter
     walk_to(app, (22, 6))
@@ -685,7 +686,7 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.start()
     app.editor.insert(FINALS["spell-vault"])
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 30 and game.battle.effects[:2] == ("fire", "water")
+    assert game.battle.enemy_hp == 25 and game.battle.effects[:2] == ("fire", "water")
     clear(app, 'cast("fire", 24)', 2)
     assert not game.finished and "第5章" in game.chapter
     walk_to(app, (22, 6))
@@ -703,7 +704,7 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.start()
     app.editor.insert(FINALS["wind-tower"])
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 28 and not app.editor.code.text
+    assert game.battle.enemy_hp == 19 and not app.editor.code.text
     clear(app, 'cast("fire", 24)', 2)
     assert not game.finished and "第6章" in game.chapter
     chapter_five_save = json.loads(app.storage.autosave_path.read_bytes())
@@ -720,7 +721,7 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.start()
     app.editor.insert(FINALS["familiar-garden"])
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 31 and not app.editor.code.text
+    assert game.battle.enemy_hp == 9 and not app.editor.code.text
     assert game.battle.effects[:2] == ("summon", "wind")
     clear(app, 'cast("wind", 24)', 2)
     assert not game.finished and "第7章" in game.chapter
@@ -736,7 +737,7 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.start()
     app.editor.insert(FINALS["echo-library"])
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 34
+    assert game.battle.enemy_hp == 17
     clear(app, 'cast("water", 24)', 2)
     assert game.finished and game.chapter == "第7章クリア"
 
