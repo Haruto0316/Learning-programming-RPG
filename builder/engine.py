@@ -8,18 +8,20 @@ from multiprocessing.connection import Connection
 from builder.missions import LEARNING_STEPS, MISSIONS, Mission
 from builder.runtime import (ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP,
                              HERO_MP, HERO_NAME, advance, cast_spell, quest_intro, use_herb, victory_lines)
-from interpreter.evaluator import LOOP_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
+from interpreter.evaluator import LOOP_LIMIT, OUTPUT_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
 from interpreter.limits import apply_memory_limit
 from interpreter.worker import bounded_request
 
 ALLOWED = (
-    ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.If, ast.Assign, ast.Name,
+    ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.If, ast.Assign, ast.Expr, ast.Name,
     ast.Load, ast.Store, ast.Constant, ast.Call, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
     ast.FloorDiv, ast.Mod, ast.UnaryOp, ast.UAdd, ast.USub, ast.Not,
     ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.BoolOp, ast.And, ast.Or, ast.For,
     ast.Dict, ast.Subscript, ast.In, ast.NotIn,
 )
 FUNCTIONS = {"min": min, "max": max}
+ALLOWED_CALLS = {*FUNCTIONS, "print"}
+BUILDER_REPLY_LIMIT = 64 * 1024
 
 
 class ProjectEvaluator(Evaluator):
@@ -62,7 +64,11 @@ class ProjectEvaluator(Evaluator):
             elif not isinstance(node, ALLOWED) and not (mission.fields and node is tree.body[0]):
                 self.unsupported(node)
             if isinstance(node, ast.Call) and node not in loop_ranges and (
-                not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS
+                not isinstance(node.func, ast.Name) or node.func.id not in ALLOWED_CALLS
+            ):
+                self.unsupported(node)
+            if isinstance(node, ast.Expr) and not (
+                isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) and node.value.func.id == "print"
             ):
                 self.unsupported(node)
             if isinstance(node, ast.Assign):
@@ -70,7 +76,7 @@ class ProjectEvaluator(Evaluator):
                 if len(node.targets) != 1 or not isinstance(node.targets[0], targets):
                     self.unsupported(node)
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
-                    isinstance(node.ctx, ast.Store) and (node.id in FUNCTIONS or node.id == "range")):
+                    isinstance(node.ctx, ast.Store) and (node.id in ALLOWED_CALLS or node.id == "range")):
                 self.unsupported(node)
             if isinstance(node, (ast.Dict, ast.Subscript, ast.In, ast.NotIn)):
                 self.require(5, node)
@@ -78,7 +84,9 @@ class ProjectEvaluator(Evaluator):
                 isinstance(node, ast.Constant) and type(node.value) is bool
             ):
                 self.require(3, node)
-            elif isinstance(node, (ast.Assign, ast.BinOp, ast.Call)):
+            elif isinstance(node, (ast.Assign, ast.BinOp)) or (
+                isinstance(node, ast.Call) and node.func.id != "print"
+            ):
                 self.require(2, node)
         self.function = function
         self.parameters = mission.parameters
@@ -87,6 +95,7 @@ class ProjectEvaluator(Evaluator):
 
     def invoke(self, *inputs: int | str) -> Value:
         self.iterations = 0
+        self.output = ""
         if self.mission.fields:
             instance = self.construct(self.classes[self.mission.function], list(inputs), self.function)
             for field in self.mission.fields:
@@ -122,7 +131,7 @@ class ProjectEvaluator(Evaluator):
         return False, None
 
     def value(self, node: ast.expr) -> Value:
-        if isinstance(node, ast.Call):
+        if isinstance(node, ast.Call) and node.func.id in FUNCTIONS:
             self.tick(node)
             if len(node.args) != 2:
                 fail("数が必要です", node, "min() と max() のかっこの中には数を2つ書きます。", "例  max(0, amount)")
@@ -155,35 +164,40 @@ class Report:
 
 def _verify(index: int, source: bytes, level: int) -> Report:
     mission = MISSIONS[index]
+    evaluator = None
+    printed = ""
     try:
         evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission, level)
         if index == 0:
             name = evaluator.invoke()
             if type(name) is not str or not name.strip() or len(name) > 24 or not name.isprintable():
-                return Report("タイトルを確認してください。", error=Diagnostic(
+                return Report("タイトルを確認してください。", evaluator.output, Diagnostic(
                     "テスト不合格", None, "タイトルは1〜24文字の文字列にします。", "半角の引用符でゲーム名を囲みます。"))
-            return Report("タイトルの表示に合格しました。", name)
+            return Report("タイトルの表示に合格しました。", evaluator.output + name)
         for inputs, expected in mission.cases:
             actual = evaluator.invoke(*inputs)
+            printed = printed or evaluator.output
             fields_match = not mission.fields or all(type(value) is type(wanted) for value, wanted in zip(actual, expected))
             if not fields_match or type(actual) is not type(expected) or actual != expected:
                 call = f"{mission.function}{inputs}"
-                return Report("テストが不合格でした。", f"{call}\n結果 {str(actual)[:30]}\n期待 {expected}",
+                output = evaluator.output or printed
+                return Report("テストが不合格でした。", f"{output}{call}\n結果 {str(actual)[:30]}\n期待 {expected}",
                               Diagnostic("テスト不合格", None, f"{call} の答えを確認しましょう。", f"期待する値は {expected!r} です。"))
-        return Report(f"全{len(mission.cases)}件に合格しました。", "\n".join(
+        return Report(f"全{len(mission.cases)}件に合格しました。", printed + "\n".join(
             f"{mission.function}{inputs} → {expected}" for inputs, expected in mission.cases))
     except Rejected as error:
-        return Report("コードを確認してください。", error=error.diagnostic)
+        output = (evaluator.output if evaluator is not None else "") or printed
+        return Report("コードを確認してください。", output, error.diagnostic)
     except SyntaxError as error:
         return Report("コードを確認してください。", error=Diagnostic(
             "SyntaxError", error.lineno, "Pythonの書き方に誤りがあります。", "かっこ、引用符、コロン、字下げを確認します。"))
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
+    evaluators = tuple(ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level)
+                       for index, source, level in sources)
     (title, damage, outcome, experience, item_count, heal, level_for,
-     make_enemy, make_player, make_item, make_spell, make_npc, make_quest) = tuple(
-        ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level).invoke
-        for index, source, level in sources)
+     make_enemy, make_player, make_item, make_spell, make_npc, make_quest) = (evaluator.invoke for evaluator in evaluators)
     try:
         hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
         maximum_hp = hero
@@ -209,7 +223,8 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
                 return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass
-    return Report("戦闘の統合テストに不合格でした。", error=Diagnostic(
+    printed = "".join(evaluator.output for evaluator in evaluators)[:OUTPUT_LIMIT]
+    return Report("戦闘の統合テストに不合格でした。", printed, Diagnostic(
         "統合テスト不合格", None, "防御、薬草、魔法と攻撃で勝利する流れを確認できません。", "ダメージ計算、勝敗判定、薬草の回復を確認しましょう。"))
 
 
@@ -228,7 +243,7 @@ def verify(sources: tuple[tuple[int, str], ...], *, preview: bool = False,
         # 保存済みの合格コードは、別の旅でレッスンの進み具合が戻っても動かせる。
         rows = tuple((index, read_source(source), level if draft_index in (None, index) else len(LEARNING_STEPS))
                      for index, source in sources)
-        data = bounded_request(_worker, (rows, preview))
+        data = bounded_request(_worker, (rows, preview), reply_limit=BUILDER_REPLY_LIMIT)
     except Rejected as error:
         return (Report("コードを確認してください。", error=error.diagnostic),)
     except TimeoutError:

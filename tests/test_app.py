@@ -13,7 +13,7 @@ from ui.battle_lesson import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
 from ui.spell_input import ESTIMATE_DELAY
 from world.map_data import World
-from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, menu_row
+from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y, EXAM_CODE_AREA, LOGICAL_SIZE, editor_bounds, menu_row
 
 
 def use_boss_without_trials(app):
@@ -434,6 +434,39 @@ def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing
     pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_BACKSPACE))
     app.frame(350)
     assert app.editor.code.text == "power本語"
+
+
+@pytest.mark.parametrize("scene", (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER))
+def test_mouse_wheel_scrolls_code_without_moving_caret(editing_app, monkeypatch, scene):
+    app = editing_app
+    if scene == Scene.BATTLE_LESSON:
+        enter_training(app, "intro", EXAM_STEP)
+    elif scene == Scene.CODE_EDITOR:
+        app.menu_editor.start(load_saved=False)
+    elif scene == Scene.BUILDER:
+        app.builder.open(1)
+    app.switch(scene)
+    editor = app.active_editor
+    editor.code.seek(0)
+    editor.code.seek(len(editor.code.text), selecting=True)
+    editor.insert("\n".join(f"# line {index}" for index in range(24)))
+    editor.code.seek(0)
+    app.frame(0)
+    viewport = app.viewport()
+    x, y = editor_bounds(app).center
+    point = (viewport.x + x * viewport.width // LOGICAL_SIZE[0], viewport.y + y * viewport.height // LOGICAL_SIZE[1])
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: point)
+
+    for wheel, row in ((-2, 6), (1, 3)):
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, y=wheel))
+        app.frame(0)
+        assert app.view.editor_row == row
+        assert editor.code.selection == (0, 0)
+    app.frame(0)
+    assert app.view.editor_row == 3
+    app.editor_key(pygame.K_RIGHT, 0)
+    app.frame(0)
+    assert app.view.editor_row == 0 and editor.code.caret == 1
 
 
 @pytest.mark.parametrize("exam", (False, True))

@@ -52,7 +52,7 @@ def execute(source: str, level: int = 2, enemy_element: str = FIRE_NAME,
         return Outcome(error=Diagnostic("実行環境エラー", None, "評価ワーカーから結果を受け取れませんでした。", "ゲームを起動し直してください。"))
 
 
-def bounded_request(target, args: tuple) -> dict:
+def bounded_request(target, args: tuple, *, reply_limit: int = REPLY_LIMIT) -> dict:
     context = multiprocessing.get_context("spawn")
     inbound, outbound = context.Pipe(duplex=False)
     process = context.Process(target=target, args=(*args, outbound), daemon=True)
@@ -63,7 +63,7 @@ def bounded_request(target, args: tuple) -> dict:
             outbound.close()
             if not inbound.poll(max(0, deadline - time.monotonic())):
                 raise TimeoutError
-            return json.loads(inbound.recv_bytes(REPLY_LIMIT))
+            return json.loads(inbound.recv_bytes(reply_limit))
     finally:
         if process.pid is not None:
             process.join(0.03)

@@ -134,10 +134,10 @@ class Game:
 
     @property
     def remaining_guardians(self) -> tuple[Guardian, ...]:
-        if self.area_cleared:
-            return ()
+        cleared = self.area_cleared
         return tuple(guardian for guardian in self.world.guardians
-                     if f"{self.world.id}:{guardian.trial}" not in self.adventure.guardians_defeated)
+                     if (not cleared or guardian.available_after_clear)
+                     and f"{self.world.id}:{guardian.trial}" not in self.adventure.guardians_defeated)
 
     @property
     def training_guardian(self) -> Guardian | None:
@@ -175,6 +175,8 @@ class Game:
         if self.training_guardian is not None:
             return "「学」の印へ行き、最初の敵との練習を始める"
         if self.remaining_guardians and self.learning.level >= self.remaining_guardians[0].enemy.lesson:
+            if self.area_cleared:
+                return f"{self.world.name}で追加されたコード問題に挑戦できる"
             return f"{self.world.name}の結界を守る魔物を倒す（残り{len(self.remaining_guardians)}体）"
         if not self.won_battle:
             return "東の結界でボスを倒す"
@@ -433,7 +435,11 @@ class Game:
                 self.result = "詠唱の練習に勝利！"
             elif battle.guardian_id:
                 remaining = len(self.remaining_guardians)
-                self.result = f"守護モンスターを倒した！ 残り{remaining}体" if remaining else "結界が破れた！ ボスに挑戦できます。"
+                if self.area_cleared:
+                    self.result = "追加の守護モンスターを倒した！"
+                else:
+                    self.result = (f"守護モンスターを倒した！ 残り{remaining}体" if remaining
+                                   else "結界が破れた！ ボスに挑戦できます。")
             else:
                 chapter = "序章" if self.world == self.home else f"第{CHAPTER_AREAS.index(self.world.id) + 1}章"
                 self.result = f"{chapter}クリア！"

@@ -77,7 +77,7 @@ def test_builder_validates_full_tree_and_integration():
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
     assert "レベルアップ！ Lv.1 → Lv.2" in reports[-1].output
-    assert verify(((7, MISSIONS[7].starter),), level=7)[0].error.kind == "テスト不合格"
+    assert verify(((7, MISSIONS[7].starter),), level=7)[0].error.kind == "SyntaxError"
     assert "火花  スライム HP 4 ／ 残りMP 2" in reports[-1].output
     assert "案内役リネ「森の魔物を倒してね。」" in reports[-1].output
     assert "依頼達成「森の見回り」" in reports[-1].output
@@ -174,13 +174,14 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             app.editor_key(pygame.K_F5, 0)
             assert app.builder.project.modules[index].accepted == source
         app.builder.select(2, app.game.learning.level)
-        edit("def battle_result(hero_hp, enemy_hp):\n    return")
+        edit('def battle_result(hero_hp, enemy_hp):\n    print("ここまで動きました")\n    return missing')
         app.editor_key(pygame.K_F5, 0)
-        assert app.active_editor.error is not None
+        assert app.active_editor.error.kind == "NameError"
+        assert app.active_editor.output == "ここまで動きました\n"
         store = Projects(tmp_path)
         restored = store.load()
         assert restored.modules[2].accepted == RESULT
-        assert restored.modules[2].draft.endswith("return")
+        assert restored.modules[2].draft.endswith("return missing")
         assert restored.modules[2].history[0] == RESULT
         app.editor_key(pygame.K_F10, 0)
         assert app.active_editor.code.text == RESULT

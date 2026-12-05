@@ -172,6 +172,16 @@ from spell_math import boost
 print(boost(11, 6))
 ```
 
+「誤記の見張り」では、10に3を足して13になるように直し、途中の10と答えの13を表示します。
+
+```python
+import spell_math
+base = spell_math.double(5)
+answer = base + 3
+print(base)
+print(answer)
+```
+
 ボスの最初の問題では `import spell_math as sm` と `import math` を書き、`print(sm.boost(20, math.isqrt(9)))` で23を出します。最後は2つのモジュールから得た9と8を足して、水の魔法に使います。
 
 ```python

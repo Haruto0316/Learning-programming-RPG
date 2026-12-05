@@ -167,6 +167,7 @@ class View:
         self.click_targets: list[ClickTarget] = []
         self.drawn_context: tuple = ()
         self.editor_buffer: CodeBuffer | None = None
+        self.editor_location: tuple[str, int] | None = None
         self.editor_row = 0
         self.editor_column = 0
         self.font_path = japanese_font()
@@ -815,8 +816,8 @@ class View:
         level = app.game.learning.level
         self.text("書き方・魔法", 203, 115, 27, GOLD)
         self.text("最初から入っているコード（ひな形）", 203, 164, 19, GOLD)
-        starter_help = ("class と def の行を残し、その下の self. で始まる行を書き換えます。" if mission.fields else
-                        "ひな形は、課題を始めやすいように用意した書きかけのコードです。1行目の名前とかっこを残して、その下を自分で書きます。")
+        starter_help = ("class と def の行を残し、self. で始まる行の = の右に値を書きます。" if mission.fields else
+                        "ひな形には書き出しが入っています。def の行を残し、その下の空いているところに処理や答えを書きます。")
         self.paragraph(starter_help, 203, 197, 22, 17)
         self.text("この課題で使う書き方", 203, 309, 19, GOLD)
         self.code_text(mission.writing, 203, 341, 16, TEAL)
@@ -833,7 +834,7 @@ class View:
 
         self.text("王国の復旧で使える書き方", 622, 164, 20, GOLD)
         self.code_text("def / return / # / ( ) / \"文字\" / 数", 622, 202, 16, TEAL if level else MUTED)
-        self.text("名前を付ける・答えを返す・メモを書く", 622, 229, 16, INK)
+        self.text("print(値) で途中の値を画面に出せます。", 622, 229, 16, INK)
         self.code_text("+ - * // %   名前 = 値   min() / max()", 622, 272, 16, TEAL if level >= 2 else MUTED)
         self.text("計算する・値に名前を付ける・小さい方や大きい方を選ぶ", 622, 299, 15)
         if level < 2:
@@ -863,8 +864,8 @@ class View:
             if not editor.message:
                 if app.game.scene == Scene.BUILDER:
                     self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
-                    instruction = ("class と def の行を残し、self. で始まる行の右側を書き換えましょう。"
-                                   if MISSIONS[app.builder.index].fields else "1行目はそのままにして、その下を書き換えましょう。")
+                    instruction = ("self. で始まる行の = の右に値を書きましょう。"
+                                   if MISSIONS[app.builder.index].fields else "def の行を残し、その下の空欄に書きましょう。")
                     self.text(instruction, 493, 483, 17, MUTED)
                     if app.settings.detailed_explanations:
                         self.text("関数に渡す値が引数、return で返す値が戻り値です。", 493, 510, 17, TEAL)
@@ -938,19 +939,35 @@ class View:
             previous_width = width
         return start + column + len(visible)
 
+    def scroll_code(self, code: CodeBuffer, bounds: pygame.Rect, rows: int) -> None:
+        visible_rows = self.follow_editor(code, bounds)
+        last_row = max(0, code.text.count("\n") + 1 - visible_rows)
+        self.editor_row = max(0, min(last_row, self.editor_row + rows))
+
+    def follow_editor(self, code: CodeBuffer, bounds: pygame.Rect, *, composing: bool = False) -> int:
+        visible_rows = (bounds.height - CODE_TOP_INSET) // CODE_ROW_HEIGHT
+        if self.editor_buffer is not code:
+            self.editor_buffer = code
+            self.editor_row = self.editor_column = 0
+            self.editor_location = None
+        location = (code.text, code.caret)
+        if location != self.editor_location or composing:
+            self.editor_location = location
+            caret_line = code.text.count("\n", 0, code.caret)
+            self.editor_row = max(caret_line - visible_rows + 1, min(self.editor_row, caret_line))
+        last_row = max(0, code.text.count("\n") + 1 - visible_rows)
+        self.editor_row = min(self.editor_row, last_row)
+        return visible_rows
+
     def code_area(self, app: "App") -> None:
         editor = app.active_editor
         code = editor.code
         bounds = editor_bounds(app)
-        visible_rows = (bounds.height - CODE_TOP_INSET) // CODE_ROW_HEIGHT
+        visible_rows = self.follow_editor(code, bounds, composing=bool(editor.composition))
         self.panel(bounds, "#101e2b")
-        if self.editor_buffer is not code:
-            self.editor_buffer = code
-            self.editor_row = self.editor_column = 0
         caret_line = code.text.count("\n", 0, code.caret)
         line_start, _ = code.current_line()
         caret_column = code.caret - line_start
-        self.editor_row = max(caret_line - visible_rows + 1, min(self.editor_row, caret_line))
         self.editor_column = min(self.editor_column, caret_column)
         prefix_start = max(self.editor_column, caret_column - CODE_COLUMNS)
         prefix = code.text[line_start + prefix_start:code.caret]

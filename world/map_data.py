@@ -48,6 +48,7 @@ class Guardian:
     trial: str
     position: Position
     enemy: Enemy
+    available_after_clear: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ class World:
                          row.get("guard", ""), row.get("lesson", 0)) for row in data.get("exits", [])),
             data.get("theme", "village"),
             tuple(tuple(position) for position in data.get("campfires", [])),
-            tuple(Guardian(row["trial"], tuple(row["position"]), Enemy(**row["enemy"]))
+            tuple(Guardian(row["trial"], tuple(row["position"]), Enemy(**row["enemy"]), row.get("available_after_clear", False))
                   for row in data.get("guardians", [])),
             tuple(NPC.load(row) for row in data.get("residents", [])),
         )

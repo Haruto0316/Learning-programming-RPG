@@ -369,7 +369,9 @@ class App:
         bounds = editor_bounds(self)
         if event.type == pygame.MOUSEWHEEL:
             point = self.logical_point(pygame.mouse.get_pos())
-            if editor.preview and PREVIEW_AREA.collidepoint(point):
+            if bounds.collidepoint(point):
+                self.view.scroll_code(editor.code, bounds, -event.y * 3)
+            elif editor.preview and PREVIEW_AREA.collidepoint(point):
                 editor.scroll_preview(-event.y * 3)
             elif not editor.preview and OUTPUT_AREA.collidepoint(point):
                 editor.scroll_output(-event.y * 3)

@@ -38,9 +38,14 @@ class Builder:
         self.hint = 0
         self.history_index = -1
         source = self.project.modules[index].draft
+        mission = MISSIONS[index]
         self.editor.code = CodeBuffer(source)
+        if source == mission.starter:
+            first_blank = next((line for line in source.splitlines(keepends=True) if line.endswith(" \n")), None)
+            if first_blank is not None:
+                self.editor.code.seek(source.index(first_blank) + len(first_blank) - 1)
         self.editor.clear_result()
-        if level >= MISSIONS[index].level:
+        if level >= mission.level:
             self.editor.start(load_saved=False)
         else:
             self.editor.message = "対応する章の最初の敵と戦い、チュートリアルを終えましょう。"

@@ -129,6 +129,10 @@ TRIALS = {
                           also=("spell_math.double",), writing_start=("import spell_math as sm", "print(sm.double(□))")),
     "module_math": Trial("math.isqrt", "math の isqrt() で、何を2回掛けると81になるか調べ、答えを表示しよう。", "9",
                          writing_start=("import math", "print(math.isqrt(□))")),
+    "module_debug": Trial("spell_math.double", "ヒントのコードは符号が違います。5を2倍して3を足し、途中の10と答えの13を順に表示しよう。",
+                          "10\n13", also=("variable",),
+                          writing_start=("import spell_math", "base = spell_math.double(5)", "answer = base - 3",
+                                         "print(base)", "print(answer)")),
 }
 
 BOSS_FINALS = {

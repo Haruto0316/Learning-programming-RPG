@@ -154,6 +154,11 @@ def solve_trials(app, *, leave_final=False):
             return
         source = ANSWERS[battle.trial.skill] if battle.guardian_id else (
             FINALS[game.world.id] if final else BOSS_OPENERS[game.world.id])
+        if battle.guardian_id == "echo-library:module_debug":
+            broken = "\n".join(battle.trial.guide)
+            result = evaluate(broken, game.learning.level)
+            assert result.output == "10\n7\n" and not battle.trial.accepts(result, battle.element)
+            source = broken.replace("base - 3", "base + 3")
         if battle.trial.skill == "enemy.element" and not battle.analyzed:
             index = battle.trial_index
             app.editor.start()
@@ -753,8 +758,10 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     assert game.learning.topics["functions"].applied
     assert game.learning.topics["classes"].applied
     assert game.learning.topics["modules"].applied
-    assert len(game.adventure.guardians_defeated) == 39
+    assert len(game.adventure.guardians_defeated) == 40
     assert set(game.unlocked_elements) == set(ELEMENTS)
+    game.adventure.guardians_defeated.remove("echo-library:module_debug")
+    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_debug",)
 
 
 def test_conditions_change_spell_without_exposing_host_objects():
