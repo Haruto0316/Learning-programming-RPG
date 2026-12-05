@@ -72,6 +72,7 @@ class Battle:
     show_hint: bool = False
     analyzed: bool = False
     last_spell_damage: int | None = None
+    spell_output: str = ""
     effects: tuple[str, ...] = ()
     effect_ms: int = 0
 
@@ -340,7 +341,7 @@ class Game:
         return 18 + 6 * int("balm" in self.adventure.skills)
 
     def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0,
-            function_count: int = 1, efficient: bool = False) -> bool:
+            function_count: int = 1, efficient: bool = False, spell_output: str = "") -> bool:
         battle = self.battle
         if self.scene != Scene.BATTLE or battle is None:
             return False
@@ -385,6 +386,7 @@ class Game:
 
         battle.messages = []
         battle.last_spell_damage = None
+        battle.spell_output = spell_output if spells else ""
         if action == Action.ANALYZE:
             self.player.mp -= cost
             battle.analyzed = True

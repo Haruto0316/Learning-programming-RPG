@@ -44,12 +44,16 @@ def result_rows(output: str) -> tuple[str, ...]:
     if not output:
         return ()
     rows = []
-    for line in output.removesuffix("\n").split("\n"):
-        printable = "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii") for char in line)
-        rows.extend(printable[start:start + 17] for start in range(0, len(printable), 17))
-        if not printable:
+    for line in printable_output(output).removesuffix("\n").split("\n"):
+        rows.extend(line[start:start + 17] for start in range(0, len(line), 17))
+        if not line:
             rows.append("")
     return tuple(rows)
+
+
+def printable_output(output: str) -> str:
+    return "".join(char if char == "\n" or char.isprintable() else char.encode("unicode_escape").decode("ascii")
+                   for char in output)
 
 
 class SpellInput:
@@ -319,7 +323,7 @@ class SpellInput:
                 return
             summoned = outcome.spell_level == 7
             if game.act(outcome.spells, summoned=summoned, analysis_cost=analysis_cost,
-                        function_count=outcome.function_count, efficient=outcome.efficient_cast):
+                        function_count=outcome.function_count, efficient=outcome.efficient_cast, spell_output=outcome.output):
                 game.learning.apply_spell(outcome.spell_level)
                 name = outcome.spells[0].name if len(outcome.spells) == 1 else f"連続魔法 {len(outcome.spells)}回"
                 prefix = "召喚獣が援護！\n" if summoned else ""

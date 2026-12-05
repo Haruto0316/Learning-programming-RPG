@@ -9,7 +9,7 @@ from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, PROJECT, App
-from ui.battle_effects import PHASE_MS
+from ui.battle_effects import CAST_OUTPUT_MS, PHASE_MS
 from ui.battle_lesson import Page
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS
 from ui.spell_input import ESTIMATE_DELAY
@@ -170,8 +170,23 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     battle = game.battle
     app.editor.close()
     effects = []
+    shown_output = []
+    result_details = []
     monkeypatch.setattr("ui.view.draw_effect", lambda surface, kind, progress, source, target, scale:
                         effects.append((kind, scale)))
+    draw_output = app.view.attack_output
+    draw_modal = app.view.modal
+
+    def record_output(output, x, y, width):
+        shown_output.append((output, width))
+        draw_output(output, x, y, width)
+
+    def record_modal(title, confirm, **kwargs):
+        result_details.extend(kwargs.get("details", ()))
+        draw_modal(title, confirm, **kwargs)
+
+    monkeypatch.setattr(app.view, "attack_output", record_output)
+    monkeypatch.setattr(app.view, "modal", record_modal)
 
     assert game.act(Action.ATTACK)
     app.frame(0)
@@ -180,22 +195,30 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     assert effects[-1] == ("counter", 1.0)
 
     app.editor.start()
-    app.editor.insert('cast("fire", 14)')
+    app.editor.insert('print("火よ、燃えろ！")')
+    app.editor_key(pygame.K_F5, 0)
+    app.frame(0)
+    assert app.editor.output == "火よ、燃えろ！\n" and not shown_output
+    app.editor.insert('\ncast("fire", 14)')
     app.editor_key(pygame.K_F5, 0)
     app.frame(0)
     assert app.editor.active and effects[-1] == ("fire", 0.36)
-    app.frame(PHASE_MS["fire"] + PHASE_MS["counter"])
+    assert shown_output[-1] == ("火よ、燃えろ！\n", 295)
+    app.frame(CAST_OUTPUT_MS)
     assert game.scene == Scene.BATTLE
+    assert len(shown_output) == 1
 
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)
     assert game.scene == Scene.RESULT and not app.editor.active
     assert battle.effects == ("fire", "defeat")
     assert effects[-1] == ("fire", 1.0)
+    assert shown_output[-1] == ("火よ、燃えろ！\n", 376)
     app.frame(PHASE_MS["fire"])
     assert effects[-1] == ("defeat", 1.0) and not app.view.click_targets
     app.frame(PHASE_MS["defeat"])
     assert any(target.key == pygame.K_RETURN for target in app.view.click_targets)
+    assert "print() の出力" in result_details and "火よ、燃えろ！" in result_details
 
 
 def test_spell_unlock_is_enforced_in_battle(editing_app):

@@ -18,11 +18,11 @@ from editor.buffer import CodeBuffer
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
-from ui.battle_effects import active_effect, draw_effect
+from ui.battle_effects import CAST_OUTPUT_MS, active_effect, draw_effect
 from ui.battle_lesson import Page
 from ui.lesson_preview import STEPS, preview_source
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
-from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, result_rows
+from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, printable_output, result_rows
 from world.map_data import World
 
 if TYPE_CHECKING:
@@ -578,6 +578,19 @@ class View:
                 self.surface.blit(spirit, spirit.get_rect(center=target))
             draw_effect(self.surface, kind, progress, source, target, scale)
 
+    def attack_output_rows(self, output: str, width: int, size: int, limit: int) -> tuple[str, ...]:
+        rows = self.wrapped_lines(printable_output(output).removesuffix("\n"), width, size)
+        if len(rows) > limit:
+            rows = (*rows[:limit - 1], "…")
+        return tuple(row or "（空行）" for row in rows)
+
+    def attack_output(self, output: str, x: int, y: int, width: int) -> None:
+        rows = self.attack_output_rows(output, width - 26, 17, 3)
+        self.panel((x, y, width, 34 + 21 * len(rows)), "#102b37")
+        self.text("print() の出力", x + 13, y + 4, 16, GOLD)
+        for index, row in enumerate(rows):
+            self.text(row, x + 13, y + 27 + index * 21, 17)
+
     def battle(self, app: "App") -> None:
         game = app.game
         battle = game.battle
@@ -611,6 +624,9 @@ class View:
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
         self.combat_art(app, hero_center, enemy_center, 388)
+        effect = active_effect(battle.effects, battle.effect_ms)
+        if battle.spell_output and (effect or game.scene == Scene.BATTLE and battle.effect_ms < CAST_OUTPUT_MS):
+            self.attack_output(battle.spell_output, 450, 145 + offset, 376)
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
@@ -625,7 +641,7 @@ class View:
         self.button((876, 672, 142, 34), "F11 コード図鑑", pygame.K_F11)
         self.button((1026, 672, 142, 34), "F3 過去の解答", pygame.K_F3)
         if game.scene == Scene.RESULT:
-            if active_effect(battle.effects, battle.effect_ms):
+            if effect:
                 self.click_targets.clear()
                 return
             details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
@@ -636,6 +652,9 @@ class View:
             if game.result_unlocks:
                 unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
                 details.extend(("新しい属性を解放しました！", unlocked))
+            if battle.spell_output:
+                details.append("print() の出力")
+                details.extend(self.attack_output_rows(battle.spell_output, 660, 22, 3))
             self.modal(game.result, "フィールドへ", details=tuple(details))
 
     def battle_spell_sidebar(self, app: "App", offset: int) -> None:
@@ -669,9 +688,13 @@ class View:
                 self.code_text(str(index + 1), 139, 478 + offset + index * 16, 13, MUTED)
                 self.code_text(example, 158, 478 + offset + index * 16, 14, TEAL)
             return
-        if active_effect(battle.effects, battle.effect_ms):
-            self.panel((127, 447 + offset, 295, 121), "#102b37")
-            self.combat_art(app, 177, 369, 550 + offset, small=True)
+        effect = active_effect(battle.effects, battle.effect_ms)
+        if effect or (battle.spell_output and battle.effect_ms < CAST_OUTPUT_MS):
+            if effect:
+                self.panel((127, 447 + offset, 295, 121), "#102b37")
+                self.combat_art(app, 177, 369, 550 + offset, small=True)
+            if battle.spell_output:
+                self.attack_output(battle.spell_output, 127, 553 + offset, 295)
             return
         if not battle.analyzed:
             self.text("敵を調べると有利な属性が分かります。", 133, 500 + offset, 16, MUTED)

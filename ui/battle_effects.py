@@ -4,6 +4,8 @@ import math
 
 import pygame
 
+CAST_OUTPUT_MS = 1200
+
 PHASE_MS = {"staff": 220, "fire": 260, "water": 260, "wind": 260,
             "counter": 200, "block": 210, "defeat": 470, "summon": 325}
 COLORS = {
