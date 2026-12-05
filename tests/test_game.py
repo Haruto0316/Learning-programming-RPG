@@ -106,10 +106,10 @@ def test_spell_damage_includes_element_and_caps_at_remaining_hp(game: Game) -> N
     enter_battle(game)
     battle = game.battle
     battle.enemy = replace(battle.enemy, element="wind")
-    assert game.spell_cost(fire(10), function_count=3) == 9
+    assert game.spell_cost(fire(10), function_count=3) == 6
     assert game.act(fire(10), function_count=3)
     assert battle.last_spell_damage == 24
-    assert battle.enemy_hp == 6 and game.player.mp == 16
+    assert battle.enemy_hp == 6 and game.player.mp == 19
     assert game.act(SPARK)
     assert game.scene == Scene.RESULT and battle.last_spell_damage == 6
 

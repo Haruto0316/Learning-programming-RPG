@@ -109,6 +109,7 @@ class Game:
         self.learning = LearningProgress()
         self.adventure = Adventure()
         self.debug_elements = False
+        self.debug_infinite_mp = False
         self.practice_stats: tuple[int, int] | None = None
 
     def new_game(self) -> None:
@@ -357,7 +358,7 @@ class Game:
         if battle.trial is not None and (spells or action == Action.ATTACK):
             battle.messages = ["敵は盾で守られています。コード問題を解きましょう。"]
             return False
-        cost = self.spell_cost(spells, function_count, efficient=efficient) + analysis_cost
+        cost = self.payable_mp(self.spell_cost(spells, function_count, efficient=efficient) + analysis_cost)
         if cost > self.player.mp:
             battle.messages = ["MPが足りない。防御で回復しよう。"]
             return False
@@ -385,7 +386,7 @@ class Game:
         battle.messages = []
         battle.last_spell_damage = None
         if action == Action.ANALYZE:
-            self.player.mp -= analysis_cost
+            self.player.mp -= cost
             battle.analyzed = True
             battle.messages.append("敵の情報を表示しました。")
         elif action == Action.HERB:
@@ -479,9 +480,13 @@ class Game:
         chain = "chain" in self.adventure.skills
         base = sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
         extra = max(0, function_count - 1)
-        divisor = 2**extra
-        cost = (base * 3**extra + divisor - 1) // divisor
+        # 1.15倍を重ねた後で、端数を一度だけ切り上げる。
+        divisor = 20**extra
+        cost = (base * 23**extra + divisor - 1) // divisor
         return max(len(spells), cost - int(efficient))
+
+    def payable_mp(self, cost: int) -> int:
+        return 0 if self.debug_infinite_mp else cost
 
     def use_herb(self) -> str:
         if not self.adventure.herbs:

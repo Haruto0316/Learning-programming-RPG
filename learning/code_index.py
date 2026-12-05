@@ -18,6 +18,7 @@ class Entry:
     result: str
     level: int = 0
     element: str | None = None
+    game_example: str | None = None
 
     def requirement(self, level: int, elements: tuple[str, ...]) -> str:
         if self.element is not None and (level < self.level or self.element not in elements):
@@ -85,9 +86,9 @@ FUNCTIONS = (
     Entry("継承", "Pythonの書き方", "class 新しい名前(元の名前): と書くと、元のメソッドを新しいクラスでも使えます。",
           'class Bird:\n    def call(self):\n        return "星"\nclass StarBird(Bird): pass\nprint(StarBird().call())', "StarBird でも「星」が出ます。", 7),
     Entry("import / as", "Pythonのモジュール", "import で関数などをまとめて読み込みます。as を付けると、短い名前で呼べます。",
-          "import spell_math as sm\nprint(sm.double(6))", "6の2倍の12が出ます。spell_math はゲーム専用です。", 8),
+          "import spell_math as sm\nprint(sm.double(6))", "6の2倍の12が出ます。", 8, game_example="spell_math"),
     Entry("from ... import", "Pythonのモジュール", "モジュールから指定した関数だけを読み込みます。その関数は名前だけで呼べます。",
-          "from spell_math import boost\nprint(boost(4, 7))", "2つの整数を足した11が出ます。", 8),
+          "from spell_math import boost\nprint(boost(4, 7))", "2つの整数を足した11が出ます。", 8, game_example="spell_math"),
     Entry("math.isqrt()", "Python標準ライブラリ", "0以上の整数の平方根を、整数に切り下げて返します。math のうち、この章では isqrt() を使えます。",
           "import math\nprint(math.isqrt(81))", "9を2回掛けると81になるので、9が出ます。", 8),
     Entry("def / return", "Pythonの書き方・王国の復旧", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",

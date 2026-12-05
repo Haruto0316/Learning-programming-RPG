@@ -4,6 +4,7 @@ import pygame
 import pytest
 
 from core.game import MAX_MP, Action, Scene
+from learning.code_index import ENTRIES
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
@@ -393,6 +394,13 @@ def test_preview_browses_saved_source_before_loading(editing_app):
     app.frame(0)
     assert app.editor.preview and not app.editor.preview_rows()
     assert app.editor.code.text == source
+    previous = next(target for target in app.view.click_targets if target.key == pygame.K_F7 and target.modifiers)
+    app.click(previous.rect.center)
+    assert app.editor.slot == 1 and app.editor.preview_offset == 0
+    for slot in (0, app.game.spell_slot_count - 1):
+        app.editor_key(pygame.K_F7, pygame.KMOD_SHIFT)
+        assert app.editor.slot == slot
+    assert app.editor.code.text == source
 
 
 def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing_app):
@@ -662,6 +670,24 @@ def test_code_index_is_available_before_lessons_and_preserves_battle_draft(editi
     assert app.options(Scene.PAUSE)[app.pause_index(Scene.INVENTORY)] == "アイテム一覧"
 
 
+def test_code_index_highlights_game_only_tools_and_examples(editing_app, monkeypatch):
+    app = editing_app
+    app.open_code_index()
+    app.index_section = 0
+    badges = []
+    monkeypatch.setattr(app.view, "index_badge", lambda label, x, y: badges.append(label))
+    entries = [entry.name for entry in ENTRIES[0]]
+    for name, expected in (
+        ("cast()", ["ゲーム専用"]),
+        ("import / as", ["spell_math はゲーム専用"]),
+        ("math.isqrt()", []),
+    ):
+        badges.clear()
+        app.index_entry = entries.index(name)
+        app.frame(0)
+        assert badges == expected
+
+
 @pytest.mark.parametrize("key", [pygame.K_DOWN, pygame.K_s, pygame.K_UP, pygame.K_w])
 @pytest.mark.parametrize("code_index", [False, True])
 def test_vertical_keys_repeat_in_pause_menu_and_code_index(editing_app, key, code_index):
@@ -797,18 +823,18 @@ def test_battle_estimate_matches_actual_power_and_mp(editing_app):
     assert editor.estimate_task is not None
     editor.estimate_task[1].result(timeout=5)
     app.frame(0)
-    assert "消費MP 6" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert "消費MP 5" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
     assert "1行目" in editor.mp_advice(app.game) and "変数" in editor.mp_advice(app.game)
-    assert "MP 6" in app.options(Scene.BATTLE)[1]
+    assert "MP 5" in app.options(Scene.BATTLE)[1]
     editor.code.seek(0)
     editor.code.seek(len(editor.code.text), selecting=True)
     editor.insert('power = int("5")\ncast("fire", power + power)')
     editor.run_spell(app.game)
-    assert "消費MP 5" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
+    assert "消費MP 4" in editor.estimate_label(app.game) and "威力 13" in editor.estimate_label(app.game)
     assert "繰り返していないので MP −1" in editor.mp_advice(app.game)
-    assert "MP 5" in app.options(Scene.BATTLE)[1]
+    assert "MP 4" in app.options(Scene.BATTLE)[1]
     assert app.game.battle.turn == 1
-    app.game.player.mp = 5
+    app.game.player.mp = 4
     app.editor_key(pygame.K_F5, 0)
     assert app.game.player.mp == 0 and app.game.battle.enemy_hp == 17
     assert "最終ダメージ 13" in editor.message

@@ -68,6 +68,7 @@ class ClickTarget:
     rect: pygame.Rect
     key: int
     index: int | None = None
+    modifiers: int = 0
 
 
 def click_context(app: "App") -> tuple:
@@ -266,9 +267,9 @@ class View:
         return next((target for target in reversed(self.click_targets) if target.rect.collidepoint(point)), None)
 
     def button(self, box: tuple[int, int, int, int], label: str, key: int, *,
-               index: int | None = None, primary: bool = False) -> None:
+               index: int | None = None, primary: bool = False, modifiers: int = 0) -> None:
         rect = pygame.Rect(box)
-        self.click_targets.append(ClickTarget(rect, key, index))
+        self.click_targets.append(ClickTarget(rect, key, index, modifiers))
         self.panel(rect, "#254844" if primary else PANEL)
         caption = self.label(label, 17, GOLD if primary else INK)
         self.surface.blit(caption, caption.get_rect(center=rect.center))
@@ -440,7 +441,8 @@ class View:
         if self.map_world_id != game.world.id:
             self.map_surface = self.build_map(game.world)
             self.map_world_id = game.world.id
-        self.heading(game.world.name, f"HP {game.player.hp}/{MAX_HP}    MP {game.player.mp}/{MAX_MP}")
+        mp = "∞" if game.debug_infinite_mp else f"{game.player.mp}/{MAX_MP}"
+        self.heading(game.world.name, f"HP {game.player.hp}/{MAX_HP}    MP {mp}")
         self.objective(app)
         self.surface.blit(self.map_surface, ORIGIN)
 
@@ -530,8 +532,11 @@ class View:
             self.text(f"{app.dialogue_page + 1} / {len(pages)}", 139, 620, 17, MUTED)
         self.button((913, 608, 226, 35), "クリック / Enter 次へ", pygame.K_RETURN, primary=True)
 
-    def bar(self, label: str, value: int, limit: int, x: int, y: int, color: str) -> None:
-        self.text(f"{label}  {value} / {limit}", x, y, 20)
+    def bar(self, label: str, value: int, limit: int, x: int, y: int, color: str, *, unlimited: bool = False) -> None:
+        count = "∞" if unlimited else f"{value} / {limit}"
+        self.text(f"{label}  {count}", x, y, 20)
+        if unlimited:
+            value = limit
         pygame.draw.rect(self.surface, "#293e42", (x, y + 30, 244, 11), border_radius=4)
         if value:
             pygame.draw.rect(self.surface, color, (x, y + 30, 244 * value // limit, 11), border_radius=4)
@@ -593,7 +598,7 @@ class View:
         self.text("見習い魔法使い", 156, 118 + offset, 25)
         enemy_x = 890 if battle.trial else 872
         self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6")
+        self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
         if battle.analyzed:
             self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
@@ -640,7 +645,7 @@ class View:
         self.panel((112, 90 + offset, 326, 579 - offset))
         self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
         self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6")
+        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
         if battle.analyzed:
             self.text(battle.enemy.name, 133, 251 + offset, 22)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
@@ -689,7 +694,7 @@ class View:
         else:
             self.panel((112, 90, 326, 579))
             self.text("保存枠は戦闘と共通", 134, 117, 21, GOLD)
-            for index, detail in enumerate(("F6  選択中の枠に保存", "F7  枠を切り替えて中身を確認", "F8  保存したコードを呼び出す")):
+            for index, detail in enumerate(("F6  選択中の枠に保存", "F7 次の枠 / Shift+F7 前の枠", "F8  保存したコードを呼び出す")):
                 self.text(detail, 134, 161 + index * 38, 17)
             self.text("書きかけのコードも保存できます。", 134, 301, 17, MUTED)
             self.text("詠唱は戦闘で行います。", 134, 330, 17, MUTED)
@@ -728,7 +733,9 @@ class View:
         self.panel(PREVIEW_AREA, "#122531")
         editor = app.active_editor
         self.text(f"保存枠 {editor.slot + 1} のコード", 493, 429, 18, GOLD)
-        self.button((727, 424, 134, 30), "F12 操作ガイド", pygame.K_F12)
+        self.button((672, 424, 101, 30), "← 前の枠", pygame.K_F7, modifiers=pygame.KMOD_SHIFT)
+        self.button((779, 424, 101, 30), "次の枠 →", pygame.K_F7)
+        self.button((886, 424, 111, 30), "F12 ガイド", pygame.K_F12)
         rows = editor.preview_rows()
         if not rows:
             self.text("この枠には保存されたコードがありません。", 493, 466, 18, MUTED)
@@ -736,9 +743,9 @@ class View:
         start = editor.preview_offset
         end = min(start + PREVIEW_LINES, len(rows))
         if len(rows) > PREVIEW_LINES:
-            self.text(f"{start + 1}–{end} / {len(rows)}", 892, 432, 15, MUTED)
             self.button((1003, 425, 63, 29), "PgUp", pygame.K_PAGEUP)
             self.button((1071, 425, 63, 29), "PgDn", pygame.K_PAGEDOWN)
+            self.text(f"{start + 1}–{end} / {len(rows)}", 1052, 589, 14, MUTED)
         for index, (number, line) in enumerate(rows[start:end]):
             y = 461 + index * 22
             self.text(number, 493, y, 16, MUTED)
@@ -1254,7 +1261,15 @@ class View:
         entry = entries[selected]
         self.panel((492, 186, 660, 438), "#101e2b")
         self.code_text(entry.name, 520, 210, 29, ELEMENT_COLORS.get(entry.element, GOLD))
-        self.text(entry.kind, 520, 256, 17, TEAL)
+        before, game_only, after = entry.kind.partition("ゲーム専用")
+        if game_only:
+            self.index_badge(game_only, 520, 251)
+            kind = (before + after.removeprefix("の")).strip()
+            self.text(kind, 618, 256, 17, TEAL)
+        else:
+            self.text(entry.kind, 520, 256, 17, TEAL)
+            if entry.game_example:
+                self.index_badge(f"{entry.game_example} はゲーム専用", 520 + self.font(17).size(entry.kind)[0] + 18, 251)
         requirement = entry.requirement(level, elements)
         if requirement and entry.element is None:
             self.paragraph(requirement, 520, 308, 29, 20)
@@ -1280,6 +1295,11 @@ class View:
             self.paragraph(requirement, 520, result_end + 8, 33, 17, GOLD)
         elif app.index_section == SECTIONS.index("記号"):
             self.text("例で使う関数や書き方は、レッスンで覚えていきます。", 520, 583, 16, MUTED)
+
+    def index_badge(self, label: str, x: int, y: int) -> None:
+        width = self.font(16).size(label)[0] + 20
+        self.panel((x, y, width, 28), "#584426")
+        self.text(label, x + 10, y + 3, 16, GOLD)
 
     def review_overlay(self, app: "App") -> None:
         self.veil()
@@ -1575,7 +1595,7 @@ class View:
             if not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
-            step = 40 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
+            step = 37 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
             self.menu(app.options(scene), app.selection, 112, top, 594, step=step)
             footer = top + len(app.options(scene)) * step + 17
             if scene == Scene.PAUSE:
@@ -1602,7 +1622,10 @@ class View:
                 self.button((112, footer + 31, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
                 self.adventure_status(app)
         if app.notice:
-            if scene == Scene.PAUSE:
+            if scene == Scene.DEVELOPER:
+                self.panel((750, 578, 418, 60), "#162b36")
+                self.paragraph(app.notice, 767, 592, 21, 19, GOLD)
+            elif scene == Scene.PAUSE:
                 self.panel((735, 420, 433, 82), "#162b36")
                 self.paragraph(app.notice, 751, 434, 22, 19, GOLD)
             else:

@@ -317,7 +317,7 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
         assert not app.editor.code.text
         if index == 0:
             assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 20)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 21)
     assert game.player.hp == MAX_HP
     app.editor.insert(ANSWERS["cast"])
     app.editor.shortcut(pygame.K_F5, game)
@@ -465,13 +465,13 @@ def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):
     app.switch(Scene.BATTLE)
     app.editor.start()
     app.editor.insert('print(enemy)\ncast("fire", 14)')
-    game.player.mp = 6
+    game.player.mp = 5
     app.editor.run_spell(game)
-    assert "消費MP 7" in app.editor.estimate_label(game)
+    assert "消費MP 6" in app.editor.estimate_label(game)
     app.editor.shortcut(pygame.K_F5, game)
-    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 6
+    assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 5
     assert game.battle.enemy_hp == 30
-    game.player.mp = 7
+    game.player.mp = 6
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.analyzed and game.battle.turn == 2 and game.player.mp == 0
     assert game.battle.enemy_hp == 12
@@ -675,14 +675,14 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.insert(FINALS["loop-grove"])
     app.editor.shortcut(pygame.K_F5, game)
     assert not app.editor.code.text and game.battle.trial is None
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 12)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 15)
     assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
-    game.player.mp = 7
+    game.player.mp = 5
     app.editor.insert(finish)
     app.editor.shortcut(pygame.K_F5, game)
     assert "MP不足" in app.editor.message
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 7)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 5)
     clear(app, finish, 3)
     assert not game.finished and "第4章" in game.chapter
     walk_to(app, (22, 6))
@@ -1065,6 +1065,10 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
         developer.frame(0)
         click_key(developer, pygame.K_F12)
         assert developer.game.scene == Scene.DEVELOPER
+        developer.selection = next(index for index, label in enumerate(developer.options(Scene.DEVELOPER)) if label.startswith("無限MP"))
+        toggle_index = developer.selection
+        developer.key(pygame.K_RETURN)
+        assert developer.game.debug_infinite_mp
         developer.selection = 2
         developer.key(pygame.K_RETURN)
         assert developer.game.world.id == "frost" and developer.game.scene == Scene.FIELD
@@ -1073,6 +1077,22 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
         developer.key(pygame.K_RETURN)
         assert set(developer.game.unlocked_elements) == set(ELEMENTS)
         assert all(topic.step == COMPLETED_STEP for topic in developer.game.learning.topics.values())
+        developer.key(pygame.K_ESCAPE)
+        assert developer.game.debug_infinite_mp
+        developer.game.battle = Battle(enemy_hp=30)
+        developer.game.player.mp = 0
+        developer.switch(Scene.BATTLE)
+        developer.editor.start()
+        developer.editor.insert('print(enemy)\ncast("fire", 14)')
+        developer.editor.shortcut(pygame.K_F5, developer.game)
+        assert developer.game.player.mp == 0 and developer.game.battle.enemy_hp == 12
+        assert "消費MP 0" in developer.editor.message
+        developer.editor.close()
+        assert developer.game.act(Action.FLEE)
+        developer.key(pygame.K_F12)
+        developer.selection = toggle_index
+        developer.key(pygame.K_RETURN)
+        assert not developer.game.debug_infinite_mp
         developer.key(pygame.K_ESCAPE)
         developer.frame(0)
         developer.save()

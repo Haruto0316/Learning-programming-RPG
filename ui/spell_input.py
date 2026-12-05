@@ -190,12 +190,12 @@ class SpellInput:
         return outcome.spells
 
     def cast_cost(self, game: Game, outcome: Outcome, spells: tuple[Spell, ...]) -> int:
-        return (game.spell_cost(spells, outcome.function_count, efficient=outcome.efficient_cast)
-                + outcome.analysis_cost)
+        return game.payable_mp(game.spell_cost(spells, outcome.function_count, efficient=outcome.efficient_cast)
+                               + outcome.analysis_cost)
 
     def mp_advice(self, game: Game) -> str:
         outcome = self.estimated(game)
-        if outcome is None or outcome.error is not None:
+        if game.debug_infinite_mp or outcome is None or outcome.error is not None:
             return ""
         spells = self.castable_spells(game, outcome)
         if game.spell_cost(spells, outcome.function_count) <= len(spells):
@@ -214,7 +214,7 @@ class SpellInput:
             return f"消費MP {cost}  ／  威力 {power}{warning}"
         if outcome is not None and outcome.error is None:
             if outcome.analyzes_enemy:
-                cost = outcome.analysis_cost
+                cost = game.payable_mp(outcome.analysis_cost)
                 return f"消費MP {cost}  ／  敵を分析" + ("  MP不足" if cost > game.player.mp else "")
             return "消費MP 0  ／  コード問題の判定" if outcome.spells else "消費MP 0  ／  詠唱なし"
         status = ("未入力" if not self.code.text.strip() else "計算中" if outcome is None else "コードを確認")
@@ -240,10 +240,11 @@ class SpellInput:
             self.message = 'print() は表示します。魔法は cast("fire", 14) で使えます。'
         return outcome
 
-    def shortcut(self, key: int, game: Game) -> None:
+    def shortcut(self, key: int, game: Game, *, modifiers: int = 0) -> None:
         self.slot %= game.spell_slot_count
         if key == pygame.K_F7:
-            self.slot = (self.slot + 1) % game.spell_slot_count
+            direction = -1 if modifiers & pygame.KMOD_SHIFT else 1
+            self.slot = (self.slot + direction) % game.spell_slot_count
             self.preview = True
             self.preview_offset = 0
         elif key == pygame.K_F8:
@@ -360,7 +361,7 @@ class SpellInput:
             self.close()
         elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F9):
             if not self.composition:
-                self.shortcut(key, game)
+                self.shortcut(key, game, modifiers=modifiers)
         elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and not self.composition:
             direction = -1 if key == pygame.K_PAGEUP else 1
             if self.preview:

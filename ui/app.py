@@ -596,8 +596,10 @@ class App:
         if scene == Scene.PAUSE:
             return tuple(label for _, label, _ in self.pause_entries())
         if scene == Scene.DEVELOPER:
+            infinite = "オン" if self.game.debug_infinite_mp else "オフ"
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "第3章へ移動", "全属性と構文を解放",
-                    "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "第5章へ移動", "第6章へ移動", "第7章へ移動", "戻る")
+                    "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "第5章へ移動", "第6章へ移動", "第7章へ移動",
+                    f"無限MP  {infinite}", "戻る")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
             products = tuple(f"{ITEMS[item][0]}を買う（{ITEMS[item][1]}G）" for item in self.shop_items())
@@ -672,7 +674,7 @@ class App:
                 self.selection = target.index
 
         if self.active_editor.active:
-            self.editor_key(target.key, 0)
+            self.editor_key(target.key, target.modifiers)
         else:
             self.key(target.key)
 
@@ -1023,6 +1025,9 @@ class App:
                 game.adventure.herbs = min(99, game.adventure.herbs + 5)
                 self.notice = "所持金と薬草を追加しました。"
             case 11:
+                game.debug_infinite_mp = not game.debug_infinite_mp
+                self.notice = "無限MPをオンにしました。" if game.debug_infinite_mp else "無限MPをオフにしました。"
+            case 12:
                 self.close_developer()
                 return
         self.last_checkpoint = None
