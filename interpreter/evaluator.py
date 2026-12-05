@@ -189,7 +189,7 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and "module_call" in self.features:
+        if self.spells and self.features.intersection(("module_call", "assert")):
             level = 8
         elif self.spells and "method" in self.features:
             level = 7
@@ -240,6 +240,12 @@ class Evaluator:
                     self.import_module(statement)
                 case ast.Try():
                     self.try_statement(statement)
+                case ast.Assert(test=test, msg=None):
+                    self.require(8, statement)
+                    if not self.value(test):
+                        fail("AssertionError", statement, "テストに失敗しました。assert の後ろの条件が成り立っていません。",
+                             "print() で実際の値を表示し、予想した値と見比べましょう。")
+                    self.features.add("assert")
                 case ast.Assign(targets=[ast.Attribute(value=receiver, attr=name)], value=expression):
                     instance = self.instance(receiver, name, statement)
                     if name in instance.specification.methods:

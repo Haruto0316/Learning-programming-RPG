@@ -137,6 +137,9 @@ TRIALS = {
                               "12", also=("int",),
                               writing_start=("try:", '    power = int("火")', "except ValueError:",
                                              "    power = □", "print(power)")),
+    "module_test": Trial("assert", "spell_math.double(6) の答えが12か、assert と == で確かめよう。成功したら「テストOK」と表示しよう。",
+                         "テストOK", also=("spell_math.double", "equal"),
+                         writing_start=("import spell_math", "assert spell_math.double(6) == □", 'print("テストOK")')),
 }
 
 BOSS_FINALS = {

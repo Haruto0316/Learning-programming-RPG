@@ -94,6 +94,8 @@ FUNCTIONS = (
     Entry("try / except", "Pythonの書き方", "try: の下で処理を試します。失敗したときは、エラーの名前が合う except の下に移ります。",
           'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\nprint(power)',
           "数に変えられないので12が出ます。0で割ったときは ZeroDivisionError を指定します。", 8),
+    Entry("assert", "Pythonのテスト", "assert の後ろに「成り立ってほしい条件」を書きます。条件が成り立てば、次の行に進みます。",
+          'assert 6 * 2 == 12\nprint("テストOK")', "テストOK と出ます。12を13に変えると、テストに失敗してその行で止まります。", 8),
     Entry("def / return", "Pythonの書き方・王国の復旧", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
     Entry("min() / max()", "Pythonの関数・王国の復旧", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
@@ -139,6 +141,8 @@ ATTACK_EXAMPLES = {
     "math.isqrt()": BattleExample('import math\ncast("fire", math.isqrt(196))', "平方根の14を火の威力に使います。"),
     "try / except": BattleExample('try:\n    power = int("火")\nexcept ValueError:\n    power = 12\ncast("fire", power)',
                                   "数に変えられなければ、代わりに12を火の威力に使います。"),
+    "assert": BattleExample('power = 6 * 2\nassert power == 12\ncast("fire", power)',
+                            "計算した威力が12だと確かめてから、火の魔法を使います。"),
     "継承": BattleExample('class Bird:\n    def strike(self):\n        return 14\nclass StarBird(Bird):\n    pass\ncast("fire", StarBird().strike())', "引き継いだ strike() が返した14を威力に使います。"),
 }
 

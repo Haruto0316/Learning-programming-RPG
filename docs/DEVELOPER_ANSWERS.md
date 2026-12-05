@@ -192,6 +192,14 @@ except ValueError:
 print(power)
 ```
 
+「検算の番人」では、6を2倍すると12になることをテストしてから、成功を表示します。
+
+```python
+import spell_math
+assert spell_math.double(6) == 12
+print("テストOK")
+```
+
 ボスの最初の問題では `import spell_math as sm` と `import math` を書き、`print(sm.boost(20, math.isqrt(9)))` で23を出します。最後は2つのモジュールから得た9と8を足して、水の魔法に使います。
 
 ```python

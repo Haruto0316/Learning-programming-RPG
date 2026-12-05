@@ -58,6 +58,17 @@ def test_try_except_handles_the_named_error_after_chapter_seven_lesson():
     assert limited.error.kind == "実行制限" and limited.output == ""
 
 
+def test_assert_stops_before_later_statements_and_preserves_print_output():
+    source = 'print(6 * 2)\nassert 6 * 2 == 12\ncast("fire", 12)'
+    assert evaluate(source, 7).error.kind == "未習得"
+    passed = execute(source, 8)
+    assert passed.error is None and passed.spell == fire(12) and passed.spell_level == 8
+    assert "assert" in passed.features
+    failed = evaluate(source.replace("== 12", "== 13"), 8)
+    assert failed.error.kind == "AssertionError" and failed.error.line == 2
+    assert failed.output == "12\n" and not failed.spells
+
+
 def test_loop_casts_are_bounded_and_returned_together():
     result = execute('for i in range(3):\n    cast("fire", 10)', 4)
     assert result.spells == (fire(10),) * 3 and result.spell_level == 4

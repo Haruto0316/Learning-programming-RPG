@@ -60,6 +60,7 @@ ANSWERS = {
     "import_alias": "import spell_math as sm\nprint(sm.double(7))",
     "math.isqrt": "import math\nprint(math.isqrt(81))",
     "except.ValueError": 'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\nprint(power)',
+    "assert": 'import spell_math\nassert spell_math.double(6) == 12\nprint("テストOK")',
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -759,10 +760,10 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     assert game.learning.topics["functions"].applied
     assert game.learning.topics["classes"].applied
     assert game.learning.topics["modules"].applied
-    assert len(game.adventure.guardians_defeated) == 41
+    assert len(game.adventure.guardians_defeated) == 42
     assert set(game.unlocked_elements) == set(ELEMENTS)
-    game.adventure.guardians_defeated.remove("echo-library:module_exception")
-    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_exception",)
+    game.adventure.guardians_defeated.remove("echo-library:module_test")
+    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_test",)
 
 
 def test_conditions_change_spell_without_exposing_host_objects():

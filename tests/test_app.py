@@ -5,6 +5,7 @@ import pytest
 
 from core.game import MAX_MP, Action, Scene
 from learning.code_index import ENTRIES
+from learning.battle_trials import TRIALS
 from learning.lessons import EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
@@ -170,12 +171,14 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     battle = game.battle
     app.editor.close()
     effects = []
+    previews = []
     shown_output = []
     result_details = []
     monkeypatch.setattr("ui.view.draw_effect", lambda surface, kind, progress, source, target, scale:
                         effects.append((kind, scale)))
     draw_output = app.view.attack_output
     draw_modal = app.view.modal
+    draw_art = app.view.combat_art
 
     def record_output(output, x, y, width):
         shown_output.append((output, width))
@@ -185,8 +188,25 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
         result_details.extend(kwargs.get("details", ()))
         draw_modal(title, confirm, **kwargs)
 
+    def record_art(app, hero_x, enemy_x, floor, *, small=False):
+        if small:
+            previews.append(floor)
+        draw_art(app, hero_x, enemy_x, floor, small=small)
+
     monkeypatch.setattr(app.view, "attack_output", record_output)
     monkeypatch.setattr(app.view, "modal", record_modal)
+    monkeypatch.setattr(app.view, "combat_art", record_art)
+
+    app.editor.start()
+    app.frame(0)
+    assert previews and not effects
+    battle.trials = (TRIALS["module_test"],)
+    app.editor_key(pygame.K_F1, 0)
+    app.frame(0)
+    assert battle.show_hint and len(previews) == 2 and not effects
+    battle.trials = ()
+    battle.show_hint = False
+    app.editor.close()
 
     assert game.act(Action.ATTACK)
     app.frame(0)
@@ -206,7 +226,7 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     assert shown_output[-1] == ("火よ、燃えろ！\n", 295)
     app.frame(CAST_OUTPUT_MS)
     assert game.scene == Scene.BATTLE
-    assert len(shown_output) == 1
+    assert len(shown_output) == 1 and previews[-1] == previews[0]
 
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5))
     app.frame(0)

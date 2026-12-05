@@ -41,7 +41,7 @@ ELEMENT_TOKENS = {**{label: ELEMENT_COLORS[key] for key, label in ELEMENT_NAMES.
 ELEMENT_PATTERN = re.compile(r"(火|水|風|\bfire\b|\bwater\b|\bwind\b)")
 TILE = 44
 ORIGIN = (112, 90)
-CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str|range|for|in|while|break|continue|try|except)\b|\b\d+(?:\.\d+)?\b)""")
+CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:print|cast|int|float|str|range|for|in|while|break|continue|try|except|assert)\b|\b\d+(?:\.\d+)?\b)""")
 CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
 BATTLE_TRIAL_CODE_AREA = pygame.Rect(478, 221, 667, 185)
@@ -672,42 +672,45 @@ class View:
         else:
             self.analysis_prompt(133, 251 + offset)
         pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
-        self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
-        for index, element in enumerate(game.unlocked_elements):
-            x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
-            self.text(ELEMENT_NAMES[element], x, y, 17, ELEMENT_COLORS[element])
-            self.code_text(element, x + 28, y, 17, ELEMENT_COLORS[element])
-        if battle.trial and not battle.show_hint:
-            self.button((128, 447 + offset, 174, 34), "F1 ヒント", pygame.K_F1)
-            return
-        if battle.trial:
-            self.panel((128, 447 + offset, 294, 166), "#102b37")
-            self.text("書き始めの例", 140, 452 + offset, 17, GOLD)
-            self.button((325, 451 + offset, 89, 23), "F1 閉じる", pygame.K_F1)
+        if battle.trial and battle.show_hint:
+            self.panel((128, 411, 294, 136), "#102b37")
+            self.text("書き始めの例", 140, 414, 17, GOLD)
+            self.button((325, 412, 89, 23), "F1 閉じる", pygame.K_F1)
             for index, example in enumerate(battle.trial.guide):
-                self.code_text(str(index + 1), 139, 478 + offset + index * 16, 13, MUTED)
-                self.code_text(example, 158, 478 + offset + index * 16, 14, TEAL)
-            return
-        effect = active_effect(battle.effects, battle.effect_ms)
-        if effect or (battle.spell_output and battle.effect_ms < CAST_OUTPUT_MS):
-            if effect:
-                self.panel((127, 447 + offset, 295, 121), "#102b37")
-                self.combat_art(app, 177, 369, 550 + offset, small=True)
-            if battle.spell_output:
-                self.attack_output(battle.spell_output, 127, 553 + offset, 295)
-            return
-        if not battle.analyzed:
-            self.text("敵を調べると有利な属性が分かります。", 133, 500 + offset, 16, MUTED)
+                self.code_text(str(index + 1), 139, 435 + index * 14, 12, MUTED)
+                self.code_text(example, 158, 435 + index * 14, 13, TEAL)
         else:
-            strong = COUNTER[battle.element]
-            weak = ADVANTAGE[battle.element]
-            self.element_text(f"有利  {ELEMENT_NAMES[strong]} ×1.5     不利  {ELEMENT_NAMES[weak]} ×0.5", 133, 500 + offset, 16)
-        self.code_text('cast("fire", 14)', 133, 530, 17, TEAL)
-        self.element_text("火の魔法の例", 298, 530, 15, MUTED)
+            self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
+            for index, element in enumerate(game.unlocked_elements):
+                x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
+                self.text(ELEMENT_NAMES[element], x, y, 17, ELEMENT_COLORS[element])
+                self.code_text(element, x + 28, y, 17, ELEMENT_COLORS[element])
+            if battle.trial:
+                self.button((128, 447 + offset, 174, 34), "F1 ヒント", pygame.K_F1)
+
+        top = 551 if battle.trial else 447
+        self.panel((127, top, 295, 103), "#102b37")
+        self.text("戦闘アクション", 216, top + 5, 16, GOLD)
+        self.combat_art(app, 177, 369, top + 95, small=True)
+        if battle.trial:
+            return
+
+        effect = active_effect(battle.effects, battle.effect_ms)
+        if battle.spell_output and (effect or battle.effect_ms < CAST_OUTPUT_MS):
+            self.attack_output(battle.spell_output, 127, 553, 295)
+            return
         if battle.ward:
             self.text("反撃を1回防げます", 133, 554, 16, TEAL)
+        elif not battle.analyzed:
+            self.text("敵を調べると有利な属性が分かります。", 133, 554, 16, MUTED)
+        else:
+            strong = ELEMENT_NAMES[COUNTER[battle.element]]
+            weak = ELEMENT_NAMES[ADVANTAGE[battle.element]]
+            self.element_text(f"有利  {strong} ×1.5     不利  {weak} ×0.5", 133, 554, 16)
+        self.code_text('cast("fire", 14)', 133, 577, 16, TEAL)
+        self.text("火の魔法の例", 298, 577, 15, MUTED)
         for index, message in enumerate(battle.messages):
-            self.text(message, 133, 585 + index * 23, 15)
+            self.text(message, 133, 603 + index * 19, 15)
 
     def spell_editor(self, app: "App", offset: int = 0) -> None:
         editor = app.active_editor
