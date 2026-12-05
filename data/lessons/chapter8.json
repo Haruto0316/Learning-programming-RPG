@@ -1,0 +1,93 @@
+[
+  {
+    "id": "records",
+    "title": "世界の記録",
+    "category": "第8章 · セーブデータ",
+    "goal": "数を記録し、あとから読み戻す",
+    "requirements": "第7章をクリアし、「魔法の統合」に合格する",
+    "prerequisite": "modules",
+    "required_clear": "echo-library",
+    "level": 9,
+    "notes": [
+      "HPなど、ゲームの状態は辞書にまとめられます。",
+      "JSONは、辞書のようなデータを文字にして保存するための書き方です。",
+      "json.dumps() で文字にし、json.loads() で辞書に戻せます。",
+      "このゲームの record は練習用です。実行中の記録を1つ持てます。"
+    ],
+    "sample": "import json\nimport record\nrecord.write(json.dumps({\"hp\": 20}))\nsaved = json.loads(record.read())\nprint(saved[\"hp\"])",
+    "sample_output": "20\n",
+    "references": [
+      {
+        "code": "json.dumps(data)",
+        "description": "辞書をJSONの文字に変えます。"
+      },
+      {
+        "code": "record.write(text)",
+        "description": "文字を練習用の記録に入れます。"
+      },
+      {
+        "code": "record.read()",
+        "description": "実行中に書いた記録を取り出します。"
+      },
+      {
+        "code": "json.loads(text)",
+        "description": "JSONの文字を辞書に戻します。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "辞書を記録できる文字にする関数はどれですか？",
+        "context": "import json\ndata = {\"hp\": 20}\ntext = □",
+        "options": [
+          "json.dumps(data)",
+          "json.loads(data)",
+          "print(data)"
+        ],
+        "answer": 0,
+        "hint": "辞書から文字へ変えるときは dumps() です。"
+      },
+      {
+        "prompt": "記録した文字を取り出すにはどう書きますか？",
+        "context": "import record\ntext = □",
+        "options": [
+          "record.write()",
+          "record.read()",
+          "json.loads()"
+        ],
+        "answer": 1,
+        "hint": "read は「読む」という意味です。"
+      }
+    ],
+    "exam": {
+      "prompt": "HPが18の辞書をJSONの文字にし、記録してから読み戻そう。最後にHPの18を表示しよう。",
+      "context": "import json\nimport record\nrecord.write(json.dumps({\"hp\": □}))\nsaved = json.loads(record.read())\nprint(saved[\"hp\"])",
+      "output": "18\n",
+      "power": null,
+      "required_features": [
+        "json.dumps",
+        "json.loads",
+        "record.write",
+        "record.read",
+        "index"
+      ],
+      "hints": [
+        "辞書は {\"hp\": 18} です。json.dumps() のかっこに書きます。",
+        "読み戻した辞書から saved[\"hp\"] を取って表示します。"
+      ]
+    },
+    "review": {
+      "prompt": "MPが7の辞書を記録し、読み戻したMPを表示しよう。",
+      "output": "7\n",
+      "power": null,
+      "required_features": [
+        "json.dumps",
+        "json.loads",
+        "record.write",
+        "record.read"
+      ],
+      "hints": [
+        "辞書の鍵は mp です。記録した値を saved[\"mp\"] で読みます。"
+      ]
+    }
+  }
+]

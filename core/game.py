@@ -17,8 +17,8 @@ ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
 STARTING_SPELL_SLOTS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library")
-TOWN_AREAS = ("canal-town", "forge-town")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library", "memory-vault")
+TOWN_AREAS = ("canal-town", "forge-town", "crystal-town")
 
 
 class Scene(Enum):
@@ -183,7 +183,13 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第7章クリア。コード図鑑でモジュールの使い方を復習できる"
+            return "第8章クリア。王国の復旧でセーブデータの作り方を練習できる"
+        if "echo-library" in self.adventure.defeated:
+            if self.world.id == "memory-vault":
+                return "記憶の水晶庫のボスを倒す"
+            if self.world.id == "crystal-town":
+                return "街で旅支度をして、東から記憶の水晶庫へ進む"
+            return "反響の書院の東から水晶の街へ進む"
         if "familiar-garden" in self.adventure.defeated:
             return ("反響の書院のボスを倒す" if self.world.id == "echo-library" else
                     "星灯りの庭の東から反響の書院へ進む")
@@ -216,7 +222,9 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第7章クリア"
+            return "第8章クリア"
+        if "echo-library" in self.adventure.defeated:
+            return "第8章・記憶の水晶庫"
         if "familiar-garden" in self.adventure.defeated:
             return "第7章・反響の書院"
         if "wind-tower" in self.adventure.defeated:

@@ -96,6 +96,10 @@ FUNCTIONS = (
           "数に変えられないので12が出ます。0で割ったときは ZeroDivisionError を指定します。", 8),
     Entry("assert", "Pythonのテスト", "assert の後ろに「成り立ってほしい条件」を書きます。条件が成り立てば、次の行に進みます。",
           'assert 6 * 2 == 12\nprint("テストOK")', "テストOK と出ます。12を13に変えると、テストに失敗してその行で止まります。", 8),
+    Entry("json.dumps() / loads()", "Python標準ライブラリ", "dumps() は辞書をJSONの文字に変えます。loads() はその文字を辞書に戻します。",
+          'import json\ntext = json.dumps({"hp": 20})\ndata = json.loads(text)\nprint(data["hp"])', "取り出した HP の20が出ます。", 9),
+    Entry("record.write() / read()", "ゲーム専用の記録", "write() で文字を1つ記録でき、read() で取り出せます。記録は今の実行中だけ使えます。",
+          'import record\nrecord.write("青い水晶")\nprint(record.read())', "青い水晶 が出ます。まだ記録がないときは FileNotFoundError になります。", 9),
     Entry("def / return", "Pythonの書き方・王国の復旧", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
     Entry("min() / max()", "Pythonの関数・王国の復旧", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
@@ -143,6 +147,10 @@ ATTACK_EXAMPLES = {
                                   "数に変えられなければ、代わりに12を火の威力に使います。"),
     "assert": BattleExample('power = 6 * 2\nassert power == 12\ncast("fire", power)',
                             "計算した威力が12だと確かめてから、火の魔法を使います。"),
+    "json.dumps() / loads()": BattleExample('import json\ndata = json.loads(\'{"power": 14}\')\ncast("fire", data["power"])',
+                                            "記録の文字を辞書に戻し、power に入っていた14で詠唱します。"),
+    "record.write() / read()": BattleExample('import record\nrecord.write("14")\ncast("fire", int(record.read()))',
+                                             "記録した文字を読み、数に変えて火の威力にします。"),
     "継承": BattleExample('class Bird:\n    def strike(self):\n        return 14\nclass StarBird(Bird):\n    pass\ncast("fire", StarBird().strike())', "引き継いだ strike() が返した14を威力に使います。"),
 }
 

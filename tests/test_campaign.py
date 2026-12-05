@@ -61,6 +61,7 @@ ANSWERS = {
     "math.isqrt": "import math\nprint(math.isqrt(81))",
     "except.ValueError": 'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\nprint(power)',
     "assert": 'import spell_math\nassert spell_math.double(6) == 12\nprint("テストOK")',
+    "record.read": 'import record\nrecord.write("青い水晶")\nprint(record.read())',
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -72,6 +73,7 @@ BOSS_OPENERS = {
     "familiar-garden": BIRD.format("風") + '\nclass StormBird(Bird):\n    def call(self):\n        return "嵐"'
                        '\nprint(Bird().call())\nprint(StormBird().call())',
     "echo-library": "import spell_math as sm\nimport math\nprint(sm.boost(20, math.isqrt(9)))",
+    "memory-vault": '''import json\nsettings = json.loads('{"hints": 1}')\nif settings["hints"] == 1:\n    print("案内あり")''',
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
@@ -82,6 +84,7 @@ FINALS = {
     "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
     "familiar-garden": 'class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())',
     "echo-library": 'import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))',
+    "memory-vault": 'import json\nimport record\nrecord.write(json.dumps({"power": 18}))\ndata = json.loads(record.read())\ncast("water", data["power"])',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -154,13 +157,18 @@ def solve_trials(app, *, leave_final=False):
         final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
         if final and leave_final:
             return
-        source = ANSWERS[battle.trial.skill] if battle.guardian_id else (
-            FINALS[game.world.id] if final else BOSS_OPENERS[game.world.id])
-        if battle.guardian_id == "echo-library:module_debug":
+        guardian_trial = battle.guardian_id.partition(":")[2]
+        if guardian_trial in {"record_json", "record_corrupt", "record_missing"}:
+            source = "\n".join(battle.trial.guide).replace("□", {"record_json": "16", "record_corrupt": "読み直し",
+                                                                  "record_missing": "記録なし"}[guardian_trial])
+        elif guardian_trial == "module_debug":
             broken = "\n".join(battle.trial.guide)
             result = evaluate(broken, game.learning.level)
             assert result.output == "10\n7\n" and not battle.trial.accepts(result, battle.element)
             source = broken.replace("base - 3", "base + 3")
+        else:
+            source = ANSWERS[battle.trial.skill] if guardian_trial else (
+                FINALS[game.world.id] if final else BOSS_OPENERS[game.world.id])
         if battle.trial.skill == "enemy.element" and not battle.analyzed:
             index = battle.trial_index
             app.editor.start()
@@ -198,6 +206,7 @@ def clear_guardians(app):
                 "functions": 'def power(base, bonus=3):\n    return base + bonus\nprint(power(8))',
                 "classes": FOX + "\nfox = Fox(9)\nprint(fox.power)",
                 "modules": "from spell_math import boost\nprint(boost(11, 6))",
+                "records": 'import json\nimport record\nrecord.write(json.dumps({"hp": 18}))\nsaved = json.loads(record.read())\nprint(saved["hp"])',
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -573,7 +582,7 @@ def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app,
     assert lines[0][1] < lines[-1][1] < 661
 
 
-def test_prologue_to_chapter_seven_and_separate_autosave(app):
+def test_prologue_to_chapter_eight_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -748,12 +757,12 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.enemy_hp == 17
     clear(app, 'cast("water", 24)', 2)
-    assert game.finished and game.chapter == "第7章クリア"
+    assert not game.finished and game.chapter == "第8章・記憶の水晶庫"
 
     app.storage.load(game)
     assert game.world == game.home and not game.won_battle
     app.storage.load(game, automatic=True)
-    assert game.world.id == "echo-library" and game.finished
+    assert game.world.id == "echo-library" and "echo-library" in game.adventure.defeated
     assert game.adventure.charm_equipped and game.adventure.skills == {"focus"}
     assert game.learning.level == 8 and game.learning.topics["branch"].applied and game.learning.topics["loops"].applied
     assert game.learning.topics["collections"].applied
@@ -762,8 +771,27 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     assert game.learning.topics["modules"].applied
     assert len(game.adventure.guardians_defeated) == 42
     assert set(game.unlocked_elements) == set(ELEMENTS)
-    game.adventure.guardians_defeated.remove("echo-library:module_test")
-    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_test",)
+    old_save = json.loads(app.storage.autosave_path.read_bytes())
+    del old_save["learning"]["records"]
+    app.storage.autosave_path.write_text(json.dumps(old_save), encoding="utf-8")
+    app.storage.load(game, automatic=True)
+    assert game.learning.level == 8 and not game.learning.topics["records"].learned
+    walk_to(app, (22, 6))
+    assert game.world.id == "crystal-town" and any(npc.merchant for npc in game.world.people)
+    walk_to(app, (22, 6))
+    assert game.world.id == "memory-vault"
+    clear_guardians(app)
+    assert not game.remaining_guardians and game.learning.level == 9
+    walk_to(app, game.world.encounter)
+    solve_trials(app, leave_final=True)
+    app.editor.start()
+    app.editor.insert(FINALS["memory-vault"])
+    app.editor.shortcut(pygame.K_F5, game)
+    assert game.battle.trial is None and game.battle.enemy_hp < game.battle.enemy.hp
+    clear(app, 'cast("water", 24)', 2)
+    assert game.finished and game.chapter == "第8章クリア" and game.learning.topics["records"].applied
+    app.storage.load(game, automatic=True)
+    assert game.world.id == "memory-vault" and game.finished and len(game.adventure.guardians_defeated) == 46
 
 
 def test_conditions_change_spell_without_exposing_host_objects():
@@ -788,7 +816,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden"))
+    game.adventure.defeated.update(CHAPTER_AREAS[:-1])
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():
@@ -805,7 +833,7 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
         assert "焚火" in app.notice
     game.player.hp = 2
     app.storage.load(game, automatic=True)
-    assert game.world.id == "forge-town" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+    assert game.world.id == "crystal-town" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
 
 
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
@@ -1087,6 +1115,7 @@ def test_developer_menu_uses_a_separate_save(monkeypatch, tmp_path):
         developer.editor.start()
         developer.editor.insert('print(enemy)\ncast("fire", 14)')
         developer.editor.shortcut(pygame.K_F5, developer.game)
+        assert developer.editor.error is None, developer.editor.error
         assert developer.game.player.mp == 0 and developer.game.battle.enemy_hp == 12
         assert "消費MP 0" in developer.editor.message
         developer.editor.close()

@@ -178,6 +178,13 @@
         21,
         6
       ]
+    },
+    {
+      "position": [22, 6],
+      "destination": "crystal-town",
+      "arrival": [2, 6],
+      "guard": "echo-library",
+      "lesson": 8
     }
   ]
 }

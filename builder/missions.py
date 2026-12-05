@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
                   ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"),
-                  ("第6章", "生命の創造"), ("第7章", "魔法の統合"))
+                  ("第6章", "生命の創造"), ("第7章", "魔法の統合"), ("第8章", "世界の記録"))
 COMBAT_INDEX = 1
 SPELL_DAMAGE_INDEX = 13
 
@@ -20,7 +20,7 @@ class Mission:
     starter: str
     hints: tuple[str, ...]
     writing: str
-    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[int | str, ...]], ...] = ()
+    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[int | str, ...] | dict[str, int]], ...] = ()
     fields: tuple[str, ...] = ()
 
     @property
@@ -170,6 +170,17 @@ MISSIONS = (
              "return の後ろに damage(hp, power) を書くと、その答えを返せます。"),
             "from / import / damage() / return",
             (((12, 8), 4), ((5, 20), 0), ((6, -2), 6), ((-1, 0), 0), ((7, 0), 7))),
+    Mission("savegame.py", "冒険の状態を記録する", "pack_save", ("hero", "enemy", "herbs", "mp", "hints"), 9,
+            ("自分と敵のHP、薬草、MP、案内設定を",
+             "それぞれ同じ名前の鍵に入れて、",
+             "保存用の辞書を返しましょう。"),
+            "def pack_save(hero, enemy, herbs, mp, hints):\n    return \n",
+            ('辞書は {"hero": hero} のように、鍵と値を : でつなぎます。',
+             "hero、enemy、herbs、mp、hints の5つを、同じ名前の鍵でまとめます。"),
+            "def / return / {鍵: 値}",
+            (((16, 4, 1, 2, 1), {"hero": 16, "enemy": 4, "herbs": 1, "mp": 2, "hints": 1}),
+             ((20, 12, 2, 5, 0), {"hero": 20, "enemy": 12, "herbs": 2, "mp": 5, "hints": 0}),
+             ((1, 1, 0, 0, 0), {"hero": 1, "enemy": 1, "herbs": 0, "mp": 0, "hints": 0}))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -186,4 +197,6 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "class Spell:\n    def __init__(self, name, power, cost):\n        self.name = name\n        self.power = power\n        self.cost = cost\n",
              "class NPC:\n    def __init__(self, name, line):\n        self.name = name\n        self.line = line\n",
              "class Quest:\n    def __init__(self, title, target):\n        self.title = title\n        self.target = target\n",
-             "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n")
+             "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n",
+             'def pack_save(hero, enemy, herbs, mp, hints):\n'
+             '    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}\n')

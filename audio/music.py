@@ -24,6 +24,7 @@ class Track(Enum):
     TOWER = "tower.wav"
     GARDEN = "garden.wav"
     ECHO = "echo.wav"
+    RECORDS = "records.wav"
     BATTLE = "battle.wav"
     VICTORY = "victory.wav"
     DEFEAT = "defeat.wav"
@@ -50,7 +51,8 @@ def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str
                  Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR, Scene.BUILDER):
         return {"archive": Track.ARCHIVE, "ice": Track.FROST, "grove": Track.GROVE,
                 "canal": Track.CANAL, "workshop": Track.WORKSHOP, "forge": Track.FORGE,
-                "tower": Track.TOWER, "garden": Track.GARDEN, "echo": Track.ECHO}.get(theme, Track.VILLAGE)
+                "tower": Track.TOWER, "garden": Track.GARDEN, "echo": Track.ECHO,
+                "records": Track.RECORDS, "crystal-town": Track.CANAL}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 
 

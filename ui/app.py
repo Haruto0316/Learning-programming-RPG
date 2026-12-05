@@ -92,7 +92,7 @@ class App:
         self.builder = Builder(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json", "chapter4.json", "chapter5.json",
-                                                       "chapter6.json", "chapter7.json")
+                                                       "chapter6.json", "chapter7.json", "chapter8.json")
                         for lesson in load_lessons(lesson_dir / file))
         self.battle_lesson = BattleLesson(lessons, self.storage)
         pygame.key.stop_text_input()
@@ -599,7 +599,7 @@ class App:
             infinite = "オン" if self.game.debug_infinite_mp else "オフ"
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "第3章へ移動", "全属性と構文を解放",
                     "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "第5章へ移動", "第6章へ移動", "第7章へ移動",
-                    f"無限MP  {infinite}", "戻る")
+                    f"無限MP  {infinite}", "第8章へ移動", "戻る")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
             products = tuple(f"{ITEMS[item][0]}を買う（{ITEMS[item][1]}G）" for item in self.shop_items())
@@ -1005,8 +1005,8 @@ class App:
     def developer_action(self) -> None:
         game = self.game
         match self.selection:
-            case 0 | 1 | 2 | 3 | 7 | 8 | 9 | 10:
-                stage = self.selection - 3 if self.selection >= 7 else self.selection
+            case 0 | 1 | 2 | 3 | 7 | 8 | 9 | 10 | 12:
+                stage = 8 if self.selection == 12 else self.selection - 3 if self.selection >= 7 else self.selection
                 game.prepare_developer_stage((game.home.id, *CHAPTER_AREAS)[stage])
                 self.battle_lesson.reset()
                 self.switch(Scene.FIELD)
@@ -1027,7 +1027,7 @@ class App:
             case 11:
                 game.debug_infinite_mp = not game.debug_infinite_mp
                 self.notice = "無限MPをオンにしました。" if game.debug_infinite_mp else "無限MPをオフにしました。"
-            case 12:
+            case 13:
                 self.close_developer()
                 return
         self.last_checkpoint = None

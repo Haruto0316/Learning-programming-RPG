@@ -69,10 +69,13 @@ QUEST = ("class Quest:\n"
          "        self.title = title\n"
          "        self.target = target\n")
 SPELL_DAMAGE = "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n"
+PACK_SAVE = ('def pack_save(hero, enemy, herbs, mp, hints):\n'
+             '    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}\n')
 
 
 def test_builder_validates_full_tree_and_integration():
-    sources = (TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE)
+    sources = (TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE,
+               PACK_SAVE)
     reports = verify(tuple(enumerate(sources)), preview=True)
     assert len(reports) == len(MISSIONS) + 1 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
@@ -83,6 +86,7 @@ def test_builder_validates_full_tree_and_integration():
     assert "火花  スライム HP 4 ／ 残りMP 2" in reports[-1].output
     assert "案内役リネ「森の魔物を倒してね。」" in reports[-1].output
     assert "依頼達成「森の見回り」" in reports[-1].output
+    assert "セーブ・ロード  HP 16 ／ MP 2" in reports[-1].output
     without_call = SPELL_DAMAGE.replace("damage(hp, power)\n", "max(0, hp - max(0, power))\n")
     assert verify(((SPELL_DAMAGE_INDEX, without_call),))[0].error.kind == "関数が呼ばれていません"
     wrong_module = SPELL_DAMAGE.replace("from combat", "from spell")
@@ -156,6 +160,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 12 and not app.active_editor.active
         app.builder.select(SPELL_DAMAGE_INDEX, 7)
         assert app.builder.index == SPELL_DAMAGE_INDEX and not app.active_editor.active
+        app.builder.select(len(MISSIONS) - 1, 8)
+        assert app.builder.index == len(MISSIONS) - 1 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -169,7 +175,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE)
+        sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC,
+                   QUEST, SPELL_DAMAGE, PACK_SAVE)
         for index, source in enumerate(sources):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
@@ -219,6 +226,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("npc.py").decode("utf-8") == NPC
         assert archive.read("quest.py").decode("utf-8") == QUEST
         assert archive.read("spell_damage.py").decode("utf-8") == SPELL_DAMAGE
+        assert archive.read("savegame.py").decode("utf-8") == PACK_SAVE
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n4\n4\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
@@ -230,6 +238,18 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
     assert run.stdout.index("案内役リネ") < run.stdout.index("森でスライム")
     assert "依頼達成「森の見回り」" in run.stdout
     assert "あなた HP 20 / スライム HP 12 / 薬草 1個" in run.stdout
+    saved = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
+                           input="4\n7\n5\n0\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
+    assert "セーブしました。" in saved.stdout
+    save_path = extracted / "save.json"
+    assert json.loads(save_path.read_text(encoding="utf-8")) == {"hero": 16, "enemy": 4, "herbs": 2, "mp": 2, "hints": 0}
+    loaded = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
+                            input="6\n0\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
+    assert "ロードしました。" in loaded.stdout and "あなた HP 16 / スライム HP 4" in loaded.stdout
+    save_path.write_text('{"hero": -1}', encoding="utf-8")
+    corrupt = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
+                             input="6\n0\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
+    assert "現在の状態で続けます。" in corrupt.stdout
     subprocess.run([sys.executable, "-m", "unittest"], cwd=extracted,
                    capture_output=True, timeout=15, check=True)
     subprocess.run([sys.executable, "build.py"], cwd=extracted, capture_output=True, timeout=15, check=True)

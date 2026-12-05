@@ -196,6 +196,7 @@ class View:
             "tower": pygame.transform.scale_by(sprite(WIND_BIRD, "#b3a5e1"), 12),
             "garden": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 12),
             "echo": pygame.transform.scale_by(sprite(CRYSTAL, "#8cc9cf"), 12),
+            "records": pygame.transform.scale_by(sprite(CRYSTAL, "#acbaff"), 13),
         }
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
@@ -373,6 +374,8 @@ class View:
             "canal": ("#405a60", "#4c6567"), "forge": ("#624838", "#705441"), "tower": ("#424263", "#494966"),
             "garden": ("#254944", "#28514a"),
             "echo": ("#263b50", "#30475e"),
+            "records": ("#31294a", "#3b3156"),
+            "crystal-town": ("#446266", "#4e7174"),
         }
         barriers = {
             "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
@@ -383,6 +386,8 @@ class View:
             "forge": ("#442e2d", "#93624b", "#dda875"), "tower": ("#282641", "#69628c", "#a6a2c8"),
             "garden": ("#293c37", "#526b53", "#d0aa69"),
             "echo": ("#232c41", "#52627f", "#98cbce"),
+            "records": ("#261e3c", "#63568c", "#c4aff2"),
+            "crystal-town": ("#345259", "#687f82", "#a5e4df"),
         }
         grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
         base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
@@ -406,12 +411,12 @@ class View:
                         for rivet in (8, 35):
                             pygame.draw.circle(board, ridge, (left + rivet, top + 25), 2)
                 elif char == "~":
-                    water = "#5284a0" if world.theme == "ice" else "#235970" if world.theme == "canal" else "#315f74"
+                    water = {"ice": "#5284a0", "canal": "#235970", "records": "#42487c"}.get(world.theme, "#315f74")
                     pygame.draw.rect(board, water, (left, top, TILE, TILE))
                     pygame.draw.line(board, "#8abac2", (left + 5, top + 14), (left + 27, top + 14), 2)
                     pygame.draw.line(board, "#8abac2", (left + 19, top + 30), (left + 39, top + 30), 2)
                 elif char in ("H", "M"):
-                    roof = "#588b96" if world.theme == "canal" else "#aa6652"
+                    roof = {"canal": "#588b96", "crystal-town": "#8290ba"}.get(world.theme, "#aa6652")
                     pygame.draw.rect(board, base, (left, top, TILE, TILE))
                     pygame.draw.rect(board, GOLD if char == "M" else roof, (left + 2, top + 1, 40, 22), border_radius=4)
                     pygame.draw.rect(board, wall, (left + 3, top + 25, 38, 15))
@@ -426,6 +431,9 @@ class View:
                     pygame.draw.line(board, "#bdae73", (star_x, star_y - 4), (star_x, star_y + 4))
                 elif world.theme == "tower":
                     pygame.draw.line(board, "#6e6b8e", (left + 5, top + 35), (left + 38, top + 6), 1)
+                elif world.theme == "records":
+                    pygame.draw.polygon(board, "#655681", [(left + 22, top + 12), (left + 31, top + 22),
+                                                            (left + 22, top + 32), (left + 13, top + 22)], width=1)
                 elif world.theme in ("archive", "echo", "workshop", "canal", "forge"):
                     pygame.draw.line(board, base, (left, top + TILE - 1), (left + TILE - 1, top + TILE - 1))
                     pygame.draw.line(board, base, (left + TILE - 1, top), (left + TILE - 1, top + TILE - 1))
@@ -1623,7 +1631,7 @@ class View:
             if not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
-            step = 37 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
+            step = 34 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
             self.menu(app.options(scene), app.selection, 112, top, 594, step=step)
             footer = top + len(app.options(scene)) * step + 17
             if scene == Scene.PAUSE:

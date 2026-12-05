@@ -69,6 +69,18 @@ def test_assert_stops_before_later_statements_and_preserves_print_output():
     assert failed.output == "12\n" and not failed.spells
 
 
+def test_json_and_virtual_records_are_unlocked_and_isolated_per_run():
+    source = 'import json\nimport record\nrecord.write(json.dumps({"hp": 18}))\nprint(json.loads(record.read())["hp"])'
+    assert evaluate(source, 8).error.kind == "未習得"
+    result = execute(source, 9)
+    assert result.error is None and result.output == "18\n"
+    assert {"json.dumps", "json.loads", "record.read", "record.write"}.issubset(result.features)
+    missing = evaluate("import record\nrecord.read()", 9)
+    assert missing.error.kind == "FileNotFoundError"
+    corrupt = evaluate('import json\ntry:\n    json.loads("壊れた記録")\nexcept ValueError:\n    print("続行")', 9)
+    assert corrupt.error is None and corrupt.output == "続行\n"
+
+
 def test_loop_casts_are_bounded_and_returned_together():
     result = execute('for i in range(3):\n    cast("fire", 10)', 4)
     assert result.spells == (fire(10),) * 3 and result.spell_level == 4

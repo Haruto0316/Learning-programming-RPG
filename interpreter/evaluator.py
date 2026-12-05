@@ -1,6 +1,7 @@
 """戦闘と練習用の許可リスト式 AST 評価器。"""
 
 import ast
+import json
 import math
 import operator
 import time
@@ -20,12 +21,15 @@ TIME_LIMIT = 0.1
 LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
-LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造", "生命の創造", "魔法の統合")
+LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造",
+                 "生命の創造", "魔法の統合", "世界の記録")
 COLLECTION_LIMIT = 16
 LESSON_MODULES = {
     "spell_math": {"boost": (2, operator.add), "double": (1, lambda number: number * 2)},
     "math": {"isqrt": (1, math.isqrt)},
 }
+RECORD_MODULES = {"json": {"dumps", "loads"}, "record": {"write", "read"}}
+MODULE_MEMBERS = LESSON_MODULES | RECORD_MODULES
 CALL_DEPTH_LIMIT = 8
 BINARY_OPS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -159,6 +163,7 @@ class Evaluator:
         self.variable_power = False
         self.features: set[str] = set()
         self.called_functions: set[tuple[str, str | int]] = set()
+        self.record_text: str | None = None
         self.calculations: set[tuple[str, tuple[str, ...]]] = set()
         self.repeated_calculation_line: int | None = None
         self.steps = 0
@@ -189,7 +194,9 @@ class Evaluator:
         tree = ast.parse(source, mode="exec")
         self.validate_tree(tree)
         self.statements(tree.body)
-        if self.spells and self.features.intersection(("module_call", "assert")):
+        if self.spells and any(feature.startswith(("json.", "record.")) for feature in self.features):
+            level = 9
+        elif self.spells and self.features.intersection(("module_call", "assert")):
             level = 8
         elif self.spells and "method" in self.features:
             level = 7
@@ -292,9 +299,11 @@ class Evaluator:
             fail("使用不可", node, "このゲームでは try と except を1つずつ書きます。", "例は except ValueError: です。")
         handler = node.handlers[0]
         if (handler.name is not None or not isinstance(handler.type, ast.Name)
-                or handler.type.id not in ("ValueError", "ZeroDivisionError")):
-            fail("使用不可", handler, "except の後ろに ValueError か ZeroDivisionError を書きます。", "数への変換なら ValueError、0で割ったときは ZeroDivisionError です。")
+                or handler.type.id not in ("ValueError", "ZeroDivisionError", "FileNotFoundError")):
+            fail("使用不可", handler, "except の後ろに、この章までに学んだエラー名を書きます。", "数への変換なら ValueError、0で割ったときは ZeroDivisionError です。")
         kind = handler.type.id
+        if kind == "FileNotFoundError":
+            self.require(9, handler)
         self.features.add("try")
         try:
             self.statements(node.body)
@@ -308,20 +317,20 @@ class Evaluator:
         if self.call_depth or self.loop_depth:
             self.unsupported(node)
         if isinstance(node, ast.ImportFrom):
-            if node.level or node.module not in LESSON_MODULES:
+            if node.level or node.module not in MODULE_MEMBERS:
                 self.unsupported(node)
-            if any(alias.name not in LESSON_MODULES[node.module] for alias in node.names):
+            if any(alias.name not in MODULE_MEMBERS[node.module] for alias in node.names):
                 fail("ImportError", node, "指定した関数はこのモジュールにありません。", "コード図鑑にある名前を確認しましょう。")
-            self.require(8, node)
+            self.require(9 if node.module in RECORD_MODULES else 8, node)
             for alias in node.names:
                 name = alias.asname or alias.name
                 self.bind_import(name, node)
                 self.imported_functions[name] = (node.module, alias.name)
             self.features.add("from_import")
         else:
-            if any(alias.name not in LESSON_MODULES for alias in node.names):
+            if any(alias.name not in MODULE_MEMBERS for alias in node.names):
                 self.unsupported(node)
-            self.require(8, node)
+            self.require(9 if any(alias.name in RECORD_MODULES for alias in node.names) else 8, node)
             for alias in node.names:
                 name = alias.asname or alias.name
                 self.bind_import(name, node)
@@ -342,10 +351,11 @@ class Evaluator:
         return name not in self.local_names and name not in self.values and name not in self.global_values
 
     def call_module(self, module: str, name: str, args: list[ast.expr], node: ast.AST) -> Value:
-        allowed = LESSON_MODULES[module].get(name)
-        if allowed is None:
+        if name not in MODULE_MEMBERS[module]:
             fail("AttributeError", node, "指定した関数はこのモジュールにありません。", "コード図鑑にある名前を使いましょう。")
-        arity, calculate = allowed
+        if module in RECORD_MODULES:
+            return self.call_record_module(module, name, args, node)
+        arity, calculate = LESSON_MODULES[module][name]
         values = [self.value(arg) for arg in args]
         if len(values) != arity or any(type(value) is not int for value in values):
             fail("TypeError", node, "関数に渡す整数の個数を確認しましょう。", f"{name}() には整数を{arity}個渡します。")
@@ -357,6 +367,38 @@ class Evaluator:
         self.features.update(("module_call", f"{module}.{name}"))
         self.record_calculation(node, f"{module}.{name}", *values)
         return self.checked(result, node)
+
+    def call_record_module(self, module: str, name: str, args: list[ast.expr], node: ast.AST) -> Value:
+        count = 0 if (module, name) == ("record", "read") else 1
+        if len(args) != count:
+            fail("TypeError", node, f"{module}.{name}() に渡す値は{count}個です。", "かっこの中に書く値の数を確認しましょう。")
+        value = self.value(args[0]) if args else None
+        self.called_functions.add((module, name))
+        self.features.update(("module_call", f"{module}.{name}"))
+        if module == "record":
+            if name == "read":
+                if self.record_text is None:
+                    fail("FileNotFoundError", node, "まだ記録がありません。", "先に record.write() で記録するか、except FileNotFoundError を使います。")
+                return self.record_text
+            if not isinstance(value, str):
+                fail("TypeError", node, "record.write() には文字列を渡します。", "辞書を保存するときは json.dumps() で文字列に変えましょう。")
+            self.record_text = value
+            return None
+        if name == "loads":
+            if not isinstance(value, str):
+                fail("TypeError", node, "json.loads() にはJSONの文字列を渡します。", "記録の文字列を読み込んでから変換しましょう。")
+            try:
+                value = json.loads(value)
+            except ValueError:
+                fail("ValueError", node, "JSONの形が壊れていて読めません。", "引用符やかっこを確認するか、except ValueError で読み込めないときの処理を書きましょう。")
+        if not isinstance(value, dict) or any(type(key) is not str or type(item) not in (int, float, str, bool, type(None))
+                                              for key, item in value.items()):
+            fail("ValueError", node, "この章では、文字列の鍵と文字や数などを持つ辞書を扱います。", '例は {"hp": 20} です。')
+        self.check_collection_size(len(value), node)
+        for key, item in value.items():
+            self.checked(key, node)
+            self.checked(item, node)
+        return self.checked(json.dumps(value, ensure_ascii=False), node) if name == "dumps" else value
 
     def define_function(self, node: ast.FunctionDef) -> None:
         self.require(6, node)

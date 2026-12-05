@@ -211,6 +211,16 @@ def echo_library() -> Score:
     return score
 
 
+def memory_vault() -> Score:
+    score = Score(90, 24, 0.47)
+    for bar, root in enumerate((50, 53, 57, 55, 53, 48)):
+        start = bar * 4
+        score.add(start, root - 12, 3.4, "pad", 0.17)
+        score.phrase(start, ((0.5, root + 12, 0.7), (1.5, root + 19, 0.5), (3, root + 16, 0.75)), "glass", 0.19)
+        score.add(start + 2, root + 7, 1.2, "harp", 0.14)
+    return score
+
+
 def ending(won: bool) -> Score:
     score = Score(96, 5, 0.58 if won else 0.45, loop=False)
     if won:
@@ -293,7 +303,7 @@ if __name__ == "__main__":
         "title": title(), "village": village(), "battle": battle(),
         "victory": ending(True), "defeat": ending(False),
         "archive": dungeon(False), "frost": dungeon(True), "grove": grove(), "tower": tower(), "garden": garden(),
-        "echo": echo_library(),
+        "echo": echo_library(), "records": memory_vault(),
         **{place: district(place) for place in ("canal", "workshop", "forge")},
     }
     for name, score in scores.items():

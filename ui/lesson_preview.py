@@ -60,6 +60,13 @@ STEPS = {
         PreviewStep(2, "モジュール名の後ろに点を付け、double() を呼びます。6が12になります。"),
         PreviewStep(3, "power に覚えた12を画面に表示します。", 1),
     ),
+    "records": (
+        PreviewStep(1, "辞書とJSONの文字を行き来できる json を用意します。"),
+        PreviewStep(2, "練習用の記録を使うために record を読み込みます。"),
+        PreviewStep(3, "HP20を辞書に入れ、JSONの文字に変えて記録します。"),
+        PreviewStep(4, "記録した文字を取り出し、辞書に戻します。"),
+        PreviewStep(5, "鍵 hp の値20を取り出して画面に出します。", 1),
+    ),
 }
 
 

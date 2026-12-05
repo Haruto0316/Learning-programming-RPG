@@ -209,6 +209,21 @@ power = math.isqrt(81) + spell_math.double(4)
 cast("water", power)
 ```
 
+### 第8章「世界の記録」の実践試験・ボス
+
+実践試験ではHPの18を文字に変えて記録し、辞書として読み戻します。
+
+```python
+import json
+import record
+text = json.dumps({"hp": 18})
+record.write(text)
+data = json.loads(record.read())
+print(data["hp"])
+```
+
+ボスの最初の問題では `json.loads('{"hints": 1}')` で辞書を作り、`hints` が1なら「案内あり」を表示します。最後は同じ記録の流れで `{"power": 18}` を保存し、読み戻した `data["power"]` を水の魔法に渡します。
+
 ## RPG制作
 
 ### 課題1 `presentation.py`
@@ -372,4 +387,11 @@ from combat import damage
 
 def spell_damage(hp, power):
     return damage(hp, power)
+```
+
+### 課題15 `savegame.py`
+
+```python
+def pack_save(hero, enemy, herbs, mp, hints):
+    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}
 ```

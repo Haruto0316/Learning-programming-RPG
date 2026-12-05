@@ -140,6 +140,20 @@ TRIALS = {
     "module_test": Trial("assert", "spell_math.double(6) の答えが12か、assert と == で確かめよう。成功したら「テストOK」と表示しよう。",
                          "テストOK", also=("spell_math.double", "equal"),
                          writing_start=("import spell_math", "assert spell_math.double(6) == □", 'print("テストOK")')),
+    "record_json": Trial("json.loads", "鍵 hp に16を入れた辞書をJSONに変え、辞書に戻してHPを表示しよう。",
+                          "16", also=("json.dumps", "index"),
+                          writing_start=("import json", 'text = json.dumps({"hp": □})',
+                                         "data = json.loads(text)", 'print(data["hp"])')),
+    "record_slot": Trial("record.read", "「青い水晶」という文字を記録してから、取り出して表示しよう。",
+                          "青い水晶", also=("record.write",),
+                          writing_start=("import record", 'record.write("□")', "print(record.read())")),
+    "record_corrupt": Trial("json.loads", 'try の中で json.loads("壊れた記録") を実行し、失敗したら except ValueError で「読み直し」と表示しよう。',
+                             "読み直し", also=("except.ValueError",),
+                             writing_start=("import json", "try:", '    json.loads("壊れた記録")',
+                                            "except ValueError:", '    print("□")')),
+    "record_missing": Trial("record.read", "まだ記録していない状態で読み、except FileNotFoundError で「記録なし」と表示しよう。",
+                             "記録なし", also=("except.FileNotFoundError",),
+                             writing_start=("import record", "try:", "    record.read()", "except FileNotFoundError:", '    print("□")')),
 }
 
 BOSS_FINALS = {
@@ -166,6 +180,10 @@ BOSS_FINALS = {
                           spell_power=17, spell_elements=("water",), also=("math.isqrt", "spell_math.double"),
                           writing_start=("import math", "import spell_math", "root = math.isqrt(□)", "extra = spell_math.double(□)", "power = root + extra",
                                          'cast("water", power)')),
+    "memory-vault": Trial("json.loads", "威力18を鍵 power に入れてJSONで記録しよう。読み戻した威力で水（water）の魔法を使おう。",
+                           spell_power=18, spell_elements=("water",), also=("json.dumps", "record.write", "record.read", "index"),
+                           writing_start=("import json", "import record", 'text = json.dumps({"power": □})',
+                                          "record.write(text)", "data = json.loads(record.read())", 'cast("water", data["power"])')),
 }
 
 BOSS_TRIALS = {
@@ -186,5 +204,9 @@ BOSS_TRIALS = {
     "echo-library": (Trial("import_alias", "spell_math を sm として使い、20と9の平方根を boost() に渡して答えを表示しよう。",
                             "23", also=("spell_math.boost", "math.isqrt"),
                             writing_start=("import spell_math as sm", "import math", "root = math.isqrt(□)", "print(sm.boost(□, root))")),),
+    "memory-vault": (Trial("json.loads", 'JSONの {"hints": 1} を辞書に戻し、鍵 hints の値が1なら「案内あり」と表示しよう。',
+                             "案内あり", also=("if", "index"),
+                             writing_start=("import json", """settings = json.loads('{"hints": 1}')""",
+                                            'if settings["hints"] == □:', '    print("□")')),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}

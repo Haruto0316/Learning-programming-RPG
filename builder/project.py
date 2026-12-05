@@ -26,6 +26,7 @@ from spell import Spell
 from npc import NPC
 from quest import Quest
 from spell_damage import spell_damage
+from savegame import pack_save
 from runtime import play
 
 
@@ -61,7 +62,8 @@ def make_quest(title, target):
 
 if __name__ == "__main__":
     play(title, damage, battle_result, experience, item_count, heal, level_for,
-         make_enemy, make_player, make_item, make_spell, make_npc, make_quest, spell_damage=spell_damage)
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest,
+         spell_damage=spell_damage, pack_save=pack_save)
 """
 
 
@@ -149,6 +151,8 @@ class Projects:
             archive.writestr("test_game.py", export_tests())
             archive.writestr("README.md", "# 自作テキストRPG\n\nPython 3.12以上で動きます。\n"
                              "\n展開したフォルダーで `python main.py` を実行します。\n"
+                             "\n戦闘中に 5 でセーブ、6 でロード、7 で案内表示を切り替えます。"
+                             "セーブは実行したフォルダーの `save.json` に保存します。\n"
                              "\n`python -m unittest` でテストを実行できます。\n"
                              "\n`python build.py` で配布用のPythonアプリを作れます。"
                              "起動は `python my-rpg.pyz` です。\n")
@@ -176,7 +180,8 @@ if __name__ == "__main__":
 
 
 def export_tests() -> str:
-    return f"""import unittest
+    return f"""import json
+import unittest
 
 from combat import damage
 from enemy import Enemy
@@ -187,10 +192,11 @@ from outcome import battle_result
 from presentation import title
 from recovery import heal
 from spell_damage import spell_damage
+from savegame import pack_save
 from main import make_enemy, make_item, make_npc, make_player, make_quest, make_spell
 from runtime import (
     ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERO_HP, HERO_NAME, HERO_ATTACK,
-    HERO_MP, advance, cast_spell, quest_intro, use_herb, victory_lines,
+    HERO_MP, advance, cast_spell, decode_save, quest_intro, use_herb, victory_lines,
 )
 
 
@@ -198,6 +204,13 @@ class GameTests(unittest.TestCase):
     def test_title(self):
         self.assertTrue(title().strip())
         self.assertLessEqual(len(title()), 24)
+
+    def test_save(self):
+        state = (16, 4, 1, 2, 0)
+        text = json.dumps(pack_save(*state))
+        self.assertEqual(decode_save(text, HERO_HP, ENEMY_HP, 2), state)
+        with self.assertRaises(ValueError):
+            decode_save('{{"hero": -1}}', HERO_HP, ENEMY_HP, 2)
 
     def test_rules(self):
         for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
