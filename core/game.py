@@ -480,9 +480,9 @@ class Game:
         chain = "chain" in self.adventure.skills
         base = sum(max(1, spell.mp - reduction - int(chain and index > 0)) for index, spell in enumerate(spells))
         extra = max(0, function_count - 1)
-        # 1.15倍を重ねた後で、端数を一度だけ切り上げる。
-        divisor = 20**extra
-        cost = (base * 23**extra + divisor - 1) // divisor
+        # 1.25倍を重ねた後で、端数を一度だけ切り上げる。
+        divisor = 4**extra
+        cost = (base * 5**extra + divisor - 1) // divisor
         return max(len(spells), cost - int(efficient))
 
     def payable_mp(self, cost: int) -> int:

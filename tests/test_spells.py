@@ -41,6 +41,23 @@ def test_spell_efficiency_counts_repeated_calculations_only_on_executed_paths():
     assert branch.efficient_cast and branch.spell == fire(4)
 
 
+def test_try_except_handles_the_named_error_after_chapter_seven_lesson():
+    source = 'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\ncast("fire", power)'
+    assert evaluate(source, 7).error.kind == "未習得"
+    handled = execute(source, 8)
+    assert handled.error is None and handled.spell == fire(12) and handled.function_count == 2
+    assert "except.ValueError" in handled.features
+    ordinary = evaluate(source.replace('"火"', '"9"'), 8)
+    assert ordinary.spell == fire(9) and "except.ValueError" not in ordinary.features
+    wrong_handler = evaluate(source.replace("ValueError", "ZeroDivisionError"), 8)
+    assert wrong_handler.error.kind == "ValueError" and not wrong_handler.spells
+
+    division = evaluate("try:\n    print(6 // 0)\nexcept ZeroDivisionError:\n    print(4)", 8)
+    assert division.error is None and division.output == "4\n"
+    limited = evaluate("try:\n    while True:\n        pass\nexcept ValueError:\n    print(0)", 8)
+    assert limited.error.kind == "実行制限" and limited.output == ""
+
+
 def test_loop_casts_are_bounded_and_returned_together():
     result = execute('for i in range(3):\n    cast("fire", 10)', 4)
     assert result.spells == (fire(10),) * 3 and result.spell_level == 4

@@ -91,6 +91,9 @@ FUNCTIONS = (
           "from spell_math import boost\nprint(boost(4, 7))", "2つの整数を足した11が出ます。", 8, game_example="spell_math"),
     Entry("math.isqrt()", "Python標準ライブラリ", "0以上の整数の平方根を、整数に切り下げて返します。math のうち、この章では isqrt() を使えます。",
           "import math\nprint(math.isqrt(81))", "9を2回掛けると81になるので、9が出ます。", 8),
+    Entry("try / except", "Pythonの書き方", "try: の下で処理を試します。失敗したときは、エラーの名前が合う except の下に移ります。",
+          'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\nprint(power)',
+          "数に変えられないので12が出ます。0で割ったときは ZeroDivisionError を指定します。", 8),
     Entry("def / return", "Pythonの書き方・王国の復旧", "def で命令に名前を付け、return の後ろに呼び出し元へ渡す答えを書きます。",
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
     Entry("min() / max()", "Pythonの関数・王国の復旧", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
@@ -134,6 +137,8 @@ ATTACK_EXAMPLES = {
     "import / as": BattleExample('import spell_math as sm\ncast("fire", sm.double(7))', "別名 sm で呼んだ double() が返す14を火の威力に使います。"),
     "from ... import": BattleExample('from spell_math import boost\ncast("fire", boost(9, 5))', "読み込んだ boost() が返す14を火の威力に使います。"),
     "math.isqrt()": BattleExample('import math\ncast("fire", math.isqrt(196))', "平方根の14を火の威力に使います。"),
+    "try / except": BattleExample('try:\n    power = int("火")\nexcept ValueError:\n    power = 12\ncast("fire", power)',
+                                  "数に変えられなければ、代わりに12を火の威力に使います。"),
     "継承": BattleExample('class Bird:\n    def strike(self):\n        return 14\nclass StarBird(Bird):\n    pass\ncast("fire", StarBird().strike())', "引き継いだ strike() が返した14を威力に使います。"),
 }
 

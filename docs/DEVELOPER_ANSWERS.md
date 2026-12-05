@@ -182,6 +182,16 @@ print(base)
 print(answer)
 ```
 
+「変換の番人」では、数に変えられなかったときだけ代わりに12を使います。
+
+```python
+try:
+    power = int("火")
+except ValueError:
+    power = 12
+print(power)
+```
+
 ボスの最初の問題では `import spell_math as sm` と `import math` を書き、`print(sm.boost(20, math.isqrt(9)))` で23を出します。最後は2つのモジュールから得た9と8を足して、水の魔法に使います。
 
 ```python

@@ -238,6 +238,8 @@ class Evaluator:
                     self.define_class(statement)
                 case ast.Import() | ast.ImportFrom():
                     self.import_module(statement)
+                case ast.Try():
+                    self.try_statement(statement)
                 case ast.Assign(targets=[ast.Attribute(value=receiver, attr=name)], value=expression):
                     instance = self.instance(receiver, name, statement)
                     if name in instance.specification.methods:
@@ -277,6 +279,24 @@ class Evaluator:
                     continue
                 case _:
                     self.unsupported(statement)
+
+    def try_statement(self, node: ast.Try) -> None:
+        self.require(8, node)
+        if len(node.handlers) != 1 or node.orelse or node.finalbody:
+            fail("使用不可", node, "このゲームでは try と except を1つずつ書きます。", "例は except ValueError: です。")
+        handler = node.handlers[0]
+        if (handler.name is not None or not isinstance(handler.type, ast.Name)
+                or handler.type.id not in ("ValueError", "ZeroDivisionError")):
+            fail("使用不可", handler, "except の後ろに ValueError か ZeroDivisionError を書きます。", "数への変換なら ValueError、0で割ったときは ZeroDivisionError です。")
+        kind = handler.type.id
+        self.features.add("try")
+        try:
+            self.statements(node.body)
+        except Rejected as error:
+            if error.diagnostic.kind != kind:
+                raise
+            self.features.add(f"except.{kind}")
+            self.statements(handler.body)
 
     def import_module(self, node: ast.Import | ast.ImportFrom) -> None:
         if self.call_depth or self.loop_depth:

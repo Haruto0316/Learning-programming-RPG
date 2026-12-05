@@ -59,6 +59,7 @@ ANSWERS = {
     "from_import": "from spell_math import boost\nprint(boost(8, 5))",
     "import_alias": "import spell_math as sm\nprint(sm.double(7))",
     "math.isqrt": "import math\nprint(math.isqrt(81))",
+    "except.ValueError": 'try:\n    power = int("火")\nexcept ValueError:\n    power = 12\nprint(power)',
 }
 BOSS_OPENERS = {
     "ward-village": 'print("門")\nprint("ひらけ")',
@@ -675,7 +676,7 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     app.editor.insert(FINALS["loop-grove"])
     app.editor.shortcut(pygame.K_F5, game)
     assert not app.editor.code.text and game.battle.trial is None
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 15)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 14)
     assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
     game.player.mp = 5
@@ -758,10 +759,10 @@ def test_prologue_to_chapter_seven_and_separate_autosave(app):
     assert game.learning.topics["functions"].applied
     assert game.learning.topics["classes"].applied
     assert game.learning.topics["modules"].applied
-    assert len(game.adventure.guardians_defeated) == 40
+    assert len(game.adventure.guardians_defeated) == 41
     assert set(game.unlocked_elements) == set(ELEMENTS)
-    game.adventure.guardians_defeated.remove("echo-library:module_debug")
-    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_debug",)
+    game.adventure.guardians_defeated.remove("echo-library:module_exception")
+    assert game.finished and tuple(guard.trial for guard in game.remaining_guardians) == ("module_exception",)
 
 
 def test_conditions_change_spell_without_exposing_host_objects():

@@ -39,7 +39,7 @@
     ],
     "dialogue": [
       "「学」の印で、別の場所にまとめた関数を使ってみよう。",
-      "5体の守護モンスターを倒すと、一番奥の書庫が開くよ。"
+      "6体の守護モンスターを倒すと、一番奥の書庫が開くよ。"
     ],
     "after": [
       "別々の本の関数を組み合わせられたね。コード図鑑で見直してみよう。"
@@ -127,6 +127,22 @@
       ],
       "enemy": {
         "name": "誤記の見張り",
+        "hp": 24,
+        "hit": 6,
+        "element": "fire",
+        "reward": 6,
+        "lesson": 8
+      }
+    },
+    {
+      "trial": "module_exception",
+      "available_after_clear": true,
+      "position": [
+        15,
+        3
+      ],
+      "enemy": {
+        "name": "変換の番人",
         "hp": 24,
         "hit": 6,
         "element": "fire",

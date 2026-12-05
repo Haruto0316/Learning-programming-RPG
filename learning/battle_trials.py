@@ -133,6 +133,10 @@ TRIALS = {
                           "10\n13", also=("variable",),
                           writing_start=("import spell_math", "base = spell_math.double(5)", "answer = base - 3",
                                          "print(base)", "print(answer)")),
+    "module_exception": Trial("except.ValueError", 'try の中で int("火") を実行しよう。数に変えられなかったら except ValueError で代わりに12を入れ、最後に表示しよう。',
+                              "12", also=("int",),
+                              writing_start=("try:", '    power = int("火")', "except ValueError:",
+                                             "    power = □", "print(power)")),
 }
 
 BOSS_FINALS = {

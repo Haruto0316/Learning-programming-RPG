@@ -68,7 +68,7 @@ class CodeBuffer:
         row = self.text[start:end]
         indent = min(len(row) - len(row.lstrip(" ")), self.caret - start)
         statement = self.text[start:self.caret].strip()
-        if statement.endswith(":") and statement.startswith(("def ", "if ", "elif ", "else:")):
+        if statement.endswith(":") and statement.startswith(("def ", "if ", "elif ", "else:", "try:", "except ")):
             indent += 4
         return self.replace("\n" + " " * indent)
 
