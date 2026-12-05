@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from builder.missions import MISSIONS
+from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
 from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Scene
 from core.skills import SKILLS
@@ -856,6 +856,8 @@ class View:
         self.code_text(mission.writing, 203, 341, 16, TEAL)
         if app.builder.index == 1:
             self.paragraph("第1章では max() で解けます。第2章のレッスンに合格すると、if でも解けます。", 203, 372, 22, 17)
+        elif app.builder.index == SPELL_DAMAGE_INDEX:
+            self.paragraph("from ファイル名 import 関数名 と書くと、別のファイルにある関数を名前で呼べます。", 203, 372, 22, 17)
         self.text("戦闘で使える魔法", 203, 457, 19, GOLD)
         if not level:
             self.text("「はじめての火花」に合格すると使えます。", 203, 490, 16, MUTED)

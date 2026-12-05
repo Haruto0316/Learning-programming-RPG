@@ -40,7 +40,7 @@ class Builder:
         source = self.project.modules[index].draft
         mission = MISSIONS[index]
         self.editor.code = CodeBuffer(source)
-        if source == mission.starter:
+        if source == mission.starter and not source.startswith("\n"):
             first_blank = next((line for line in source.splitlines(keepends=True) if line.endswith(" \n")), None)
             if first_blank is not None:
                 self.editor.code.seek(source.index(first_blank) + len(first_blank) - 1)

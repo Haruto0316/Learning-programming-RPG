@@ -3,7 +3,10 @@
 from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
-                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"), ("第6章", "生命の創造"))
+                  ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"),
+                  ("第6章", "生命の創造"), ("第7章", "魔法の統合"))
+COMBAT_INDEX = 1
+SPELL_DAMAGE_INDEX = 13
 
 
 @dataclass(frozen=True)
@@ -157,6 +160,16 @@ MISSIONS = (
             ((("森の見回り", "スライム"), ("森の見回り", "スライム")),
              (("橋の見回り", "木の番人"), ("橋の見回り", "木の番人")),
              (("夜の見回り", "影"), ("夜の見回り", "影"))), fields=("title", "target")),
+    Mission("spell_damage.py", "魔法のダメージをつなぐ", "spell_damage", ("hp", "power"), 8,
+            ("combat.py の damage を読み込みます。",
+             "HPと魔法の威力を damage に渡し、",
+             "残りのHPを返しましょう。"),
+            "\n\ndef spell_damage(hp, power):\n    return \n",
+            ("最初の空行に from combat import damage と書きます。",
+             "damage(hp, power) で、受け取ったHPと威力を渡せます。",
+             "return の後ろに damage(hp, power) を書くと、その答えを返せます。"),
+            "from / import / damage() / return",
+            (((12, 8), 4), ((5, 20), 0), ((6, -2), 6), ((-1, 0), 0), ((7, 0), 7))),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -172,4 +185,5 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "class Item:\n    def __init__(self, name, recovery):\n        self.name = name\n        self.recovery = recovery\n",
              "class Spell:\n    def __init__(self, name, power, cost):\n        self.name = name\n        self.power = power\n        self.cost = cost\n",
              "class NPC:\n    def __init__(self, name, line):\n        self.name = name\n        self.line = line\n",
-             "class Quest:\n    def __init__(self, title, target):\n        self.title = title\n        self.target = target\n")
+             "class Quest:\n    def __init__(self, title, target):\n        self.title = title\n        self.target = target\n",
+             "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n")

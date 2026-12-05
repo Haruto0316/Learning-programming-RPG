@@ -8,7 +8,7 @@ from zipfile import ZipFile
 import pygame
 
 from builder.engine import verify
-from builder.missions import MISSIONS
+from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
 from builder.project import Projects
 from core.game import Scene
 from learning.lessons import COMPLETED_STEP
@@ -68,11 +68,13 @@ QUEST = ("class Quest:\n"
          "    def __init__(self, title, target):\n"
          "        self.title = title\n"
          "        self.target = target\n")
+SPELL_DAMAGE = "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n"
 
 
 def test_builder_validates_full_tree_and_integration():
-    reports = verify(tuple(enumerate((TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST))), preview=True)
-    assert len(reports) == 14 and all(report.passed for report in reports)
+    sources = (TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE)
+    reports = verify(tuple(enumerate(sources)), preview=True)
+    assert len(reports) == len(MISSIONS) + 1 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
     assert "薬草 2個" in reports[-1].output
     assert "薬草  HP 18 → 20 ／ 残り 1個" in reports[-1].output
@@ -81,6 +83,14 @@ def test_builder_validates_full_tree_and_integration():
     assert "火花  スライム HP 4 ／ 残りMP 2" in reports[-1].output
     assert "案内役リネ「森の魔物を倒してね。」" in reports[-1].output
     assert "依頼達成「森の見回り」" in reports[-1].output
+    without_call = SPELL_DAMAGE.replace("damage(hp, power)\n", "max(0, hp - max(0, power))\n")
+    assert verify(((SPELL_DAMAGE_INDEX, without_call),))[0].error.kind == "関数が呼ばれていません"
+    wrong_module = SPELL_DAMAGE.replace("from combat", "from spell")
+    assert verify(((SPELL_DAMAGE_INDEX, wrong_module),))[0].error.kind == "読み込みの書き方"
+    broken_combat = DAMAGE.replace("    reduced", "    if hp == 12 and amount == 8:\n        return 0\n    reduced")
+    linked = verify(tuple(enumerate((sources[0], broken_combat, *sources[2:]))), preview=True, level=8)
+    assert all(report.passed for report in linked[:-1])
+    assert linked[-1].error.kind == "統合テスト不合格"
     fixed_target = QUEST.replace("self.target = target", 'self.target = "スライム"')
     failed = verify(((12, fixed_target),), level=7)[0]
     assert failed.error.kind == "テスト不合格" and "木の番人" in failed.output
@@ -144,6 +154,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 11 and not app.active_editor.active
         app.builder.select(12, 6)
         assert app.builder.index == 12 and not app.active_editor.active
+        app.builder.select(SPELL_DAMAGE_INDEX, 7)
+        assert app.builder.index == SPELL_DAMAGE_INDEX and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
@@ -157,7 +169,8 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
             editor.insert(source)
 
-        for index, source in enumerate((TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST)):
+        sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE)
+        for index, source in enumerate(sources):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
             app.click(target.rect.center)
@@ -205,6 +218,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("spell.py").decode("utf-8") == SPELL
         assert archive.read("npc.py").decode("utf-8") == NPC
         assert archive.read("quest.py").decode("utf-8") == QUEST
+        assert archive.read("spell_damage.py").decode("utf-8") == SPELL_DAMAGE
         archive.extractall(extracted)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n4\n4\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
@@ -244,6 +258,7 @@ def test_three_file_project_loads_with_a_new_experience_draft(tmp_path):
     assert restored.modules[10].draft.startswith("class Spell:")
     assert restored.modules[11].draft.startswith("class NPC:")
     assert restored.modules[12].draft.startswith("class Quest:")
+    assert restored.modules[SPELL_DAMAGE_INDEX].draft == MISSIONS[SPELL_DAMAGE_INDEX].starter
 
 
 def test_content_update_uses_empty_spell_and_project_storage(tmp_path):

@@ -2,10 +2,11 @@
 
 import ast
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
 
-from builder.missions import LEARNING_STEPS, MISSIONS, Mission
+from builder.missions import COMBAT_INDEX, FALLBACKS, LEARNING_STEPS, MISSIONS, SPELL_DAMAGE_INDEX, Mission
 from builder.runtime import (ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERB_HEALING, HERB_NAME, HERO_ATTACK, HERO_HP,
                              HERO_MP, HERO_NAME, advance, cast_spell, quest_intro, use_herb, victory_lines)
 from interpreter.evaluator import LOOP_LIMIT, OUTPUT_LIMIT, Diagnostic, Evaluator, Rejected, Value, fail, read_source
@@ -20,17 +21,28 @@ ALLOWED = (
     ast.Dict, ast.Subscript, ast.In, ast.NotIn,
 )
 FUNCTIONS = {"min": min, "max": max}
-ALLOWED_CALLS = {*FUNCTIONS, "print"}
 BUILDER_REPLY_LIMIT = 64 * 1024
 
 
 class ProjectEvaluator(Evaluator):
-    def __init__(self, tree: ast.Module, mission: Mission, level: int) -> None:
+    def __init__(self, tree: ast.Module, mission: Mission, level: int, *, damage: Callable[[int, int], Value] | None = None) -> None:
         # 未解放のファイルに使うお手本も、その課題に必要な書き方で動かす。
         super().__init__(max(mission.level, level))
         self.validate_tree(tree)
         self.mission = mission
         members = tree.body
+        self.project_calls = dict(FUNCTIONS)
+        import_nodes: set[ast.AST] = set()
+        if damage is not None:
+            match members:
+                case [ast.ImportFrom(module="combat", level=0, names=[ast.alias(name="damage", asname=None)]) as imported, *rest]:
+                    members = rest
+                    import_nodes.update((imported, *imported.names))
+                    self.project_calls["damage"] = damage
+                case _:
+                    fail("読み込みの書き方", members[0] if members else tree,
+                         "最初に combat.py の damage() を読み込みます。", "1行目に from combat import damage と書きます。")
+        allowed_calls = {*self.project_calls, "print"}
         function_name, params = mission.function, mission.parameters
         if mission.fields:
             if (len(tree.body) != 1 or not isinstance(tree.body[0], ast.ClassDef)
@@ -58,13 +70,15 @@ class ProjectEvaluator(Evaluator):
                 case _:
                     self.unsupported(loop)
         for node in ast.walk(tree):
+            if node in import_nodes:
+                continue
             if isinstance(node, ast.Attribute) and mission.fields:
                 if not isinstance(node.value, ast.Name) or node.value.id != "self" or node.attr not in mission.fields:
                     self.unsupported(node)
             elif not isinstance(node, ALLOWED) and not (mission.fields and node is tree.body[0]):
                 self.unsupported(node)
             if isinstance(node, ast.Call) and node not in loop_ranges and (
-                not isinstance(node.func, ast.Name) or node.func.id not in ALLOWED_CALLS
+                not isinstance(node.func, ast.Name) or node.func.id not in allowed_calls
             ):
                 self.unsupported(node)
             if isinstance(node, ast.Expr) and not (
@@ -76,7 +90,7 @@ class ProjectEvaluator(Evaluator):
                 if len(node.targets) != 1 or not isinstance(node.targets[0], targets):
                     self.unsupported(node)
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
-                    isinstance(node.ctx, ast.Store) and (node.id in ALLOWED_CALLS or node.id == "range")):
+                    isinstance(node.ctx, ast.Store) and (node.id in allowed_calls or node.id == "range")):
                 self.unsupported(node)
             if isinstance(node, (ast.Dict, ast.Subscript, ast.In, ast.NotIn)):
                 self.require(5, node)
@@ -96,6 +110,7 @@ class ProjectEvaluator(Evaluator):
     def invoke(self, *inputs: int | str) -> Value:
         self.iterations = 0
         self.output = ""
+        self.features.discard("damage")
         if self.mission.fields:
             instance = self.construct(self.classes[self.mission.function], list(inputs), self.function)
             for field in self.mission.fields:
@@ -106,6 +121,8 @@ class ProjectEvaluator(Evaluator):
         found, value = self.return_value(self.function.body)
         if not found:
             fail("答えがありません", self.function, "return の後ろに答えを書きます。", "if の条件に合わないときも、答えが出るか確認しましょう。")
+        if "damage" in self.project_calls and "damage" not in self.features:
+            fail("関数が呼ばれていません", self.function, "読み込んだ damage() を使いましょう。", "damage(hp, power) でHPと威力を渡します。")
         return value
 
     def return_value(self, statements: list[ast.stmt]) -> tuple[bool, Value]:
@@ -131,14 +148,17 @@ class ProjectEvaluator(Evaluator):
         return False, None
 
     def value(self, node: ast.expr) -> Value:
-        if isinstance(node, ast.Call) and node.func.id in FUNCTIONS:
+        if isinstance(node, ast.Call) and node.func.id in self.project_calls:
             self.tick(node)
+            name = node.func.id
+            hint = "例  damage(hp, power)" if name == "damage" else "例  max(0, amount)"
             if len(node.args) != 2:
-                fail("数が必要です", node, "min() と max() のかっこの中には数を2つ書きます。", "例  max(0, amount)")
+                fail("数が必要です", node, f"{name}() のかっこの中には数を2つ書きます。", hint)
             first, second = (self.value(arg) for arg in node.args)
             if type(first) is not int or type(second) is not int:
-                fail("値の種類", node, "min() と max() には整数を渡します。", "例  max(0, amount)")
-            return FUNCTIONS[node.func.id](first, second)
+                fail("値の種類", node, f"{name}() には整数を渡します。", hint)
+            self.features.add(name)
+            return self.project_calls[name](first, second)
         return super().value(node)
 
     @staticmethod
@@ -167,7 +187,9 @@ def _verify(index: int, source: bytes, level: int) -> Report:
     evaluator = None
     printed = ""
     try:
-        evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission, level)
+        damage = (ProjectEvaluator(ast.parse(FALLBACKS[COMBAT_INDEX]), MISSIONS[COMBAT_INDEX], level).invoke
+                  if index == SPELL_DAMAGE_INDEX else None)
+        evaluator = ProjectEvaluator(ast.parse(source.decode("utf-8")), mission, level, damage=damage)
         if index == 0:
             name = evaluator.invoke()
             if type(name) is not str or not name.strip() or len(name) > 24 or not name.isprintable():
@@ -194,10 +216,13 @@ def _verify(index: int, source: bytes, level: int) -> Report:
 
 
 def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
-    evaluators = tuple(ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level)
-                       for index, source, level in sources)
+    evaluators = {}
+    for index, source, level in sorted(sources):
+        damage = evaluators[COMBAT_INDEX].invoke if index == SPELL_DAMAGE_INDEX else None
+        evaluators[index] = ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level, damage=damage)
     (title, damage, outcome, experience, item_count, heal, level_for,
-     make_enemy, make_player, make_item, make_spell, make_npc, make_quest) = (evaluator.invoke for evaluator in evaluators)
+     make_enemy, make_player, make_item, make_spell, make_npc, make_quest,
+     spell_damage) = (evaluators[index].invoke for index in range(len(MISSIONS)))
     try:
         hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
         maximum_hp = hero
@@ -212,7 +237,7 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
         lines.append(f"{herb_name}  HP {hero} → {recovery[0]} ／ 残り {recovery[1]}個")
         valid = (hero, enemy, state) == (18, 12, "ongoing") and recovery == (20, 1)
         spell = make_spell(*FIRE_SPELL)
-        cast_result = cast_spell(recovery[0], enemy, HERO_MP, spell, damage, outcome)
+        cast_result = cast_spell(recovery[0], enemy, HERO_MP, spell, damage, outcome, spell_damage=spell_damage)
         if valid and cast_result == (16, 4, "ongoing", 2):
             hero, enemy, _, mp = cast_result
             lines.append(f"{spell[0]}  {enemy_name} HP {enemy} ／ 残りMP {mp}")
@@ -223,7 +248,7 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
                 return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except Rejected:
         pass
-    printed = "".join(evaluator.output for evaluator in evaluators)[:OUTPUT_LIMIT]
+    printed = "".join(evaluator.output for evaluator in evaluators.values())[:OUTPUT_LIMIT]
     return Report("戦闘の統合テストに不合格でした。", printed, Diagnostic(
         "統合テスト不合格", None, "防御、薬草、魔法と攻撃で勝利する流れを確認できません。", "ダメージ計算、勝敗判定、薬草の回復を確認しましょう。"))
 
@@ -232,7 +257,7 @@ def _worker(sources: tuple[tuple[int, bytes, int], ...], preview: bool, outbound
     with outbound:
         apply_memory_limit()
         reports = tuple(_verify(*row) for row in sources)
-        if preview and all(report.passed for report in reports):
+        if preview and len(sources) == len(MISSIONS) and all(report.passed for report in reports):
             reports = (*reports, _preview(sources))
         outbound.send_bytes(json.dumps({"reports": [asdict(report) for report in reports]}).encode("ascii"))
 

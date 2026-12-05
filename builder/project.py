@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from builder.missions import MISSIONS
+from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
 from interpreter.evaluator import Rejected, read_source
 from persistence.storage import VERSION, StorageError, _atomic_write, _encode, _read
 
@@ -25,6 +25,7 @@ from item import Item
 from spell import Spell
 from npc import NPC
 from quest import Quest
+from spell_damage import spell_damage
 from runtime import play
 
 
@@ -60,7 +61,7 @@ def make_quest(title, target):
 
 if __name__ == "__main__":
     play(title, damage, battle_result, experience, item_count, heal, level_for,
-         make_enemy, make_player, make_item, make_spell, make_npc, make_quest)
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest, spell_damage=spell_damage)
 """
 
 
@@ -185,6 +186,7 @@ from inventory import item_count
 from outcome import battle_result
 from presentation import title
 from recovery import heal
+from spell_damage import spell_damage
 from main import make_enemy, make_item, make_npc, make_player, make_quest, make_spell
 from runtime import (
     ENEMY_HP, ENEMY_NAME, FIRE_SPELL, FOREST_QUEST, GUIDE, HERO_HP, HERO_NAME, HERO_ATTACK,
@@ -200,7 +202,8 @@ class GameTests(unittest.TestCase):
     def test_rules(self):
         for function, cases in ((damage, {MISSIONS[1].cases!r}), (battle_result, {MISSIONS[2].cases!r}),
                                 (experience, {MISSIONS[3].cases!r}), (item_count, {MISSIONS[4].cases!r}),
-                                (heal, {MISSIONS[5].cases!r}), (level_for, {MISSIONS[6].cases!r})):
+                                (heal, {MISSIONS[5].cases!r}), (level_for, {MISSIONS[6].cases!r}),
+                                (spell_damage, {MISSIONS[SPELL_DAMAGE_INDEX].cases!r})):
             for inputs, expected in cases:
                 with self.subTest(function=function.__name__, inputs=inputs):
                     self.assertEqual(function(*inputs), expected)
@@ -228,8 +231,10 @@ class GameTests(unittest.TestCase):
             with self.subTest(inputs=inputs):
                 self.assertEqual(make_spell(*inputs), expected)
         spell = make_spell("水の矢", 9, 4)
-        self.assertIsNone(cast_spell(20, 12, 3, spell, damage, battle_result))
-        self.assertEqual(cast_spell(20, 12, 4, spell, damage, battle_result), (16, 3, "ongoing", 0))
+        self.assertIsNone(cast_spell(20, 12, 3, spell, damage, battle_result, spell_damage=spell_damage))
+        self.assertEqual(cast_spell(20, 12, 4, spell, damage, battle_result, spell_damage=spell_damage), (16, 3, "ongoing", 0))
+        self.assertEqual(cast_spell(20, 12, 4, spell, damage, battle_result, spell_damage=lambda hp, power: 0),
+                         (20, 0, "victory", 0))
 
     def test_guide_and_quest(self):
         for make, cases in ((make_npc, {MISSIONS[11].cases!r}), (make_quest, {MISSIONS[12].cases!r})):
@@ -254,7 +259,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(use_herb(8, 1, heal), (16, 0))
         self.assertEqual(use_herb(8, 0, heal), (8, 0))
         spell = make_spell(*FIRE_SPELL)
-        hero, enemy, result, mp = cast_spell(hero, enemy, HERO_MP, spell, damage, battle_result)
+        hero, enemy, result, mp = cast_spell(hero, enemy, HERO_MP, spell, damage, battle_result, spell_damage=spell_damage)
         self.assertEqual((hero, enemy, result, mp), (16, 4, "ongoing", 2))
         hero, enemy, result = advance(hero, enemy, False, damage, battle_result, attack=attack)
         self.assertEqual((hero, enemy, result), (16, 0, "victory"))

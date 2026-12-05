@@ -362,3 +362,14 @@ class Quest:
         self.title = title
         self.target = target
 ```
+
+### 課題14 `spell_damage.py`
+
+課題2の `combat.py` から `damage()` を読み込みます。残りHPの計算はその関数に任せます。
+
+```python
+from combat import damage
+
+def spell_damage(hp, power):
+    return damage(hp, power)
+```

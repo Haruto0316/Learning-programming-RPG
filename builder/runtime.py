@@ -13,9 +13,10 @@ GUIDE = ("案内役リネ", "森の魔物を倒してね。")
 FOREST_QUEST = ("森の見回り", ENEMY_NAME)
 
 
-def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK):
+def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK, enemy_damage=None):
     if not guarding:
-        enemy = damage(enemy, attack)
+        calculate = damage if enemy_damage is None else enemy_damage
+        enemy = calculate(enemy, attack)
     if battle_result(hero, enemy) == "ongoing":
         hero = damage(hero, 2 if guarding else 4)
     return hero, enemy, battle_result(hero, enemy)
@@ -27,11 +28,11 @@ def use_herb(hero, herbs, heal, *, amount=HERB_HEALING, maximum_hp=HERO_HP):
     return heal(hero, amount, maximum_hp), herbs - 1
 
 
-def cast_spell(hero, enemy, mp, spell, damage, battle_result):
+def cast_spell(hero, enemy, mp, spell, damage, battle_result, *, spell_damage):
     _, power, cost = spell
     if mp < cost:
         return None
-    hero, enemy, state = advance(hero, enemy, False, damage, battle_result, attack=power)
+    hero, enemy, state = advance(hero, enemy, False, damage, battle_result, attack=power, enemy_damage=spell_damage)
     return hero, enemy, state, mp - cost
 
 
@@ -55,7 +56,7 @@ def victory_lines(experience, level_for, enemy_name, quest):
 
 
 def play(title, damage, battle_result, experience, item_count, heal, level_for,
-         make_enemy, make_player, make_item, make_spell, make_npc, make_quest):
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest, *, spell_damage):
     print(title())
     quest = make_quest(*FOREST_QUEST)
     for line in quest_intro(make_npc(*GUIDE), quest):
@@ -87,7 +88,7 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for,
             print(f"{herb_name}がありません。")
             continue
         if command == "4":
-            result = cast_spell(hero, enemy, mp, spell, damage, battle_result)
+            result = cast_spell(hero, enemy, mp, spell, damage, battle_result, spell_damage=spell_damage)
             if result is None:
                 print("MPが足りません。")
             else:
