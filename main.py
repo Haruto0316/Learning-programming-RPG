@@ -23,6 +23,7 @@ if __name__ == "__main__":
     from core.game import Scene
     from interpreter.quest_worker import execute_quest
     from interpreter.worker import execute
+    from learning.api_source import API_SOURCES
     from learning.side_quests import QUESTS
     from ui.app import App
 
@@ -56,6 +57,8 @@ if __name__ == "__main__":
             side_result = execute_quest(side_task.answer, side_task, 3)
             if not side_result.passed:
                 raise RuntimeError(side_result)
+            if not all(page.lines() for page in set(API_SOURCES.values())):
+                raise RuntimeError("ゲーム専用APIの実装を図鑑で読み込めませんでした。")
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

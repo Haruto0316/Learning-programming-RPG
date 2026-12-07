@@ -6,7 +6,7 @@ import pytest
 from core.game import MAX_MP, Action, Scene
 from learning.code_index import ENTRIES
 from learning.battle_trials import TRIALS
-from learning.lessons import EXAM_STEP
+from learning.lessons import COMPLETED_STEP, EXAM_STEP
 from magic.spells import SPARK
 from persistence.storage import Settings, Storage
 from ui.app import NAVIGATION_DELAY, NAVIGATION_INTERVAL, PROJECT, App
@@ -264,13 +264,37 @@ def enter_training(app, lesson_id, step=0):
         game.worlds[game.home.id] = game.home
         game.new_game()
     else:
-        game.prepare_developer_stage("frost")
+        game.prepare_developer_stage("memory-vault" if lesson_id == "records" else "frost")
         game.learning.topics[lesson_id].step = 0
     game.learning.topics[lesson_id].step = step
     x, y = game.training_guardian.position
     game.player.position = (x, y - 1)
     app.move(pygame.K_DOWN)
     assert game.scene == Scene.BATTLE_LESSON
+
+
+def test_chapter_eight_hint_fits_above_the_active_editor(editing_app, monkeypatch):
+    app = editing_app
+    enter_training(app, "records", EXAM_STEP)
+    assert editor_bounds(app) == EXAM_CODE_AREA
+    examples = []
+    question_context = app.view.question_context
+
+    def track_example(source, top, height, title, *, line_height):
+        examples.append((source, top, height, line_height))
+        question_context(source, top, height, title, line_height=line_height)
+
+    monkeypatch.setattr(app.view, "question_context", track_example)
+    app.editor_key(pygame.K_F1, 0)
+    app.frame(0)
+
+    [(source, top, height, row_height)] = examples
+    assert len(source.splitlines()) == 5
+    assert "record.read()" in source
+    assert 7 + len(source.splitlines()) * row_height < height
+    assert top + height < editor_bounds(app).top
+    assert editor_bounds(app).bottom == EXAM_CODE_AREA.bottom
+    assert app.active_editor.active
 
 
 def test_practical_exam_shows_incorrect_and_partial_output(editing_app):
@@ -729,6 +753,37 @@ def test_code_index_highlights_game_only_tools_and_examples(editing_app, monkeyp
         app.index_entry = entries.index(name)
         app.frame(0)
         assert badges == expected
+
+
+def test_code_index_opens_actual_game_source_without_editing_the_draft(editing_app):
+    app = editing_app
+    app.editor.insert("# edit draft")
+    app.open_code_index()
+    app.index_section, app.index_entry = next(
+        (section, index) for section, entries in enumerate(ENTRIES) for index, entry in enumerate(entries)
+        if entry.name == "record.write() / read()"
+    )
+    app.key(pygame.K_F6)
+    assert app.confirmation == "code_index"
+    for topic in app.game.learning.topics.values():
+        topic.step = COMPLETED_STEP
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_F6))
+    assert app.confirmation == "api_source"
+    assert app.api_source is not None
+    source = "\n".join(app.api_source.lines())
+    assert "def read(self)" in source and "self.text = text" in source
+    assert "json.loads(record.read())" in app.api_source.explanation
+
+    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="ignored"))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE))
+    app.frame(0)
+    assert "\n".join(app.api_source.lines()) == source
+    assert app.editor.code.text == "# edit draft"
+    app.key(pygame.K_ESCAPE)
+    assert app.confirmation == "code_index"
+    app.key(pygame.K_F11)
+    assert not app.confirmation and app.editor.active
 
 
 @pytest.mark.parametrize("key", [pygame.K_DOWN, pygame.K_s, pygame.K_UP, pygame.K_w])

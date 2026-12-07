@@ -14,6 +14,7 @@ from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import evaluate
 from interpreter.worker import execute
+from learning.api_source import API_SOURCES, ApiSource
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
@@ -26,7 +27,7 @@ from ui.battle_lesson import BattleLesson, Page
 from ui.lesson_preview import STEPS, PreviewStep, branch_step, preview_source
 from ui.opening import EXAMPLE, STORY
 from ui.spell_input import OUTPUT_AREA, PREVIEW_AREA, SpellInput
-from ui.view import LOGICAL_SIZE, View, editor_bounds
+from ui.view import API_SOURCE_ROWS, API_SOURCE_WIDTH, LOGICAL_SIZE, View, editor_bounds
 from world.map_data import NPC, World
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -133,6 +134,8 @@ class App:
         self.index_section = 2
         self.index_entry = 0
         self.index_attack = False
+        self.api_source: ApiSource | None = None
+        self.api_line = self.api_column = 0
         self.menu_click: tuple[int, int] | None = None
         self.dialogue_page = 0
         self.last_checkpoint = self.checkpoint()
@@ -196,8 +199,11 @@ class App:
                 self.menu_click = None
                 self.active_editor.composition = ""
                 self.active_editor.release_input()
-            elif event.type == pygame.MOUSEWHEEL and self.confirmation == "code_index" and event.y:
-                self.code_index_key(pygame.K_UP if event.y > 0 else pygame.K_DOWN)
+            elif event.type == pygame.MOUSEWHEEL and event.y and self.confirmation in ("code_index", "api_source"):
+                if self.confirmation == "api_source":
+                    self.scroll_api_source(rows=-event.y * 3)
+                else:
+                    self.code_index_key(pygame.K_UP if event.y > 0 else pygame.K_DOWN)
             elif self.active_editor.active and not self.confirmation:
                 self.editor_event(event)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -500,6 +506,15 @@ class App:
         if self.confirmation == "code_index":
             self.code_index_key(key)
             return
+        if self.confirmation == "api_source":
+            if key in (pygame.K_ESCAPE, pygame.K_F6, pygame.K_F11):
+                self.confirmation = "code_index"
+            else:
+                rows = {pygame.K_UP: -1, pygame.K_DOWN: 1, pygame.K_PAGEUP: -API_SOURCE_ROWS,
+                        pygame.K_PAGEDOWN: API_SOURCE_ROWS}.get(key, 0)
+                columns = {pygame.K_LEFT: -8, pygame.K_RIGHT: 8}.get(key, 0)
+                self.scroll_api_source(rows=rows, columns=columns)
+            return
         if self.confirmation in ("tutorials", "answers", "lesson_preview"):
             self.review_key(key)
             return
@@ -732,6 +747,15 @@ class App:
         self.confirmation = "code_index"
 
     def code_index_key(self, key: int) -> None:
+        if key == pygame.K_F6:
+            entry = ENTRIES[self.index_section][self.index_entry]
+            source = API_SOURCES.get(entry.name)
+            if source is not None and not entry.requirement(self.game.learning.level, self.game.unlocked_elements):
+                self.api_source = source
+                self.api_line = self.api_column = 0
+                self.navigation_key = None
+                self.confirmation = "api_source"
+            return
         if key == pygame.K_F4:
             if ENTRIES[self.index_section][self.index_entry].name in ATTACK_EXAMPLES:
                 self.index_attack = not self.index_attack
@@ -752,6 +776,14 @@ class App:
             offset = {pygame.K_UP: -1, pygame.K_DOWN: 1, pygame.K_w: -1, pygame.K_s: 1,
                       pygame.K_PAGEUP: -PAGE_SIZE, pygame.K_PAGEDOWN: PAGE_SIZE}.get(key, 0)
             self.index_entry = max(0, min(len(ENTRIES[self.index_section]) - 1, self.index_entry + offset))
+
+    def scroll_api_source(self, *, rows: int = 0, columns: int = 0) -> None:
+        if self.api_source is None:
+            return
+        lines = self.api_source.lines()
+        self.api_line = max(0, min(len(lines) - API_SOURCE_ROWS, self.api_line + rows))
+        if columns <= 0 or any(self.view.code_width(line[self.api_column:], 17) > API_SOURCE_WIDTH for line in lines):
+            self.api_column = max(0, self.api_column + columns)
 
     def pause_entries(self) -> tuple[tuple[Scene | str | None, str, str], ...]:
         developer = ((Scene.DEVELOPER, "開発者メニュー", "章を移動したり、力をすべて覚えたりして、動作を確認できます。"),) if self.dev_mode else ()

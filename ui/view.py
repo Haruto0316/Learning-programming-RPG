@@ -15,6 +15,7 @@ from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
+from learning.api_source import API_SOURCES
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
 from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
@@ -47,6 +48,8 @@ CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
 BATTLE_TRIAL_CODE_AREA = pygame.Rect(478, 221, 667, 185)
 EXAM_CODE_AREA = pygame.Rect(478, 277, 667, 129)
+EXAM_HINT_TOP, EXAM_HINT_ROW_HEIGHT = 214, 16
+API_SOURCE_ROWS, API_SOURCE_WIDTH = 14, 950
 CODE_X, CODE_TOP_INSET = 528, 9
 CODE_Y = CODE_AREA.top + CODE_TOP_INSET
 CODE_WIDTH = 608
@@ -77,15 +80,24 @@ def click_context(app: "App") -> tuple:
     if scene == Scene.BATTLE_LESSON:
         journal = app.battle_lesson
         step = app.game.learning.topics[journal.lesson.id].step
-        return scene, app.confirmation, journal.page, journal.index, step
+        return scene, app.confirmation, journal.page, journal.index, step, journal.hint_level
     if scene == Scene.BUILDER:
         return scene, app.confirmation, app.builder.index, app.builder.editor.active
     return scene, app.confirmation, app.active_editor.active
 
 
+def exam_hint_height(app: "App") -> int:
+    journal = app.battle_lesson
+    if journal.page != Page.CODE or not journal.hint_level or not journal.task.context:
+        return 0
+    return 16 + len(journal.task.context.splitlines()) * EXAM_HINT_ROW_HEIGHT
+
+
 def editor_bounds(app: "App") -> pygame.Rect:
     if app.game.scene == Scene.BATTLE_LESSON:
-        return EXAM_CODE_AREA
+        height = exam_hint_height(app)
+        top = max(EXAM_CODE_AREA.top, EXAM_HINT_TOP + height + 6)
+        return pygame.Rect(EXAM_CODE_AREA.left, top, EXAM_CODE_AREA.width, EXAM_CODE_AREA.bottom - top)
     if app.game.scene == Scene.BATTLE and app.game.battle and app.game.battle.trial:
         return BATTLE_TRIAL_CODE_AREA
     return CODE_AREA
@@ -169,7 +181,7 @@ class View:
         self.click_targets: list[ClickTarget] = []
         self.drawn_context: tuple = ()
         self.editor_buffer: CodeBuffer | None = None
-        self.editor_location: tuple[str, int] | None = None
+        self.editor_location: tuple[str, int, int] | None = None
         self.editor_row = 0
         self.editor_column = 0
         self.font_path = japanese_font()
@@ -700,7 +712,10 @@ class View:
             self.button((325, 412, 89, 23), "F1 閉じる", pygame.K_F1)
             for index, example in enumerate(battle.trial.guide):
                 self.code_text(str(index + 1), 139, 435 + index * 14, 12, MUTED)
-                self.code_text(example, 158, 435 + index * 14, 13, TEAL)
+                size = 13
+                while size > 10 and self.code_width(example, size) > 256:
+                    size -= 1
+                self.code_text(example, 158, 435 + index * 14, size, TEAL)
         else:
             self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
             for index, element in enumerate(game.unlocked_elements):
@@ -1066,7 +1081,7 @@ class View:
             self.editor_buffer = code
             self.editor_row = self.editor_column = 0
             self.editor_location = None
-        location = (code.text, code.caret)
+        location = (code.text, code.caret, bounds.height)
         if location != self.editor_location or composing:
             self.editor_location = location
             caret_line = code.text.count("\n", 0, code.caret)
@@ -1167,9 +1182,10 @@ class View:
             self.text("実践試験", 478, 112, 25, GOLD)
             self.text("問題", 478, 149, 17, GOLD)
             self.paragraph(journal.task.prompt, 535, 147, 32, 18)
-            if journal.task.context and journal.hint_level:
-                self.question_context(journal.task.context, 202, 69, "書き方の見本", line_height=15)
-                self.text("下の欄に自分で書きます", 930, 242, 15, MUTED)
+            hint_height = exam_hint_height(app)
+            if hint_height:
+                self.question_context(journal.task.context, EXAM_HINT_TOP, hint_height,
+                                      "書き方の見本", line_height=EXAM_HINT_ROW_HEIGHT)
             hint_top = max(467, reference_end + 6)
             if journal.hint_level:
                 self.text(f"ヒント {journal.hint_level} / {len(journal.task.hints)}", 132, hint_top, 18, GOLD)
@@ -1383,6 +1399,8 @@ class View:
         if requirement and entry.element is None:
             self.paragraph(requirement, 520, 308, 29, 20)
             return
+        if entry.name in API_SOURCES and not requirement:
+            self.button((938, 580, 193, 34), "F6 実装を見る", pygame.K_F6)
         attack = ATTACK_EXAMPLES.get(entry.name)
         if attack:
             self.button((958, 246, 174, 35), "F4 基本の使い方" if app.index_attack else "F4 戦闘での使い方", pygame.K_F4)
@@ -1404,6 +1422,31 @@ class View:
             self.paragraph(requirement, 520, result_end + 8, 33, 17, GOLD)
         elif app.index_section == SECTIONS.index("記号"):
             self.text("例で使う関数や書き方は、レッスンで覚えていきます。", 520, 583, 16, MUTED)
+
+    def api_source_overlay(self, app: "App") -> None:
+        source = app.api_source
+        assert source is not None
+        self.veil()
+        self.panel((100, 65, 1080, 591), "#162b36")
+        heading = f"{source.title} の実装"
+        self.code_text(heading, 128, 86, 28, GOLD)
+        self.index_badge("読み取り専用", 148 + self.code_width(heading, 28), 87)
+        self.button((954, 84, 198, 36), "Esc / F6 図鑑へ戻る", pygame.K_ESCAPE)
+        for row, line in enumerate(self.wrapped_lines(source.explanation, 1015, 18)):
+            self.text(line, 128, 136 + row * 24, 18)
+
+        self.panel((126, 208, 1028, 336), "#101e2b")
+        lines = source.lines()
+        start = app.api_line
+        old_clip = self.surface.get_clip()
+        self.surface.set_clip(old_clip.clip(pygame.Rect(137, 217, API_SOURCE_WIDTH + 48, API_SOURCE_ROWS * 22)))
+        for index, line in enumerate(lines[start:start + API_SOURCE_ROWS], start):
+            y = 217 + (index - start) * 22
+            self.code_text(str(index + 1), 144, y, 15, MUTED)
+            self.code_text(line[app.api_column:], 185, y, 17)
+        self.surface.set_clip(old_clip)
+        self.text(f"{start + 1} - {min(start + API_SOURCE_ROWS, len(lines))} / {len(lines)} 行", 128, 579, 16, MUTED)
+        self.text("↑ ↓ / ホイールで上下   ← → で横へ", 292, 579, 17, MUTED)
 
     def index_badge(self, label: str, x: int, y: int) -> None:
         width = self.font(16).size(label)[0] + 20
@@ -1754,6 +1797,8 @@ class View:
             self.explanations(app)
         elif app.confirmation == "code_index":
             self.code_index(app)
+        elif app.confirmation == "api_source":
+            self.api_source_overlay(app)
         elif app.confirmation in ("tutorials", "answers"):
             self.review_overlay(app)
         elif app.confirmation == "lesson_preview":

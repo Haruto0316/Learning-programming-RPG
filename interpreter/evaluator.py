@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
+from interpreter.game_api import VirtualRecord, boost, double
 from magic.spells import ELEMENTS, FIRE_NAME, Spell, element_unlock_hint, elemental_spell
 
 SOURCE_LIMIT = 8192
@@ -25,7 +26,7 @@ LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わ
                  "生命の創造", "魔法の統合", "世界の記録")
 COLLECTION_LIMIT = 16
 LESSON_MODULES = {
-    "spell_math": {"boost": (2, operator.add), "double": (1, lambda number: number * 2)},
+    "spell_math": {"boost": (2, boost), "double": (1, double)},
     "math": {"isqrt": (1, math.isqrt)},
 }
 RECORD_MODULES = {"json": {"dumps", "loads"}, "record": {"write", "read"}}
@@ -163,7 +164,7 @@ class Evaluator:
         self.variable_power = False
         self.features: set[str] = set()
         self.called_functions: set[tuple[str, str | int]] = set()
-        self.record_text: str | None = None
+        self.record = VirtualRecord()
         self.calculations: set[tuple[str, tuple[str, ...]]] = set()
         self.repeated_calculation_line: int | None = None
         self.steps = 0
@@ -377,12 +378,13 @@ class Evaluator:
         self.features.update(("module_call", f"{module}.{name}"))
         if module == "record":
             if name == "read":
-                if self.record_text is None:
-                    fail("FileNotFoundError", node, "まだ記録がありません。", "先に record.write() で記録するか、except FileNotFoundError を使います。")
-                return self.record_text
+                try:
+                    return self.record.read()
+                except FileNotFoundError as error:
+                    fail("FileNotFoundError", node, str(error), "先に record.write() で記録するか、except FileNotFoundError を使います。")
             if not isinstance(value, str):
                 fail("TypeError", node, "record.write() には文字列を渡します。", "辞書を保存するときは json.dumps() で文字列に変えましょう。")
-            self.record_text = value
+            self.record.write(value)
             return None
         if name == "loads":
             if not isinstance(value, str):
@@ -565,6 +567,19 @@ class Evaluator:
             lesson = LESSON_TITLES[level - 1]
             fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "マップの「学」の印にいる敵と練習します。")
 
+    def analyze_enemy(self, node: ast.AST) -> None:
+        if self.enemy_analyzed is None:
+            fail("戦闘専用", node, "print(enemy) は戦闘中に使います。", "文字を表示するには print() のかっこに文字を書きましょう。")
+        self.called_functions.add(("builtin", "print"))
+        self.analyzes_enemy = True
+
+    def read_enemy_element(self, node: ast.AST) -> str:
+        self.require(3, node)
+        if self.enemy_analyzed is False and not self.analyzes_enemy:
+            fail("未分析", node, "敵の属性はまだ分かりません。", "先に print(enemy) を実行して、敵を調べましょう。")
+        self.features.add("enemy.element")
+        return self.enemy_element
+
     def value(self, node: ast.expr) -> Value:
         self.tick(node)
         match node:
@@ -574,11 +589,7 @@ class Evaluator:
                 self.require(3, node)
                 return value
             case ast.Attribute(value=ast.Name(id="enemy"), attr="element"):
-                self.require(3, node)
-                if self.enemy_analyzed is False and not self.analyzes_enemy:
-                    fail("未分析", node, "敵の属性はまだ分かりません。", "先に print(enemy) を実行して、敵を調べましょう。")
-                self.features.add("enemy.element")
-                return self.enemy_element
+                return self.read_enemy_element(node)
             case ast.Attribute(value=receiver, attr=name):
                 instance = self.instance(receiver, name, node)
                 if name not in instance.fields:
@@ -675,10 +686,7 @@ class Evaluator:
                     self.features.add("multiply")
                 return self.binary(node, op, self.value(lhs), self.value(rhs))
             case ast.Call(func=ast.Name(id="print"), args=[ast.Name(id="enemy")], keywords=[]):
-                if self.enemy_analyzed is None:
-                    fail("戦闘専用", node, "print(enemy) は戦闘中に使います。", "文字を表示するには print() のかっこに文字を書きましょう。")
-                self.called_functions.add(("builtin", "print"))
-                self.analyzes_enemy = True
+                self.analyze_enemy(node)
                 return None
             case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="append"), args=[item], keywords=[]):
                 self.require(5, node)

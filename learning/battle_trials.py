@@ -206,7 +206,7 @@ BOSS_TRIALS = {
                             writing_start=("import spell_math as sm", "import math", "root = math.isqrt(□)", "print(sm.boost(□, root))")),),
     "memory-vault": (Trial("json.loads", 'JSONの {"hints": 1} を辞書に戻し、鍵 hints の値が1なら「案内あり」と表示しよう。',
                              "案内あり", also=("if", "index"),
-                             writing_start=("import json", """settings = json.loads('{"hints": 1}')""",
+                             writing_start=("import json", """text = '{"hints": 1}'""", "settings = json.loads(text)",
                                             'if settings["hints"] == □:', '    print("□")')),),
 }
 BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}
