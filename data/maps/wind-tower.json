@@ -151,6 +151,7 @@
     }
   ],
   "exits": [
+    {"position": [22, 3], "destination": "wind-town", "arrival": [2, 6], "guard": "wind-tower", "lesson": 6},
     {
       "position": [
         1,

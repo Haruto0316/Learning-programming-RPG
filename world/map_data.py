@@ -16,11 +16,12 @@ class NPC:
     dialogue: tuple[str, ...]
     after: tuple[str, ...]
     merchant: bool = False
+    quest_board: bool = False
 
     @classmethod
     def load(cls, data: dict) -> "NPC":
         return cls(data["name"], tuple(data["position"]), tuple(data["dialogue"]),
-                   tuple(data.get("after", data["dialogue"])), data.get("merchant", False))
+                   tuple(data.get("after", data["dialogue"])), data.get("merchant", False), data.get("quest_board", False))
 
 
 @dataclass(frozen=True)

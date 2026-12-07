@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 
 from core.adventure import Adventure
 from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
+from learning.side_quests import QUEST_TOWNS
 from interpreter.evaluator import Rejected, read_source
 from learning.progress import LearningProgress
 from magic.spells import ELEMENTS, FIRE_NAME, MAX_COMBAT_POWER, SPELL_LABELS, Spell
@@ -121,16 +122,19 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     except ValueError as error:
         raise StorageError(str(error)) from error
     cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated
+    town_gate = QUEST_TOWNS.get(world_id)
+    if town_gate:
+        chapter, level = town_gate
+        if (chapter != "prologue" and chapter not in adventure.defeated) or learning.level < level:
+            raise StorageError("街の解放条件を満たしていません。")
     if ((x, y) == world.encounter and not cleared or
         world_id != game.home.id and (not won_battle or learning.level < 1) or
         world_id == "frost" and ("archive" not in adventure.defeated or learning.level < 2) or
         world_id == "loop-grove" and ("frost" not in adventure.defeated or learning.level < 3) or
-        world_id == "canal-town" and ("frost" not in adventure.defeated or learning.level < 3) or
-        world_id == "forge-town" and ("spell-vault" not in adventure.defeated or learning.level < 5) or
         world_id == "wind-tower" and ("spell-vault" not in adventure.defeated or learning.level < 5) or
         world_id == "familiar-garden" and ("wind-tower" not in adventure.defeated or learning.level < 6) or
         world_id == "echo-library" and ("familiar-garden" not in adventure.defeated or learning.level < 7) or
-        world_id in ("crystal-town", "memory-vault") and ("echo-library" not in adventure.defeated or learning.level < 8) or
+        world_id == "memory-vault" and ("echo-library" not in adventure.defeated or learning.level < 8) or
         world_id == "spell-vault" and ("loop-grove" not in adventure.defeated or learning.level < 4)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure
@@ -154,7 +158,7 @@ class Storage:
         return (self.autosave_path, self.autosave_backup) if automatic else (self.save_path, self.backup_path)
 
     def save(self, game: Game, *, automatic: bool = False) -> None:
-        if game.scene not in (Scene.FIELD, Scene.PAUSE):
+        if game.scene not in (Scene.FIELD, Scene.PAUSE, Scene.CODE_QUEST):
             raise StorageError("フィールドまたはメニューから保存してください。")
         x, y = game.player.position
         data = {

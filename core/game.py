@@ -8,6 +8,7 @@ from interpreter.evaluator import LESSON_TITLES, Outcome
 from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial
 from learning.lessons import COMPLETED_STEP
 from learning.progress import LESSON_IDS, LearningProgress
+from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
 from world.map_data import Enemy, Guardian, NPC, Position, World
 
@@ -18,7 +19,7 @@ STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
 STARTING_SPELL_SLOTS = 3
 CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library", "memory-vault")
-TOWN_AREAS = ("canal-town", "forge-town", "crystal-town")
+TOWN_AREAS = tuple(QUEST_TOWNS)
 
 
 class Scene(Enum):
@@ -34,6 +35,7 @@ class Scene(Enum):
     INVENTORY = auto()
     SKILLS = auto()
     QUESTS = auto()
+    CODE_QUEST = auto()
     DEVELOPER = auto()
     CODE_EDITOR = auto()
     BUILDER = auto()
@@ -302,6 +304,9 @@ class Game:
         self.speaker = person or next((npc for npc in nearby if npc.position == (x + dx, y + dy)), nearby[0])
         if self.speaker.merchant:
             self.scene = Scene.SHOP
+            return
+        if self.speaker.quest_board and self.world.id in QUESTS:
+            self.scene = Scene.CODE_QUEST
             return
         self.met_npc = True
         self.dialogue = self.speaker.after if self.area_cleared else self.speaker.dialogue

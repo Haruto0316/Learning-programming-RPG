@@ -48,11 +48,13 @@ def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str
     if scene == Scene.RESULT:
         return Track.VICTORY if won_battle else Track.DEFEAT
     if scene in (Scene.FIELD, Scene.DIALOGUE, Scene.PAUSE, Scene.QUESTS, Scene.INVENTORY,
-                 Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR, Scene.BUILDER):
+                 Scene.SKILLS, Scene.SHOP, Scene.DEVELOPER, Scene.CODE_EDITOR, Scene.BUILDER, Scene.CODE_QUEST):
         return {"archive": Track.ARCHIVE, "ice": Track.FROST, "grove": Track.GROVE,
                 "canal": Track.CANAL, "workshop": Track.WORKSHOP, "forge": Track.FORGE,
                 "tower": Track.TOWER, "garden": Track.GARDEN, "echo": Track.ECHO,
-                "records": Track.RECORDS, "crystal-town": Track.CANAL}.get(theme, Track.VILLAGE)
+                "records": Track.RECORDS, "crystal-town": Track.CANAL, "paper-town": Track.ARCHIVE,
+                "grove-town": Track.GROVE, "wind-town": Track.TOWER, "star-town": Track.GARDEN,
+                "harbor-town": Track.RECORDS}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 
 

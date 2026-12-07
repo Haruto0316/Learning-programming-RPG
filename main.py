@@ -21,7 +21,9 @@ if __name__ == "__main__":
     from builder.missions import FALLBACKS
     from builder.project import Projects
     from core.game import Scene
+    from interpreter.quest_worker import execute_quest
     from interpreter.worker import execute
+    from learning.side_quests import QUESTS
     from ui.app import App
 
     app = App(dev_mode=args.dev_mode)
@@ -50,6 +52,10 @@ if __name__ == "__main__":
             combined = execute('import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))', 8)
             if combined.spell is None or combined.spell.damage != 17 or combined.spell_level != 8:
                 raise RuntimeError(combined.error or combined.spell)
+            side_task = QUESTS["canal-town"][2]
+            side_result = execute_quest(side_task.answer, side_task, 3)
+            if not side_result.passed:
+                raise RuntimeError(side_result)
             reports = verify(tuple(enumerate(FALLBACKS)), preview=True)
             if len(reports) != len(FALLBACKS) + 1 or not reports[-1].passed:
                 raise RuntimeError(reports)

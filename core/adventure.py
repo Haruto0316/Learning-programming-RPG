@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from core.skills import SKILLS
+from learning.side_quests import QUEST_TOWNS, QUESTS
 
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
@@ -27,6 +28,7 @@ class Adventure:
     guardians_defeated: set[str] = field(default_factory=set)
     gear_owned: set[str] = field(default_factory=set)
     gear_equipped: set[str] = field(default_factory=set)
+    code_quests: dict[str, int] = field(default_factory=dict)
 
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
@@ -58,7 +60,7 @@ class Adventure:
         return f"{name}を装備しました。"
 
     def points(self, prologue_won: bool) -> int:
-        return int(prologue_won) + len(self.defeated) + int(self.side_reward) - len(self.skills)
+        return int(prologue_won) + len(self.defeated) + int(self.side_reward) + sum(self.code_quests.values()) - len(self.skills)
 
     def learn_skill(self, skill: str, prologue_won: bool) -> str:
         if skill in self.skills:
@@ -78,6 +80,7 @@ class Adventure:
             "defeated": sorted(self.defeated), "skills": sorted(self.skills),
             "guardians_defeated": sorted(self.guardians_defeated),
             "gear_owned": sorted(self.gear_owned), "gear_equipped": sorted(self.gear_equipped),
+            "code_quests": dict(self.code_quests),
         }
 
     @classmethod
@@ -104,6 +107,16 @@ class Adventure:
             if len(values) != len(set(values)):
                 raise ValueError("冒険の記録に重複があります。")
             setattr(result, field_name, set(values))
+        code_quests = data.get("code_quests", {})
+        if not isinstance(code_quests, dict):
+            raise ValueError("コード依頼の記録が不正です。")
+        for town, count in code_quests.items():
+            if town not in QUESTS or type(count) is not int or not 1 <= count <= len(QUESTS[town]):
+                raise ValueError("コード依頼の進み方が不正です。")
+            chapter, _ = QUEST_TOWNS[town]
+            if not (prologue_won if chapter == "prologue" else chapter in result.defeated):
+                raise ValueError("コード依頼の街がまだ開いていません。")
+        result.code_quests = dict(code_quests)
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
             or not result.gear_equipped.issubset(result.gear_owned)

@@ -56,6 +56,7 @@
     {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 18, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}}
   ],
   "exits": [
+    {"position": [22, 3], "destination": "paper-town", "arrival": [2, 6], "guard": "archive", "lesson": 2},
     {
       "position": [
         1,

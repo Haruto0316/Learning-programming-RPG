@@ -39,6 +39,7 @@
     ]
   },
   "residents": [
+    {"name": "薬草屋のミナ", "position": [12, 4], "dialogue": ["街のコード依頼を受け付けています。"], "quest_board": true},
     {
       "name": "道具屋のミナ",
       "position": [

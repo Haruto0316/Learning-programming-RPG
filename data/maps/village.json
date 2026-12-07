@@ -48,6 +48,7 @@
     {"trial": "cast", "position": [15, 7], "enemy": {"name": "火花スライム", "hp": 14, "hit": 3, "reward": 3, "lesson": 1}}
   ],
   "exits": [
+    {"position": [22, 3], "destination": "dawn-town", "arrival": [2, 6], "guard": "prologue", "lesson": 1},
     {"position": [22, 6], "destination": "archive", "arrival": [2, 6], "guard": "prologue", "lesson": 1}
   ]
 }

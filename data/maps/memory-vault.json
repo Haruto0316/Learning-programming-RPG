@@ -120,6 +120,7 @@
     }
   ],
   "exits": [
+    {"position": [22, 3], "destination": "harbor-town", "arrival": [2, 6], "guard": "memory-vault", "lesson": 9},
     {
       "position": [
         1,

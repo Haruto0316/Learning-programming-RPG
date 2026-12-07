@@ -136,6 +136,7 @@
     }
   ],
   "exits": [
+    {"position": [22, 3], "destination": "star-town", "arrival": [2, 6], "guard": "familiar-garden", "lesson": 7},
     {
       "position": [
         1,

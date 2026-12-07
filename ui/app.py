@@ -17,8 +17,10 @@ from interpreter.worker import execute
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
+from learning.side_quests import QUESTS
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
+from ui.code_quests import CodeQuestBoard
 from ui.editor_guide import EXAM_GUIDES, LESSON_BASICS, SCENE_GUIDES, GuideCard
 from ui.battle_lesson import BattleLesson, Page
 from ui.lesson_preview import STEPS, PreviewStep, branch_step, preview_source
@@ -56,7 +58,8 @@ PAUSE_SYSTEM = (
 DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS)
 MENU_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
-INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER)
+INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER,
+                Scene.CODE_QUEST)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
 INDEX_SCANCODES = {pygame.KSCAN_W: pygame.K_w, pygame.KSCAN_S: pygame.K_s}
 SLOT_ACTIONS = {"slot_save": pygame.K_F6, "slot_load": pygame.K_F8}
@@ -90,6 +93,7 @@ class App:
         self.preview_parent = ""
         self.editor_guide_page = 0
         self.builder = Builder(self.storage)
+        self.code_quests = CodeQuestBoard(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json", "chapter4.json", "chapter5.json",
                                                        "chapter6.json", "chapter7.json", "chapter8.json")
@@ -143,6 +147,8 @@ class App:
             return self.menu_editor
         if self.game.scene == Scene.BUILDER:
             return self.builder.editor
+        if self.game.scene == Scene.CODE_QUEST:
+            return self.code_quests.editor
         return self.editor
 
     def set_display(self) -> None:
@@ -327,6 +333,20 @@ class App:
             self.game.battle.show_hint = not self.game.battle.show_hint
         elif key == pygame.K_F11 and not editor.composition and self.game.scene in INDEX_SCENES:
             self.open_code_index()
+        elif self.game.scene == Scene.CODE_QUEST and key in (
+            pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8,
+        ):
+            if key == pygame.K_ESCAPE:
+                editor.close()
+                self.switch(Scene.FIELD)
+            elif not editor.composition:
+                board = self.code_quests
+                if key == pygame.K_F1:
+                    board.hint = not board.hint
+                elif key == pygame.K_F5:
+                    board.submit(self.game)
+                elif key in (pygame.K_F2, pygame.K_F3):
+                    board.select(self.game, board.index + (-1 if key == pygame.K_F2 else 1))
         elif self.game.scene == Scene.BUILDER and key in (
             pygame.K_ESCAPE, pygame.K_F1, pygame.K_F2, pygame.K_F3, pygame.K_F4, pygame.K_F5,
             pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F10,
@@ -452,7 +472,7 @@ class App:
         return game.world.id, game.won_battle, steps, game.adventure.to_json(), dict(game.learning.answers)
 
     def autosave(self) -> None:
-        if self.game.scene != Scene.FIELD or self.confirmation:
+        if self.game.scene not in (Scene.FIELD, Scene.CODE_QUEST) or self.confirmation:
             return
         checkpoint = self.checkpoint()
         if checkpoint == self.last_checkpoint:
@@ -570,6 +590,9 @@ class App:
         self.moving_key = None
         if self.game.scene == Scene.SHOP:
             self.switch(Scene.SHOP)
+        elif self.game.scene == Scene.CODE_QUEST:
+            self.switch(Scene.CODE_QUEST)
+            self.code_quests.open(self.game)
 
     def shop_items(self) -> tuple[str, ...]:
         return ("herb", "charm", *GEAR) if self.game.world.id in TOWN_AREAS else ("herb", "charm")
@@ -612,7 +635,7 @@ class App:
         if scene == Scene.SKILLS:
             return tuple(skill.name for skill in SKILLS.values())
         if scene == Scene.QUESTS:
-            return ("メインクエ  王国を救う旅", "サブクエ  旅支度", "戻る")
+            return ("メインクエ  王国を救う旅", "サブクエ  旅支度", "サブクエ  街のコード依頼", "戻る")
         if scene == Scene.SETTINGS:
             width, height = RESOLUTIONS[self.settings.resolution]
             mode = "フルスクリーン" if self.settings.fullscreen else "ウィンドウ"
@@ -666,6 +689,9 @@ class App:
 
         if self.game.scene == Scene.BUILDER and target.index is not None:
             self.builder.select(target.index, self.game.learning.level)
+            return
+        if self.game.scene == Scene.CODE_QUEST and target.index is not None:
+            self.code_quests.select(self.game, target.index)
             return
         if target.index is not None:
             if self.game.scene == Scene.BATTLE_LESSON:
@@ -846,6 +872,10 @@ class App:
                 key = f"{world.id}:boss:{index}"
                 if key in records:
                     entries.append((f"{world.name}のボス {index + 1}", trial.prompt, records[key]))
+            for index, task in enumerate(QUESTS.get(world.id, ())):
+                key = f"side:{world.id}:{index}"
+                if key in records:
+                    entries.append((task.title, task.prompt, records[key]))
         return entries
 
     def open_review(self, section: str) -> None:

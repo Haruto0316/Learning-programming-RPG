@@ -40,6 +40,7 @@
     {"trial": "continue", "position": [19, 10], "enemy": {"name": "とび石の木の実", "hp": 22, "hit": 5, "element": "fire", "reward": 4, "lesson": 4}}
   ],
   "exits": [
+    {"position": [22, 3], "destination": "grove-town", "arrival": [2, 6], "guard": "loop-grove", "lesson": 4},
     {"position": [1, 6], "destination": "canal-town", "arrival": [21, 6]},
     {"position": [22, 6], "destination": "spell-vault", "arrival": [2, 6], "guard": "loop-grove", "lesson": 4}
   ]

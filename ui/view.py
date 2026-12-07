@@ -17,6 +17,7 @@ from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
+from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import CAST_OUTPUT_MS, active_effect, draw_effect
 from ui.battle_lesson import Page
@@ -376,6 +377,9 @@ class View:
             "echo": ("#263b50", "#30475e"),
             "records": ("#31294a", "#3b3156"),
             "crystal-town": ("#446266", "#4e7174"),
+            "dawn-town": ("#5c6845", "#667650"), "paper-town": ("#715d45", "#78664f"),
+            "grove-town": ("#405d3d", "#496745"), "wind-town": ("#464964", "#505674"),
+            "star-town": ("#394c50", "#425b60"), "harbor-town": ("#46566d", "#506783"),
         }
         barriers = {
             "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
@@ -388,6 +392,9 @@ class View:
             "echo": ("#232c41", "#52627f", "#98cbce"),
             "records": ("#261e3c", "#63568c", "#c4aff2"),
             "crystal-town": ("#345259", "#687f82", "#a5e4df"),
+            "dawn-town": ("#3d4930", "#68794e", "#c3ce95"), "paper-town": ("#47392c", "#92795c", "#ddbd88"),
+            "grove-town": ("#2c402d", "#5a7650", "#abc393"), "wind-town": ("#313749", "#687098", "#b5c8df"),
+            "star-town": ("#293b45", "#53707c", "#9dc9d8"), "harbor-town": ("#354254", "#627b93", "#acd2e5"),
         }
         grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
         base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
@@ -506,7 +513,8 @@ class View:
             x, y = ORIGIN[0] + nx * TILE, ORIGIN[1] + ny * TILE
             art = self.merchant if person.merchant else self.npc if index == 0 else self.resident
             self.surface.blit(art, (x + 4, y))
-            name = self.label(f"店  {person.name}" if person.merchant else person.name, 16, GOLD)
+            prefix = "店  " if person.merchant else "依頼  " if person.quest_board else ""
+            name = self.label(prefix + person.name, 16, GOLD)
             tag = name.get_rect(midbottom=(x + TILE // 2, y))
             pygame.draw.rect(self.surface, "#283e45", tag.inflate(12, 4), border_radius=4)
             self.surface.blit(name, tag)
@@ -657,6 +665,12 @@ class View:
                 details.insert(0, f"最終ダメージ  {battle.last_spell_damage}")
             if game.result_quest and game.world != game.home:
                 details.append(f"保存枠が1つ増えました（全{game.spell_slot_count}枠）")
+            if game.result_quest:
+                chapter = "prologue" if game.world == game.home else game.world.id
+                town = next((game.worlds.get(town_id) for town_id, (gate, _) in QUEST_TOWNS.items()
+                             if gate == chapter), None)
+                if town is not None:
+                    details.append(f"街のサブクエスト解放  {town.name}")
             if game.result_unlocks:
                 unlocked = "  ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in game.result_unlocks)
                 details.extend(("新しい属性を解放しました！", unlocked))
@@ -786,6 +800,64 @@ class View:
             printable = "".join(char if char.isprintable() else " " for char in line)
             self.code_text(printable, 535, y, 17)
 
+    def code_quest(self, app: "App") -> None:
+        board = app.code_quests
+        game = app.game
+        self.heading(f"サブクエスト  {game.world.name}", game.speaker.name if game.speaker else "")
+        self.panel((112, 90, 326, 579))
+        self.panel((455, 90, 713, 579))
+        cleared = board.cleared(game)
+        self.text(f"街のコード依頼    {cleared} / {len(board.tasks)}", 132, 111, 20, GOLD)
+        for index, task in enumerate(board.tasks):
+            row = pygame.Rect(130, 145 + index * 43, 290, 39)
+            current = index == board.index
+            self.panel(row, "#254844" if current else PANEL)
+            status = "達成" if index < cleared else "挑戦できる" if index == cleared else "前の依頼が必要"
+            self.text(f"{index + 1}　{task.title}", 139, row.y + 2, 16, GOLD if current else INK)
+            self.text(f"{QUEST_STAGES[index]}　／　{status}", 141, row.y + 21, 13, MUTED)
+            if index <= cleared:
+                self.click_targets.append(ClickTarget(row, pygame.K_F3, index))
+
+        task = board.task
+        y = 285
+        for line in self.wrapped_lines(task.prompt, 282, 17):
+            self.text(line, 134, y, 17)
+            y += 21
+        inputs, output = task.cases[0]
+        self.text("最初のテストで入っている値", 134, y + 6, 15, GOLD)
+        y += 27
+        for name, value in inputs.items():
+            self.code_text(f"{name} = {value!r}", 134, y, 14, TEAL)
+            y += 18
+        self.text("期待する表示", 134, y + 3, 15, GOLD)
+        y += 22
+        for line in output.split("\n"):
+            self.code_text(line or "（出力なし）", 134, y, 14)
+            y += 17
+        if board.hint or task.example:
+            self.text("ヒント" if board.hint else "書き方の例", 134, y + 7, 15, GOLD)
+            y += 28
+            if board.hint:
+                for line in self.wrapped_lines(task.hint, 282, 15):
+                    self.text(line, 134, y, 15, TEAL)
+                    y += 17
+            else:
+                for line in task.example:
+                    self.code_text(line, 134, y, 14, TEAL)
+                    y += 17
+
+        self.text(task.title, 478, 111, 24, GOLD)
+        self.text("左の入力を使って、答えを print() で表示します。", 478, 146, 17, MUTED)
+        self.button((875, 105, 126, 34), "F11 図鑑", pygame.K_F11)
+        self.button((1013, 105, 131, 34), "Esc 戻る", pygame.K_ESCAPE)
+        self.code_area(app)
+        self.spell_status(app)
+        self.button((478, 625, 132, 44), "F5 テスト", pygame.K_F5, primary=True)
+        self.button((620, 625, 140, 44), "F1 ヒント", pygame.K_F1)
+        self.button((770, 625, 146, 44), "F9 リセット", pygame.K_F9)
+        if board.index + 1 < len(board.tasks) and board.index + 1 <= cleared:
+            self.button((926, 625, 150, 44), "F3 次の依頼", pygame.K_F3)
+
     def builder(self, app: "App") -> None:
         builder = app.builder
         project = builder.project
@@ -901,6 +973,7 @@ class View:
         if editor.last_run_source is None:
             prompt = {Scene.CODE_EDITOR: "コードを入力して F6 で保存します。",
                       Scene.BUILDER: "コードを書いて F5 でテストします。",
+                      Scene.CODE_QUEST: "ここでコードを書き、F5で依頼をテストします。",
                       Scene.TUTORIAL: "「実行」を押して、文字と計算の答えを見てみましょう。"}.get(
                           app.game.scene, "コードを入力して F5 を押します。")
             self.text(editor.message or prompt, 493, 432, 18)
@@ -1564,6 +1637,12 @@ class View:
                 details += ("報酬  8G・薬草1個", "スキルポイント +1")
                 if adventure.charm_equipped and not adventure.side_reward:
                     action = "Enter 報酬を受け取る"
+            elif app.selection == 2:
+                title = "サブクエ  街のコード依頼"
+                total = sum(len(tasks) for tasks in QUESTS.values())
+                details = (f"達成 {sum(adventure.code_quests.values())} / {total}件",
+                           "章をクリアしたら、街で「依頼」の札がある人と話しましょう。",
+                           "依頼1件の達成でスキルポイント +1")
             else:
                 title = "戻る"
                 details = ("旅のメニューに戻ります。",)
@@ -1618,6 +1697,8 @@ class View:
             self.spell_editor(app)
         elif scene == Scene.BUILDER:
             self.builder(app)
+        elif scene == Scene.CODE_QUEST:
+            self.code_quest(app)
         elif scene == Scene.SKILLS:
             self.heading("スキルツリー", app.game.chapter)
             self.objective(app)

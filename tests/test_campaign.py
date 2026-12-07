@@ -7,8 +7,10 @@ from core.adventure import Adventure
 from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, Action, Battle, Scene
 from core.skills import SKILLS
 from interpreter.evaluator import evaluate
+from interpreter.quest_worker import judge_quest
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
+from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
 from persistence.storage import Storage
 from ui.app import App
@@ -816,7 +818,7 @@ def click_key(app, key):
 def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
     game = app.game
     game.met_npc = game.won_battle = True
-    game.adventure.defeated.update(CHAPTER_AREAS[:-1])
+    game.adventure.defeated.update(CHAPTER_AREAS)
     for topic in game.learning.topics.values():
         topic.step = 4
     for world in game.worlds.values():
@@ -833,7 +835,59 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
         assert "焚火" in app.notice
     game.player.hp = 2
     app.storage.load(game, automatic=True)
-    assert game.world.id == "crystal-town" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+    assert game.world.id == "harbor-town" and game.player.hp == MAX_HP and game.player.mp == MAX_MP
+
+
+def test_all_chapter_towns_have_three_runnable_code_quests(app):
+    for town_id, (chapter, level) in QUEST_TOWNS.items():
+        town = app.game.worlds[town_id]
+        origin = app.game.home if chapter == "prologue" else app.game.worlds[chapter]
+        assert any(link.destination == town_id and link.guard == chapter and link.lesson == level for link in origin.exits)
+        giver, = (npc for npc in town.people if npc.quest_board)
+        x, y = giver.position
+        assert town.tiles[y][x] == "." and any(town.walkable(point) for point in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+        assert len(QUESTS[town_id]) == 3
+        for task in QUESTS[town_id]:
+            assert len(task.cases) >= 2
+            report = judge_quest(task.answer, task, level)
+            assert report.passed, (task.title, report)
+
+
+def test_town_code_quests_require_order_and_persist_each_reward(app):
+    game = app.game
+    game.prepare_developer_stage("loop-grove")
+    walk_to(app, (1, 6))
+    assert game.world.id == "canal-town"
+    giver = next(npc for npc in game.world.people if npc.quest_board)
+    walk_to(app, (giver.position[0], giver.position[1] + 1))
+    app.frame(0)
+    point = next(target.rect.center for target in app.view.click_targets
+                 if target.key == pygame.K_e and target.index == game.world.people.index(giver))
+    app.click(point)
+    assert game.scene == Scene.CODE_QUEST
+    board = app.code_quests
+    initial_points = game.adventure.points(game.won_battle)
+    app.editor_key(pygame.K_F3, 0)
+    assert board.index == 0
+    board.editor.insert('print("補充")')
+    app.editor_key(pygame.K_F5, 0)
+    assert "テスト2" in board.editor.message and board.cleared(game) == 0
+    assert board.editor.output == "補充\n"
+    for index, task in enumerate(board.tasks):
+        assert board.index == index
+        board.editor.code.seek(0)
+        board.editor.code.seek(len(board.editor.code.text), selecting=True)
+        board.editor.insert(task.answer)
+        app.editor_key(pygame.K_F5, 0)
+        assert "依頼達成" in board.editor.message and board.cleared(game) == index + 1
+        app.editor_key(pygame.K_F3, 0)
+    app.editor_key(pygame.K_F5, 0)
+    assert game.adventure.points(game.won_battle) == initial_points + 3
+    app.frame(0)
+    app.editor_key(pygame.K_ESCAPE, 0)
+    app.storage.load(game, automatic=True)
+    assert game.scene == Scene.FIELD and game.adventure.code_quests == {"canal-town": 3}
+    assert sum(key.startswith("side:canal-town:") for key in game.learning.answers) == 3
 
 
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
