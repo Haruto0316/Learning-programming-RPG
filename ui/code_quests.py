@@ -45,14 +45,16 @@ class CodeQuestBoard:
         self.editor.clear_result()
         self.editor.start(load_saved=False)
 
-    def submit(self, game: Game) -> None:
+    def submit(self, game: Game) -> bool:
         _, level = QUEST_TOWNS[self.town]
         report = execute_quest(self.editor.code.text, self.task, level)
         self.editor.show_result(Outcome(output=report.output, error=report.error))
         self.editor.message = report.message
         if not report.passed:
-            return
+            return False
         game.learning.answers[f"side:{self.town}:{self.index}"] = self.editor.code.text
         if self.index == self.cleared(game):
             game.adventure.code_quests[self.town] = self.index + 1
             self.editor.message += "\n依頼達成！ スキルポイント +1"
+            return self.index + 1 == len(self.tasks)
+        return False

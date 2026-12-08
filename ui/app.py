@@ -350,7 +350,10 @@ class App:
                 if key == pygame.K_F1:
                     board.hint = not board.hint
                 elif key == pygame.K_F5:
-                    board.submit(self.game)
+                    if board.submit(self.game):
+                        editor.close()
+                        self.switch(Scene.FIELD)
+                        self.notice = "街の依頼をすべて達成！ スキルポイント +1"
                 elif key in (pygame.K_F2, pygame.K_F3):
                     board.select(self.game, board.index + (-1 if key == pygame.K_F2 else 1))
         elif self.game.scene == Scene.BUILDER and key in (
@@ -595,6 +598,9 @@ class App:
                     return
                 self.dialogue_page = 0
                 self.game.advance_dialogue()
+                if self.game.scene == Scene.CODE_QUEST:
+                    self.switch(Scene.CODE_QUEST)
+                    self.code_quests.open(self.game)
         elif scene == Scene.RESULT:
             if key in CONFIRM_KEYS:
                 self.game.leave_result()
@@ -608,9 +614,6 @@ class App:
         self.moving_key = None
         if self.game.scene == Scene.SHOP:
             self.switch(Scene.SHOP)
-        elif self.game.scene == Scene.CODE_QUEST:
-            self.switch(Scene.CODE_QUEST)
-            self.code_quests.open(self.game)
 
     def shop_items(self) -> tuple[str, ...]:
         return ("herb", "charm", *GEAR) if self.game.world.id in TOWN_AREAS else ("herb", "charm")

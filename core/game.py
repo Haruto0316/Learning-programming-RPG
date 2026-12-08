@@ -328,7 +328,11 @@ class Game:
             self.scene = Scene.SHOP
             return
         if self.speaker.quest_board and self.world.id in QUESTS:
-            self.scene = Scene.CODE_QUEST
+            cleared = self.adventure.code_quests.get(self.world.id, 0)
+            self.dialogue = (self.speaker.dialogue[cleared:] or
+                             ("手伝ってくれてありがとう。前の依頼はここで見直せるよ。",))
+            self.dialogue_index = 0
+            self.scene = Scene.DIALOGUE
             return
         self.met_npc = True
         self.dialogue = self.speaker.after if self.area_cleared and self.study_position is None else self.speaker.dialogue
@@ -344,7 +348,10 @@ class Game:
     def advance_dialogue(self) -> None:
         self.dialogue_index += 1
         if self.dialogue_index >= len(self.dialogue):
-            self.scene = Scene.FIELD
+            if self.speaker and self.speaker.quest_board and self.world.id in QUESTS:
+                self.scene = Scene.CODE_QUEST
+            else:
+                self.scene = Scene.FIELD
 
     def leave_battle_lesson(self) -> None:
         if self.scene != Scene.BATTLE_LESSON:

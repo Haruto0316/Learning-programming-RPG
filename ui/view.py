@@ -47,6 +47,7 @@ CODE_TOKEN = re.compile(r"""(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:pr
 CODE_RUN = re.compile(r"[ -~]+|[^ -~]+")
 CODE_AREA = pygame.Rect(478, 173, 667, 233)
 BATTLE_TRIAL_CODE_AREA = pygame.Rect(478, 221, 667, 185)
+QUEST_CODE_AREA = pygame.Rect(478, 244, 667, 162)
 EXAM_CODE_AREA = pygame.Rect(478, 277, 667, 129)
 EXAM_HINT_TOP, EXAM_HINT_ROW_HEIGHT = 214, 16
 API_SOURCE_ROWS, API_SOURCE_WIDTH = 14, 950
@@ -100,6 +101,8 @@ def editor_bounds(app: "App") -> pygame.Rect:
         return pygame.Rect(EXAM_CODE_AREA.left, top, EXAM_CODE_AREA.width, EXAM_CODE_AREA.bottom - top)
     if app.game.scene == Scene.BATTLE and app.game.battle and app.game.battle.trial:
         return BATTLE_TRIAL_CODE_AREA
+    if app.game.scene == Scene.CODE_QUEST:
+        return QUEST_CODE_AREA
     return CODE_AREA
 
 
@@ -562,7 +565,10 @@ class View:
             self.text(line, 139, 518 + index * 28, DIALOGUE_FONT)
         if len(pages) > 1:
             self.text(f"{app.dialogue_page + 1} / {len(pages)}", 139, 620, 17, MUTED)
-        self.button((913, 608, 226, 35), "クリック / Enter 次へ", pygame.K_RETURN, primary=True)
+        accepting = (game.speaker and game.speaker.quest_board and game.dialogue_index + 1 == len(game.dialogue)
+                     and app.dialogue_page + 1 == len(pages))
+        label = "クリック / Enter 依頼へ" if accepting else "クリック / Enter 次へ"
+        self.button((913, 608, 226, 35), label, pygame.K_RETURN, primary=True)
 
     def bar(self, label: str, value: int, limit: int, x: int, y: int, color: str, *, unlimited: bool = False) -> None:
         count = "∞" if unlimited else f"{value} / {limit}"
@@ -838,10 +844,11 @@ class View:
                 self.click_targets.append(ClickTarget(row, pygame.K_F3, index))
 
         task = board.task
-        y = 285
-        for line in self.wrapped_lines(task.prompt, 282, 17):
-            self.text(line, 134, y, 17)
-            y += 21
+        self.code_text("引用符は \" と ' の記号です", 134, 278, 16, GOLD)
+        self.text("文字は前後を同じ引用符で囲みます。", 134, 300, 15)
+        self.code_text('print("name")  →  name と表示', 134, 320, 15)
+        self.code_text("print(name)  →  name の中身を表示", 134, 340, 15)
+        y = 361
         inputs, output = task.cases[0]
         self.text("最初のテストで入っている値", 134, y + 6, 15, GOLD)
         y += 27
@@ -866,7 +873,9 @@ class View:
                     y += 17
 
         self.text(task.title, 478, 111, 24, GOLD)
-        self.text("左の入力を使って、答えを print() で表示します。", 478, 146, 17, MUTED)
+        self.text("問題", 478, 149, 17, GOLD)
+        for index, line in enumerate(self.wrapped_lines(task.prompt, 607, 18)):
+            self.text(line, 535, 147 + index * 21, 18)
         self.button((875, 105, 126, 34), "F11 図鑑", pygame.K_F11)
         self.button((1013, 105, 131, 34), "Esc 戻る", pygame.K_ESCAPE)
         self.code_area(app)

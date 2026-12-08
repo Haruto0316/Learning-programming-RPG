@@ -32,8 +32,8 @@ class CodeQuest:
 
 QUESTS = {
     "dawn-town": (
-        CodeQuest("朝の配達札", "print() で配達相手の name を1行目、荷物の item を2行目に表示しよう。",
-                  "name と item の中身は用意されています。引用符を付けずに print(name) のように書きます。",
+        CodeQuest("朝の配達札", "print() で届け先の name を1行目、荷物の item を2行目に表示しよう。",
+                  "1行目の print() に name を、2行目の print() に item を渡します。",
                   (({"name": "ミラ", "item": "手紙"}, "ミラ\n手紙"), ({"name": "ユイ", "item": "薬草"}, "ユイ\n薬草")),
                   "print(name)\nprint(item)"),
         CodeQuest("看板の文字数", "看板に書く text が何文字か、len() で数えて表示しよう。",
@@ -159,7 +159,7 @@ QUESTS = {
                   "len() は一覧の件数、sum() は一覧にある数の合計を返します。",
                   (({"counts": [2, 4, 3]}, "3\n9"), ({"counts": []}, "0\n0")),
                   "print(len(counts))\nprint(sum(counts))", ("len", "sum"), ("print(len([5, 7]))", "print(sum([5, 7]))", "# 2、12 と出る")),
-        CodeQuest("港の月報を記録", "saved は薬草 herb の個数を入れたJSON。今月の counts を合計して加え、新しい合計を herb に入れて記録しよう。読み戻した合計を表示しよう。もとのJSONが壊れていたら0個から始めよう。",
+        CodeQuest("港の月報を記録", "saved は薬草 herb の個数を入れたJSON。壊れていたら0個から。\n今月の counts の合計を足し、新しい数を herb に入れて記録しよう。\n記録から読み戻した合計を表示しよう。",
                   "try で読み込み、足す数を sum() で計算します。結果を json.dumps() で文字にして record.write() に渡します。",
                   (({"saved": '{"herb": 6}', "counts": [2, 4]}, "12"), ({"saved": "破損", "counts": [2]}, "2"),
                    ({"saved": "{}", "counts": []}, "0")),

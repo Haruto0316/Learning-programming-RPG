@@ -15,7 +15,7 @@ from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
 from persistence.storage import Storage
 from ui.app import App
 from ui.battle_lesson import Page
-from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE
+from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE, QUEST_CODE_AREA
 from world.map_data import Enemy
 
 FOX = "class Fox:\n    def __init__(self, power):\n        self.power = power"
@@ -851,11 +851,14 @@ def test_all_chapter_towns_have_three_runnable_code_quests(app):
         origin = app.game.home if chapter == "prologue" else app.game.worlds[chapter]
         assert any(link.destination == town_id and link.guard == chapter and link.lesson == level for link in origin.exits)
         giver, = (npc for npc in town.people if npc.quest_board)
+        assert len(giver.dialogue) == len(QUESTS[town_id])
         x, y = giver.position
         assert town.tiles[y][x] == "." and any(town.walkable(point) for point in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
         assert len(QUESTS[town_id]) == 3
         for task in QUESTS[town_id]:
             assert len(task.cases) >= 2
+            rows = app.view.wrapped_lines(task.prompt, 607, 18)
+            assert 147 + 21 * len(rows) <= QUEST_CODE_AREA.top
             report = judge_quest(task.answer, task, level)
             assert report.passed, (task.title, report)
 
@@ -871,6 +874,10 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
     point = next(target.rect.center for target in app.view.click_targets
                  if target.key == pygame.K_e and target.index == game.world.people.index(giver))
     app.click(point)
+    assert game.scene == Scene.DIALOGUE and game.dialogue == giver.dialogue
+    while game.scene == Scene.DIALOGUE:
+        app.frame(0)
+        click_key(app, pygame.K_RETURN)
     assert game.scene == Scene.CODE_QUEST
     board = app.code_quests
     initial_points = game.adventure.points(game.won_battle)
@@ -887,11 +894,14 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
         board.editor.insert(task.answer)
         app.editor_key(pygame.K_F5, 0)
         assert "依頼達成" in board.editor.message and board.cleared(game) == index + 1
-        app.editor_key(pygame.K_F3, 0)
-    app.editor_key(pygame.K_F5, 0)
+        if index < len(board.tasks) - 1:
+            assert game.scene == Scene.CODE_QUEST
+            app.editor_key(pygame.K_F3, 0)
+    assert game.scene == Scene.FIELD and not board.editor.active
+    assert "すべて達成" in app.notice
+    assert game.player.position == (giver.position[0], giver.position[1] + 1)
     assert game.adventure.points(game.won_battle) == initial_points + 3
     app.frame(0)
-    app.editor_key(pygame.K_ESCAPE, 0)
     app.storage.load(game, automatic=True)
     assert game.scene == Scene.FIELD and game.adventure.code_quests == {"canal-town": 3}
     assert sum(key.startswith("side:canal-town:") for key in game.learning.answers) == 3
@@ -911,6 +921,9 @@ def test_dawn_town_quests_run_before_learning_combat_power(app):
     walk_to(app, (giver.position[0], giver.position[1] + 1))
     app.interact_npc(giver)
     board = app.code_quests
+    assert game.scene == Scene.DIALOGUE
+    while game.scene == Scene.DIALOGUE:
+        app.key(pygame.K_RETURN)
     assert game.scene == Scene.CODE_QUEST
     board.editor.insert('cast("fire", 14)')
     app.editor_key(pygame.K_F5, 0)
@@ -922,7 +935,9 @@ def test_dawn_town_quests_run_before_learning_combat_power(app):
             board.editor.insert(task.answer)
         app.editor_key(pygame.K_F5, 0)
         assert board.cleared(game) == index + 1
-        app.editor_key(pygame.K_F3, 0)
+        if index < len(board.tasks) - 1:
+            app.editor_key(pygame.K_F3, 0)
+    assert game.scene == Scene.FIELD
     app.frame(0)
     app.storage.load(game, automatic=True)
     assert game.world.id == "dawn-town" and game.adventure.code_quests == {"dawn-town": 3}
