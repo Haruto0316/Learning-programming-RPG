@@ -22,9 +22,17 @@ class QuestEvaluator(Evaluator):
         self.values.update(deepcopy(inputs))
 
     def require(self, level: int, node: ast.AST) -> None:
+        # The town supplies named values, and learners can give intermediate results names.
+        if level == 2 and isinstance(node, ast.Assign):
+            return
         # The examples for len(), sum(), and get() use small list and dict literals.
         if level != 5 or not isinstance(node, (ast.List, ast.Dict)):
             super().require(level, node)
+
+    def call(self, node: ast.AST, name: str, args: list[Value]) -> Value:
+        if name == "cast":
+            fail("戦闘専用", node, "cast() は戦闘で魔法を使う命令です。", "街の依頼では print() で答えを表示しましょう。")
+        return super().call(node, name, args)
 
     def statements(self, statements: list[ast.stmt]) -> None:
         for node in statements:

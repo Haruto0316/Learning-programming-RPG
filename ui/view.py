@@ -474,12 +474,16 @@ class View:
         self.surface.blit(self.map_surface, ORIGIN)
 
         guardians = game.remaining_guardians
-        for guardian in guardians:
-            gx, gy = guardian.position
+        training = game.training_guardian
+        marks = [(guardian.position, "学" if guardian == training else "守") for guardian in guardians]
+        study = game.study_position
+        if study is not None:
+            marks.append((study, "学"))
+        for (gx, gy), mark in marks:
             center = (ORIGIN[0] + gx * TILE + TILE // 2, ORIGIN[1] + gy * TILE + TILE // 2)
             pygame.draw.circle(self.surface, "#283e45", center, 18)
             pygame.draw.circle(self.surface, GOLD, center, 16, 2)
-            label = self.label("学" if guardian == game.training_guardian else "守", 17, GOLD)
+            label = self.label(mark, 17, GOLD)
             self.surface.blit(label, label.get_rect(center=center))
 
         if game.world.encounter is not None:
@@ -1159,7 +1163,8 @@ class View:
         game = app.game
         lesson = journal.lesson
         topic = game.learning.topics[lesson.id]
-        self.heading("戦闘チュートリアル", game.world.name)
+        standalone = game.battle is None
+        self.heading("コードの練習" if standalone else "戦闘チュートリアル", game.world.name)
         self.button((1030, 27, 138, 33), "F11 コード図鑑", pygame.K_F11)
         self.button((736, 27, 144, 28), "F3 過去の解答", pygame.K_F3)
         if journal.page != Page.SAMPLE:
@@ -1170,8 +1175,9 @@ class View:
 
         self.text(lesson.title, 132, 114, 24, GOLD)
         self.text(lesson.category, 132, 150, 17, MUTED)
-        art = self.small_battle_sprites.get(game.world.theme, self.small_slime)
-        self.surface.blit(art, art.get_rect(midtop=(382, 106)))
+        if not standalone:
+            art = self.small_battle_sprites.get(game.world.theme, self.small_slime)
+            self.surface.blit(art, art.get_rect(midtop=(382, 106)))
         if journal.page in (Page.CODE, Page.QUESTION):
             reference_end = self.lesson_references(lesson)
         else:
@@ -1224,15 +1230,24 @@ class View:
             self.text("クリックで回答    ↑ ↓ / W S 選択    Enter 決定", 478, 622, 17, MUTED)
             self.button((1007, 609, 138, 39), "F1 ヒント", pygame.K_F1)
         elif journal.page == Page.SUCCESS:
-            self.text("合格", 478, 114, 32, GOLD)
+            self.text(game.result if standalone else "合格", 478, 114, 32, GOLD)
             self.paragraph(journal.feedback, 478, 184, 35, 21)
             self.text("出力結果", 478, 268, 19, MUTED)
             if journal.editor.output:
                 self.code_examples(journal.editor.output.rstrip("\n"), 305)
             else:
                 self.text("（出力なし）", 478, 305, 16, MUTED)
-            self.text("この敵との戦闘を続けます。", 478, 468, 21, TEAL)
-            self.button((478, 609, 207, 41), "Enter 戦闘を続ける", pygame.K_RETURN, primary=True)
+            if standalone:
+                if game.result_quest:
+                    self.text(game.result_quest, 478, 403, 20, GOLD)
+                    self.text("スキルポイント +1", 478, 430, 18, TEAL)
+                self.text("朝市の街のサブクエスト解放", 478, 455, 18, TEAL)
+                for index, element in enumerate(game.result_unlocks):
+                    self.element_text(f"属性解放  {ELEMENT_NAMES[element]}（{element}）", 478, 479 + index * 26, 19)
+                self.button((478, 609, 207, 41), "Enter 村に戻る", pygame.K_RETURN, primary=True)
+            else:
+                self.text("この敵との戦闘を続けます。", 478, 468, 21, TEAL)
+                self.button((478, 609, 207, 41), "Enter 戦闘を続ける", pygame.K_RETURN, primary=True)
 
     def question_context(self, source: str, top: int, height: int, title: str, *, line_height: int = 19) -> None:
         self.panel((478, top, 667, height), "#101e2b")

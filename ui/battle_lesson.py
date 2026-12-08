@@ -44,13 +44,16 @@ class BattleLesson:
         self.drafts.clear()
 
     def start(self, game: Game) -> None:
-        assert game.battle is not None
-        self.index = game.battle.enemy.lesson - 1
+        self.index = game.battle.enemy.lesson - 1 if game.battle is not None else 0
         self.choice = 0
         self.feedback = self.sample_output = ""
         self.reset_hints()
         step = game.learning.topics[self.lesson.id].step
-        if step == EXAM_STEP:
+        if step == COMPLETED_STEP and game.battle is None:
+            game.complete_prologue_study()
+            self.editor.clear_result()
+            self.page = Page.SUCCESS
+        elif step == EXAM_STEP:
             self.open_code()
         else:
             self.page = Page.QUESTION if step else Page.SAMPLE
@@ -116,7 +119,11 @@ class BattleLesson:
             return
         game.learning.answers[f"lesson:{self.lesson.id}"] = self.editor.code.text
         topic.step = COMPLETED_STEP
-        self.feedback = "合格しました。覚えたコードを、この敵との戦闘で使いましょう。"
+        if game.battle is None:
+            game.complete_prologue_study()
+            self.feedback = "合格しました。東の道が開きました。"
+        else:
+            self.feedback = "合格しました。覚えたコードを、この敵との戦闘で使いましょう。"
         self.editor.close()
         self.page = Page.SUCCESS
 

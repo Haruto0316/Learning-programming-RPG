@@ -32,8 +32,8 @@ class CodeQuest:
 
 QUESTS = {
     "dawn-town": (
-        CodeQuest("朝の配達札", "配達相手の name を1行目、荷物の item を2行目に表示しよう。",
-                  "print() を2回使うと、別々の行に表示できます。",
+        CodeQuest("朝の配達札", "print() で配達相手の name を1行目、荷物の item を2行目に表示しよう。",
+                  "name と item の中身は用意されています。引用符を付けずに print(name) のように書きます。",
                   (({"name": "ミラ", "item": "手紙"}, "ミラ\n手紙"), ({"name": "ユイ", "item": "薬草"}, "ユイ\n薬草")),
                   "print(name)\nprint(item)"),
         CodeQuest("看板の文字数", "看板に書く text が何文字か、len() で数えて表示しよう。",

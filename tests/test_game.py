@@ -12,7 +12,7 @@ MAP = Path(__file__).resolve().parents[1] / "data" / "maps" / "village.json"
 
 @pytest.fixture
 def game() -> Game:
-    game = Game(replace(World.load(MAP), guardians=()))
+    game = Game(replace(World.load(MAP), encounter=(19, 4), study=None))
     game.new_game()
     return game
 

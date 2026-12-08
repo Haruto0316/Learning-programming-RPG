@@ -441,7 +441,10 @@ class App:
             return
         if lesson.page == Page.SUCCESS:
             if key in CONFIRM_KEYS:
-                self.switch(Scene.BATTLE)
+                if self.game.battle is None:
+                    self.retreat_from_lesson()
+                else:
+                    self.switch(Scene.BATTLE)
             return
         _, vertical = DIRECTION.get(key, (0, 0))
         if lesson.page == Page.QUESTION and vertical:
@@ -880,7 +883,7 @@ class App:
 
     def review_lessons(self) -> tuple[Lesson, ...]:
         game = self.game
-        cleared_levels = set()
+        cleared_levels = {1} if game.won_battle else set()
         for world in game.worlds.values():
             if world.guardians:
                 guardian = world.guardians[0]

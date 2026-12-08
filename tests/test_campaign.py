@@ -110,7 +110,7 @@ def walk_to(app, target):
     area = game.world
     pending = deque([(game.player.position, ())])
     seen = {game.player.position}
-    hazards = {link.position for link in area.exits} | {area.encounter}
+    hazards = {link.position for link in area.exits} | {area.encounter, game.study_position}
     hazards.update(guardian.position for guardian in game.remaining_guardians)
     while pending:
         (x, y), path = pending.popleft()
@@ -258,7 +258,7 @@ def test_dialogue_wraps_inside_the_box_and_click_and_enter_turn_pages(app, monke
 
 def test_shield_question_is_above_the_editor_and_shifted_code_accepts_pointer(app, monkeypatch):
     game = app.game
-    game.learning.topics["intro"].step = COMPLETED_STEP
+    game.prepare_developer_stage("archive")
     walk_to(app, game.remaining_guardians[0].position)
     trials = (*TRIALS.values(), *(trial for group in BOSS_TRIALS.values() for trial in group))
     assert all(1 <= len(group) <= 4 for group in BOSS_TRIALS.values())
@@ -292,9 +292,8 @@ def test_shield_question_is_above_the_editor_and_shifted_code_accepts_pointer(ap
 
 def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app):
     game = app.game
-    game.met_npc = True
-    game.learning.topics["intro"].step = COMPLETED_STEP
-    first, second = game.remaining_guardians
+    game.prepare_developer_stage("archive")
+    first, *others = game.remaining_guardians
     walk_to(app, first.position)
     assert game.scene == Scene.BATTLE
     assert not game.act(Action.ATTACK)
@@ -306,31 +305,31 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (14, 1, MAX_MP)
     app.view.draw(app)
     app.editor.code.anchor = 0
-    app.editor.insert(ANSWERS["print"])
+    app.editor.insert(ANSWERS["variable"])
     app.editor.shortcut(pygame.K_F6, game)
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.trial is None and game.battle.ward and game.player.mp == MAX_MP
-    assert not app.editor.code.text and app.editor.output == "ひかり\n"
-    assert app.storage.load_spells()[0][0].source == ANSWERS["print"]
+    assert not app.editor.code.text and app.editor.output == "7\n"
+    assert app.storage.load_spells()[0][0].source == ANSWERS["variable"]
     assert game.act(Action.ATTACK)
     assert game.player.hp == MAX_HP and not game.battle.ward
     clear(app, ANSWERS["cast"], 1)
     app.storage.load(game, automatic=True)
-    assert game.remaining_guardians == (second,)
+    assert game.remaining_guardians == tuple(others)
     walk_to(app, game.world.encounter)
-    assert game.scene == Scene.FIELD and "残り1体" in app.notice
+    assert game.scene == Scene.FIELD and f"残り{len(others)}体" in app.notice
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     app.editor.start()
-    for index, source in enumerate((BOSS_OPENERS["ward-village"], FINALS["ward-village"])):
+    for index, source in enumerate((BOSS_OPENERS["archive"], FINALS["archive"])):
         assert not app.editor.code.text
         app.editor.insert(source)
         app.editor.shortcut(pygame.K_F5, game)
         assert game.battle.trial_index == index + 1
         assert not app.editor.code.text
         if index == 0:
-            assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (30, 1, MAX_MP)
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (12, 2, 21)
+            assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (42, 1, MAX_MP)
+    assert 0 < game.battle.enemy_hp < 42 and game.battle.turn == 2 and game.player.mp < MAX_MP
     assert game.player.hp == MAX_HP
     app.editor.insert(ANSWERS["cast"])
     app.editor.shortcut(pygame.K_F5, game)
@@ -596,17 +595,25 @@ def test_prologue_to_chapter_eight_and_separate_autosave(app):
             assert game.worlds[link.destination].walkable(link.arrival)
 
     walk_to(app, (22, 6))
-    assert game.world == game.home and "番人" in app.notice
+    assert game.world == game.home and "学" in app.notice
     app.storage.save(game)
     walk_to(app, (7, 9))
     game.talk()
     while game.scene == Scene.DIALOGUE:
         game.advance_dialogue()
-    walk_to(app, game.world.encounter)
-    assert game.scene == Scene.FIELD and "残り2体" in app.notice
-    clear_guardians(app)
-    walk_to(app, game.world.encounter)
-    clear(app, 'cast("fire", 14)', 3)
+    assert game.world.encounter is None and not game.remaining_guardians
+    walk_to(app, game.study_position)
+    assert game.scene == Scene.BATTLE_LESSON and game.battle is None
+    lesson = app.battle_lesson
+    app.key(pygame.K_F5)
+    for question in lesson.lesson.questions:
+        lesson.choice = question.answer
+        app.key(pygame.K_RETURN)
+    lesson.editor.insert('print("fire")')
+    app.editor_key(pygame.K_F5, 0)
+    assert lesson.page == Page.SUCCESS and game.battle is None
+    app.key(pygame.K_RETURN)
+    assert game.scene == Scene.FIELD and game.won_battle and game.study_position is None
     assert game.result_unlocks == ("wind",)
     assert game.result_quest.startswith("メインクエ達成")
     assert "封印書庫" in game.objective()
@@ -771,7 +778,7 @@ def test_prologue_to_chapter_eight_and_separate_autosave(app):
     assert game.learning.topics["functions"].applied
     assert game.learning.topics["classes"].applied
     assert game.learning.topics["modules"].applied
-    assert len(game.adventure.guardians_defeated) == 42
+    assert len(game.adventure.guardians_defeated) == 40
     assert set(game.unlocked_elements) == set(ELEMENTS)
     old_save = json.loads(app.storage.autosave_path.read_bytes())
     del old_save["learning"]["records"]
@@ -793,7 +800,7 @@ def test_prologue_to_chapter_eight_and_separate_autosave(app):
     clear(app, 'cast("water", 24)', 2)
     assert game.finished and game.chapter == "第8章クリア" and game.learning.topics["records"].applied
     app.storage.load(game, automatic=True)
-    assert game.world.id == "memory-vault" and game.finished and len(game.adventure.guardians_defeated) == 46
+    assert game.world.id == "memory-vault" and game.finished and len(game.adventure.guardians_defeated) == 44
 
 
 def test_conditions_change_spell_without_exposing_host_objects():
@@ -890,11 +897,59 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
     assert sum(key.startswith("side:canal-town:") for key in game.learning.answers) == 3
 
 
+def test_dawn_town_quests_run_before_learning_combat_power(app):
+    game = app.game
+    game.met_npc = True
+    game.learning.topics["intro"].step = EXAM_STEP
+    walk_to(app, game.study_position)
+    app.active_editor.insert('print("fire")')
+    app.editor_key(pygame.K_F5, 0)
+    app.key(pygame.K_RETURN)
+    walk_to(app, (22, 3))
+    assert game.world.id == "dawn-town" and game.learning.level == 1
+    giver = next(person for person in game.world.people if person.quest_board)
+    walk_to(app, (giver.position[0], giver.position[1] + 1))
+    app.interact_npc(giver)
+    board = app.code_quests
+    assert game.scene == Scene.CODE_QUEST
+    board.editor.insert('cast("fire", 14)')
+    app.editor_key(pygame.K_F5, 0)
+    assert board.editor.error.kind == "戦闘専用" and board.cleared(game) == 0
+    board.editor.code.seek(0, selecting=True)
+    board.editor.insert("recipient = name\nprint(recipient)\nprint(item)")
+    for index, task in enumerate(board.tasks):
+        if index:
+            board.editor.insert(task.answer)
+        app.editor_key(pygame.K_F5, 0)
+        assert board.cleared(game) == index + 1
+        app.editor_key(pygame.K_F3, 0)
+    app.frame(0)
+    app.storage.load(game, automatic=True)
+    assert game.world.id == "dawn-town" and game.adventure.code_quests == {"dawn-town": 3}
+    assert game.adventure.points(game.won_battle) == 4
+
+
+def test_old_prologue_save_can_finish_at_the_study_marker(app):
+    game = app.game
+    game.met_npc = True
+    game.learning.topics["intro"].step = COMPLETED_STEP
+    game.adventure.guardians_defeated.add(f"{game.home.id}:print")
+    game.adventure.gold += 3
+    original_gold = game.adventure.gold
+    app.storage.save(game)
+    app.storage.load(game)
+    walk_to(app, game.study_position)
+    assert app.battle_lesson.page == Page.SUCCESS and game.battle is None
+    app.key(pygame.K_RETURN)
+    assert game.won_battle and game.study_position is None
+    assert game.adventure.gold == original_gold + 13
+
+
 def test_fourth_hint_can_return_to_earlier_hints_without_double_counting(app):
     app.game.met_npc = True
     topic = app.game.learning.topics["intro"]
     topic.step = EXAM_STEP
-    walk_to(app, app.game.training_guardian.position)
+    walk_to(app, app.game.study_position)
     app.frame(0)
     for _ in range(4):
         click_key(app, pygame.K_F1)
@@ -1043,17 +1098,17 @@ def test_skill_branches_change_staff_spells_guard_healing_and_gold(app):
 
 def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):
     game = app.game
-    training = game.training_guardian
-    walk_to(app, training.position)
+    training = game.study_position
+    walk_to(app, training)
     assert game.scene == Scene.BATTLE_LESSON
     app.key(pygame.K_F5)
     assert app.battle_lesson.page == Page.QUESTION
-    retreat = game.battle.retreat_position
+    retreat = game.study_retreat
     app.key(pygame.K_ESCAPE)
     app.frame(0)
     assert game.scene == Scene.FIELD and game.player.position == retreat
     app.storage.load(game, automatic=True)
-    walk_to(app, training.position)
+    walk_to(app, training)
     assert app.battle_lesson.page == Page.QUESTION
     assert game.learning.topics["intro"].step == 1
 

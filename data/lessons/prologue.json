@@ -3,13 +3,13 @@
     "id": "intro",
     "title": "はじめての火花",
     "category": "序章 · 出力",
-    "goal": "print() で文字や数を表示し、cast() で火の魔法を使う",
+    "goal": "print() で文字や数を表示する",
     "requirements": "ミラに話しかける",
     "prerequisite": null,
     "level": 1,
     "notes": [
       "print() は文字や数を表示します。文字は半角の引用符で囲みます。",
-      "戦闘で敵を調べるときは print(enemy) を使います。"
+      "cast() は戦闘で魔法を使うときの命令です。この練習では print() を使います。"
     ],
     "detailed_notes": [
       "print() に渡す値を「引数」と呼びます。例は print(\"Hello\") です。",
@@ -19,8 +19,6 @@
     "sample_output": "Hello\n3\n",
     "references": [
       {"code": "print(表示したいもの)", "description": "かっこの中身を画面に表示します。"},
-      {"code": "print(enemy)", "description": "戦闘中に敵の名前・HP・属性を調べます。"},
-      {"code": "cast(\"fire\", 14)", "description": "威力14の火の魔法を使います。"},
       {"code": "引数", "description": "print(3) なら、かっこの中の3です。"},
       {"code": "\"文字\" と数", "description": "文字は \"Sun\"、数は 3 のように書きます。"},
       {"code": "# メモ", "description": "# から行の終わりまではメモになります。"}
@@ -50,7 +48,7 @@
       }
     ],
     "exam": {
-      "prompt": "小文字の fire を1行だけ表示するコードを書きましょう。",
+      "prompt": "print() で小文字の fire を1行だけ表示しましょう。魔法は使いません。",
       "context": "print(\"□\")",
       "output": "fire\n",
       "power": null,

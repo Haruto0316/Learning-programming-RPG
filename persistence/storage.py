@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from core.adventure import Adventure
-from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
+from core.game import CHAPTER_AREAS, LEGACY_PROLOGUE_TRIALS, MAX_HP, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
 from learning.side_quests import QUEST_TOWNS
 from interpreter.evaluator import Rejected, read_source
 from learning.progress import LearningProgress
@@ -117,6 +117,7 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     try:
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
         guardians = {f"{area.id}:{guardian.trial}" for area in game.worlds.values() for guardian in area.guardians}
+        guardians.update(f"{game.home.id}:{trial}" for trial in LEGACY_PROLOGUE_TRIALS)
         battle_areas = {area.id for area in game.worlds.values() if area.encounter is not None and area != game.home}
         adventure = Adventure.from_json(data.get("adventure", {}), battle_areas, won_battle, guardians)
     except ValueError as error:

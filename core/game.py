@@ -20,6 +20,7 @@ MAX_STAFF_ATTACKS = 3
 STARTING_SPELL_SLOTS = 3
 CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library", "memory-vault")
 TOWN_AREAS = tuple(QUEST_TOWNS)
+LEGACY_PROLOGUE_TRIALS = ("print", "cast")
 
 
 class Scene(Enum):
@@ -114,6 +115,7 @@ class Game:
         self.debug_elements = False
         self.debug_infinite_mp = False
         self.practice_stats: tuple[int, int] | None = None
+        self.study_retreat: Position | None = None
 
     def new_game(self) -> None:
         self.resume(Player(self.home.start), False, False, world_id=self.home.id)
@@ -129,6 +131,7 @@ class Game:
         self.debug_elements = False
         self.field_message = ""
         self.practice_stats = None
+        self.study_retreat = None
         self.battle = None
         self.scene = Scene.FIELD
 
@@ -151,6 +154,10 @@ class Game:
         return first if self.learning.level + 1 == first.enemy.lesson else None
 
     @property
+    def study_position(self) -> Position | None:
+        return self.world.study if not self.won_battle or self.learning.level < 1 else None
+
+    @property
     def finished(self) -> bool:
         return CHAPTER_AREAS[-1] in self.adventure.defeated
 
@@ -167,6 +174,8 @@ class Game:
 
     def objective(self) -> str:
         if self.scene == Scene.BATTLE_LESSON:
+            if self.battle is None:
+                return "朝市の街や封印書庫へ進む" if self.won_battle else "「学」の印の問題を解く"
             return "最初の敵との戦闘で、新しいコードを練習する"
         if self.battle is not None:
             if self.scene == Scene.RESULT:
@@ -176,6 +185,8 @@ class Game:
             return f"{self.battle.visible_name}を倒す" if self.practice_stats is None else "詠唱を練習する"
         if not self.met_npc:
             return "村で記録係ミラに話しかける"
+        if self.study_position is not None:
+            return "「学」の印へ行き、コードの問題に合格する"
         if self.training_guardian is not None:
             return "「学」の印へ行き、最初の敵との練習を始める"
         if self.remaining_guardians and self.learning.level >= self.remaining_guardians[0].enemy.lesson:
@@ -214,7 +225,11 @@ class Game:
                 return "氷の回廊の東から水路の街へ進む"
             return "こだまの森のボスを倒す"
         if "archive" not in self.adventure.defeated:
-            return "封印書庫のボスを倒す" if self.world.id == "archive" else "村の東の出口から封印書庫へ進む"
+            if self.world.id == "archive":
+                return "封印書庫のボスを倒す"
+            if self.world.id == "dawn-town":
+                return "朝市の街で依頼を受ける。次の章へは村経由で封印書庫へ"
+            return "東の出口から朝市の街か封印書庫へ進む"
         if self.world.id == "frost":
             return "氷の回廊のボスを倒す"
         if self.world == self.home:
@@ -239,7 +254,7 @@ class Game:
             return "第3章・こだまの森"
         if "archive" in self.adventure.defeated:
             return "第2章・氷の回廊"
-        return "第1章・封印書庫" if self.won_battle else "序章・東の結界"
+        return "第1章・封印書庫" if self.won_battle else "序章・旅立ちの村"
 
     def move(self, dx: int, dy: int) -> None:
         if self.scene != Scene.FIELD or abs(dx) + abs(dy) != 1:
@@ -254,13 +269,20 @@ class Game:
         if portal is not None and portal.destination in self.worlds:
             if ((portal.guard == "prologue" and not self.won_battle)
                 or (portal.guard not in ("", "prologue") and portal.guard not in self.adventure.defeated)):
-                self.field_message = "番人を倒すと、この出口が開きます。"
+                self.field_message = ("「学」の印の問題に合格すると、この出口が開きます。"
+                                      if portal.guard == "prologue" else "番人を倒すと、この出口が開きます。")
                 return
             if self.learning.level < portal.lesson:
-                self.field_message = f"戦闘チュートリアルの「{LESSON_TITLES[portal.lesson - 1]}」を終えると、先へ進めます。"
+                self.field_message = f"「学」の印で「{LESSON_TITLES[portal.lesson - 1]}」に合格すると、先へ進めます。"
                 return
             self.world = self.worlds[portal.destination]
             self.player.position = portal.arrival
+            return
+        if target == self.study_position:
+            self.study_retreat = self.player.position
+            self.player.position = target
+            self.scene = Scene.BATTLE_LESSON
+            self.met_npc = True
             return
         guardian = next((entry for entry in self.remaining_guardians if entry.position == target), None)
         boss = target == self.world.encounter and not self.area_cleared
@@ -309,7 +331,7 @@ class Game:
             self.scene = Scene.CODE_QUEST
             return
         self.met_npc = True
-        self.dialogue = self.speaker.after if self.area_cleared else self.speaker.dialogue
+        self.dialogue = self.speaker.after if self.area_cleared and self.study_position is None else self.speaker.dialogue
         self.dialogue_index = 0
         self.scene = Scene.DIALOGUE
 
@@ -325,9 +347,26 @@ class Game:
             self.scene = Scene.FIELD
 
     def leave_battle_lesson(self) -> None:
-        if self.scene == Scene.BATTLE_LESSON and self.battle is not None:
-            self.player.position = self.battle.retreat_position or self.world.start
-            self.leave_result()
+        if self.scene != Scene.BATTLE_LESSON:
+            return
+        retreat = self.battle.retreat_position if self.battle is not None else self.study_retreat
+        self.player.position = retreat or self.world.start
+        self.study_retreat = None
+        self.leave_result()
+
+    def complete_prologue_study(self) -> None:
+        self.result = "序章クリア！"
+        self.result_quest = ""
+        self.result_unlocks = ()
+        if self.won_battle:
+            return
+        before = self.unlocked_elements
+        self.won_battle = True
+        # Preserve the original chapter's gold, including rewards already earned in older saves.
+        old_guardians = sum(f"{self.home.id}:{trial}" in self.adventure.guardians_defeated for trial in LEGACY_PROLOGUE_TRIALS)
+        self.adventure.gold = min(10000, self.adventure.gold + 16 - 3 * old_guardians)
+        self.result_quest = "メインクエ達成  はじめての火花"
+        self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
 
     def answer_trial(self, outcome: Outcome, source: str = "") -> bool:
         battle = self.battle

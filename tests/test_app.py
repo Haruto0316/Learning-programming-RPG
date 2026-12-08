@@ -20,7 +20,7 @@ from ui.view import BATTLE_MENU, CODE_ROW_HEIGHT, CODE_TOP_INSET, CODE_X, CODE_Y
 
 def use_boss_without_trials(app):
     game = app.game
-    game.home = replace(game.home, guardians=())
+    game.home = replace(game.home, encounter=(19, 4), study=None)
     game.worlds[game.home.id] = game.home
     game.world = game.home
 
@@ -87,16 +87,12 @@ def test_play_and_continue_through_keyboard(monkeypatch, tmp_path, up, down, lef
         assert app.battle_lesson.page == Page.CODE
         type_code("print('fire')")
         tap(pygame.K_F5, enter)
-        assert app.game.learning.level == 1 and app.game.scene == Scene.BATTLE
-        tap(down, enter)
-        type_code('print("ひかり")')
-        tap(pygame.K_F5)
-        type_code('cast("fire", 14)')
-        tap(pygame.K_F5, enter)
-        assert app.game.scene == Scene.FIELD
+        assert app.game.learning.level == 1 and app.game.scene == Scene.FIELD
+        assert app.game.won_battle and app.game.battle is None
         # The campaign integration test covers the full route and shield sequence.
         original_home = app.game.home
         use_boss_without_trials(app)
+        app.game.won_battle = False
         x, y = app.game.world.encounter
         app.game.player.position = (x, y - 1)
         tap(down)
@@ -267,7 +263,7 @@ def enter_training(app, lesson_id, step=0):
         game.prepare_developer_stage("memory-vault" if lesson_id == "records" else "frost")
         game.learning.topics[lesson_id].step = 0
     game.learning.topics[lesson_id].step = step
-    x, y = game.training_guardian.position
+    x, y = game.study_position if lesson_id == "intro" else game.training_guardian.position
     game.player.position = (x, y - 1)
     app.move(pygame.K_DOWN)
     assert game.scene == Scene.BATTLE_LESSON

@@ -66,6 +66,7 @@ class World:
     campfires: tuple[Position, ...] = ()
     guardians: tuple[Guardian, ...] = ()
     residents: tuple[NPC, ...] = ()
+    study: Position | None = None
 
     @property
     def people(self) -> tuple[NPC, ...]:
@@ -86,6 +87,7 @@ class World:
             tuple(Guardian(row["trial"], tuple(row["position"]), Enemy(**row["enemy"]), row.get("available_after_clear", False))
                   for row in data.get("guardians", [])),
             tuple(NPC.load(row) for row in data.get("residents", [])),
+            tuple(data["study"]) if "study" in data else None,
         )
 
     def walkable(self, position: Position) -> bool:
