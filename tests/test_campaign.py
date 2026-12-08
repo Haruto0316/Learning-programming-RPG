@@ -7,9 +7,10 @@ from core.adventure import Adventure
 from core.game import CHAPTER_AREAS, MAX_HP, MAX_MP, Action, Battle, Scene
 from core.skills import SKILLS
 from interpreter.evaluator import evaluate
-from interpreter.quest_worker import judge_quest
+from interpreter.quest_worker import QuestEvaluator, judge_quest
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.lessons import COMPLETED_STEP, EXAM_STEP
+from learning.problem_references import PRACTICES
 from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
 from persistence.storage import Storage
@@ -846,12 +847,15 @@ def test_all_maps_offer_clickable_rest_and_save_restored_stats(app):
 
 
 def test_all_chapter_towns_have_three_runnable_code_quests(app):
+    names = [person.name for world in app.game.worlds.values() for person in world.people]
+    assert len(names) == len(set(names))
     for town_id, (chapter, level) in QUEST_TOWNS.items():
         town = app.game.worlds[town_id]
         origin = app.game.home if chapter == "prologue" else app.game.worlds[chapter]
         assert any(link.destination == town_id and link.guard == chapter and link.lesson == level for link in origin.exits)
         giver, = (npc for npc in town.people if npc.quest_board)
         assert len(giver.dialogue) == len(QUESTS[town_id])
+        assert giver.after != giver.dialogue
         x, y = giver.position
         assert town.tiles[y][x] == "." and any(town.walkable(point) for point in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
         assert len(QUESTS[town_id]) == 3
@@ -861,6 +865,21 @@ def test_all_chapter_towns_have_three_runnable_code_quests(app):
             assert 147 + 21 * len(rows) <= QUEST_CODE_AREA.top
             report = judge_quest(task.answer, task, level)
             assert report.passed, (task.title, report)
+
+
+def finish_quest_practice(app):
+    board = app.code_quests
+    while board.practice is not None:
+        app.key(pygame.K_1 + board.practice.answer)
+    assert board.editor.active
+
+
+def test_quest_practice_examples_match_the_answers():
+    multiline_choices = {"get()": "4\n0", "for / in": "宿\n店"}
+    for name, practice in PRACTICES.items():
+        result = QuestEvaluator(9, {}).run("\n".join(practice.sample))
+        expected = multiline_choices.get(name, practice.options[practice.answer])
+        assert result.output == expected + "\n", name
 
 
 def test_town_code_quests_require_order_and_persist_each_reward(app):
@@ -889,6 +908,14 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
     assert board.editor.output == "補充\n"
     for index, task in enumerate(board.tasks):
         assert board.index == index
+        if index == 1:
+            assert board.practice_name == "get()" and not board.editor.active
+            assert "get()" in dict(task.references)
+            app.key(pygame.K_2)
+            assert board.practice_feedback and not board.editor.active
+            app.frame(0)
+            click_key(app, pygame.K_1)
+            assert board.practice is None and board.editor.active
         board.editor.code.seek(0)
         board.editor.code.seek(len(board.editor.code.text), selecting=True)
         board.editor.insert(task.answer)
@@ -905,6 +932,11 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
     app.storage.load(game, automatic=True)
     assert game.scene == Scene.FIELD and game.adventure.code_quests == {"canal-town": 3}
     assert sum(key.startswith("side:canal-town:") for key in game.learning.answers) == 3
+    app.interact_npc(giver)
+    assert game.scene == Scene.DIALOGUE and game.dialogue == giver.after
+    while game.scene == Scene.DIALOGUE:
+        app.key(pygame.K_RETURN)
+    assert game.scene == Scene.CODE_QUEST and board.practice is None
 
 
 def test_dawn_town_quests_run_before_learning_combat_power(app):
@@ -936,6 +968,7 @@ def test_dawn_town_quests_run_before_learning_combat_power(app):
     board.editor.insert("print(name)\nprint(item)")
     for index, task in enumerate(board.tasks):
         if index:
+            finish_quest_practice(app)
             board.editor.insert(task.answer)
         app.editor_key(pygame.K_F5, 0)
         assert board.cleared(game) == index + 1

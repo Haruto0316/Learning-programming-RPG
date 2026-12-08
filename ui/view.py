@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
+from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
 from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Scene
 from core.skills import SKILLS
@@ -18,6 +18,7 @@ from editor.buffer import CodeBuffer
 from learning.api_source import API_SOURCES
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE, SECTIONS
 from learning.lessons import Lesson
+from learning.problem_references import problem_notes
 from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import CAST_OUTPUT_MS, active_effect, draw_effect
@@ -706,16 +707,18 @@ class View:
         battle = game.battle
         assert battle is not None
         self.panel((112, 90 + offset, 326, 579 - offset))
-        self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
-        self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
-        if battle.analyzed:
-            self.text(battle.enemy.name, 133, 251 + offset, 22)
-            self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
-            self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", 133, 334 + offset, 17, MUTED)
+        if battle.trial:
+            self.bar("HP", game.player.hp, MAX_HP, 133, 148, "#9dc581")
+            self.bar("MP", game.player.mp, MAX_MP, 133, 193, "#83bbb6", unlimited=game.debug_infinite_mp)
+            if battle.analyzed:
+                self.text(battle.enemy.name, 133, 238, 14)
+                self.text(f"HP  {battle.enemy_hp} / {battle.enemy.hp}", 133, 256, 14, MUTED)
+                self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", 270, 256, 14, MUTED)
+            else:
+                self.code_text("print(enemy) で敵を調べる", 133, 245, 14, MUTED)
+            self.reference_notes(problem_notes("\n".join(battle.trial.guide)), 276)
         else:
-            self.analysis_prompt(133, 251 + offset)
-        pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
+            self.battle_spell_status(app, offset)
         if battle.trial and battle.show_hint:
             self.panel((128, 411, 294, 136), "#102b37")
             self.text("書き始めの例", 140, 414, 17, GOLD)
@@ -726,14 +729,8 @@ class View:
                 while size > 10 and self.code_width(example, size) > 256:
                     size -= 1
                 self.code_text(example, 158, 435 + index * 14, size, TEAL)
-        else:
-            self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
-            for index, element in enumerate(game.unlocked_elements):
-                x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
-                self.text(ELEMENT_NAMES[element], x, y, 17, ELEMENT_COLORS[element])
-                self.code_text(element, x + 28, y, 17, ELEMENT_COLORS[element])
-            if battle.trial:
-                self.button((128, 447 + offset, 174, 34), "F1 ヒント", pygame.K_F1)
+        elif battle.trial:
+            self.button((128, 447 + offset, 174, 34), "F1 ヒント", pygame.K_F1)
 
         top = 551 if battle.trial else 447
         self.panel((127, top, 295, 103), "#102b37")
@@ -758,6 +755,26 @@ class View:
         self.text("火の魔法の例", 298, 577, 15, MUTED)
         for index, message in enumerate(battle.messages):
             self.text(message, 133, 603 + index * 19, 15)
+
+    def battle_spell_status(self, app: "App", offset: int) -> None:
+        game = app.game
+        battle = game.battle
+        assert battle is not None
+        self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
+        self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
+        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
+        if battle.analyzed:
+            self.text(battle.enemy.name, 133, 251 + offset, 22)
+            self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
+            self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", 133, 334 + offset, 17, MUTED)
+        else:
+            self.analysis_prompt(133, 251 + offset)
+        pygame.draw.line(self.surface, LINE, (133, 358 + offset), (415, 358 + offset))
+        self.text("使える魔法属性", 133, 370 + offset, 18, GOLD)
+        for index, element in enumerate(game.unlocked_elements):
+            x, y = 133 + index % 2 * 143, 398 + offset + index // 2 * 23
+            self.text(ELEMENT_NAMES[element], x, y, 17, ELEMENT_COLORS[element])
+            self.code_text(element, x + 28, y, 17, ELEMENT_COLORS[element])
 
     def spell_editor(self, app: "App", offset: int = 0) -> None:
         editor = app.active_editor
@@ -844,11 +861,16 @@ class View:
                 self.click_targets.append(ClickTarget(row, pygame.K_F3, index))
 
         task = board.task
+        y = self.reference_notes(task.references, 278)
+        self.button((875, 105, 126, 34), "F11 図鑑", pygame.K_F11)
+        self.button((1013, 105, 131, 34), "Esc 戻る", pygame.K_ESCAPE)
+        if board.practice:
+            self.quest_practice(app)
+            return
         inputs, output = task.cases[0]
-        self.text("ゲームが用意する値", 134, 278, 16, GOLD)
-        self.text("自分で値を入れる必要はありません。", 134, 300, 15)
-        self.text("F5で、同じコードを値だけ変えて試します。", 134, 320, 15)
-        y = 339
+        self.text("ゲームが用意する値", 134, y + 6, 15, GOLD)
+        self.text("代入は不要です。値を変えてF5で試します。", 134, y + 25, 14)
+        y += 43
         if len(task.cases) > 1:
             next_inputs, _ = task.cases[1]
             for name, first in inputs.items():
@@ -868,31 +890,57 @@ class View:
         for line in output.split("\n"):
             self.code_text(line or "（出力なし）", 134, y, 14)
             y += 17
-        if board.hint or task.example:
-            self.text("ヒント" if board.hint else "書き方の例", 134, y + 7, 15, GOLD)
-            y += 28
-            if board.hint:
-                for line in self.wrapped_lines(task.hint, 282, 15):
-                    self.text(line, 134, y, 15, TEAL)
-                    y += 17
-            else:
-                for line in task.example:
-                    self.code_text(line, 134, y, 14, TEAL)
-                    y += 17
+        if task.example and not board.hint and y + 28 + len(task.example) * 17 <= 662:
+            self.text("書き方の例", 134, y + 7, 15, GOLD)
+            for index, line in enumerate(task.example):
+                self.code_text(line, 134, y + 28 + index * 17, 14, TEAL)
 
         self.text(task.title, 478, 111, 24, GOLD)
         self.text("問題", 478, 149, 17, GOLD)
         for index, line in enumerate(self.wrapped_lines(task.prompt, 607, 18)):
             self.text(line, 535, 147 + index * 21, 18)
-        self.button((875, 105, 126, 34), "F11 図鑑", pygame.K_F11)
-        self.button((1013, 105, 131, 34), "Esc 戻る", pygame.K_ESCAPE)
         self.code_area(app)
         self.spell_status(app)
+        if board.hint:
+            self.panel((478, 566, 667, 56), "#102b37")
+            for index, line in enumerate(self.wrapped_lines(f"ヒント  {task.hint}", 635, 15)):
+                self.text(line, 494, 572 + index * 18, 15, TEAL)
         self.button((478, 625, 132, 44), "F5 テスト", pygame.K_F5, primary=True)
         self.button((620, 625, 140, 44), "F1 ヒント", pygame.K_F1)
         self.button((770, 625, 146, 44), "F9 リセット", pygame.K_F9)
         if board.index + 1 < len(board.tasks) and board.index + 1 <= cleared:
             self.button((926, 625, 150, 44), "F3 次の依頼", pygame.K_F3)
+
+    def quest_practice(self, app: "App") -> None:
+        board = app.code_quests
+        practice = board.practice
+        assert practice is not None
+        self.text(f"{board.practice_name} の練習", 478, 111, 24, GOLD)
+        self.text("問題", 478, 149, 17, GOLD)
+        self.text("このコードを動かすと、画面に何が出ますか？", 535, 147, 18)
+        for index, line in enumerate(self.wrapped_lines(practice.explanation, 640, 16)):
+            self.text(line, 478, 528 + index * 21, 16, TEAL)
+        self.panel((478, 193, 667, 131), "#101e2b")
+        for index, line in enumerate(practice.sample):
+            self.code_text(line, 499, 209 + index * 24, 18, TEAL)
+        for index, option in enumerate(practice.options):
+            self.button((478, 347 + index * 52, 340, 43), f"{index + 1}  {option}", pygame.K_1 + index)
+        self.text(board.practice_feedback or "答えを選びましょう。正解したら次へ進みます。", 478, 597, 17, MUTED)
+
+    def reference_notes(self, notes: tuple[tuple[str, str], ...], y: int) -> int:
+        if not notes:
+            return y
+        self.text("問題で使うコード", 134, y, 15, GOLD)
+        y += 22
+        for name, description in notes:
+            line = f"{name}  {description}"
+            size = 13
+            while size > 11 and self.code_width(line, size) > 283:
+                size -= 1
+            for row in self.wrapped_lines(line, 283, size):
+                self.code_text(row, 134, y, size, TEAL)
+                y += 16
+        return y
 
     def builder(self, app: "App") -> None:
         builder = app.builder
@@ -908,7 +956,7 @@ class View:
         level = app.game.learning.level
         completed = sum(module.accepted is not None for module in project.modules)
         self.text(f"制作ファイル    合格 {completed} / {len(MISSIONS)}", 134, 111, 21, GOLD)
-        row_top, row_step, page_size = 166, 28, 9
+        row_top, row_step, page_size = 166, 28, 8
         start = builder.index // page_size * page_size
         end = min(start + page_size, len(MISSIONS))
         page = start // page_size + 1
@@ -931,11 +979,11 @@ class View:
         details_top = row_top + row_step * page_size + 9
         self.text(mission.label, 134, details_top, 20, GOLD)
         self.text(f"おすすめの進み具合  {mission.recommendation}", 134, details_top + 28, 16, TEAL)
-        self.text(f"先に「{mission.lesson}」に合格", 134, details_top + 50, 15, MUTED)
-        y = details_top + 77
+        y = details_top + 50
         for line in mission.task:
-            self.text(line, 134, y, 16)
-            y += 22
+            self.text(line, 134, y, 15)
+            y += 19
+        y = self.reference_notes(problem_notes(FALLBACKS[builder.index]), y + 4)
         if builder.hint:
             self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 9, 16, 15, TEAL)
         self.text(mission.filename, 478, 111, 24, GOLD)
@@ -1387,7 +1435,7 @@ class View:
         for index, label in enumerate(SECTIONS):
             self.button((127 + index * 177, 131, 166, 39), f"{index + 1}  {label}", pygame.K_1 + index,
                         primary=index == app.index_section)
-        self.text("↑ ↓ / W S 選ぶ   ← → / A D 分類", 668, 143, 17, MUTED)
+        self.text("↑ ↓ / W S 選ぶ   ← → / A D 分類", 847, 143, 16, MUTED)
 
         entries = ENTRIES[app.index_section]
         selected = app.index_entry
@@ -1409,7 +1457,7 @@ class View:
             if locked:
                 self.text("未習得" if entry.element is None else "未解放", 402, row.y + 11, 15, MUTED)
         end = min(start + PAGE_SIZE, len(entries))
-        self.text(f"{start + 1}–{end} / {len(entries)}", 128, 604, 16, MUTED)
+        self.text(f"{start + 1} - {end} / {len(entries)}", 128, 604, 16, MUTED)
         if start:
             self.button((233, 590, 111, 36), "PgUp 前へ", pygame.K_PAGEUP)
         if end < len(entries):

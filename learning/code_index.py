@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from interpreter.evaluator import LESSON_TITLES
 from magic.spells import ADVANTAGE, ELEMENT_NAMES, element_unlock_hint
 
-SECTIONS = ("関数・書き方", "魔法", "記号")
+SECTIONS = ("関数・書き方", "魔法", "記号", "コードの考え方")
 PAGE_SIZE = 8
 
 
@@ -51,7 +51,7 @@ FUNCTIONS = (
           "print(4 == 5)", "4と5は違うので False と出ます。", 3),
     Entry("enemy.element", "ゲーム専用の情報・戦闘", "print(enemy) で敵を調べたあと、その相手の属性をコードで使えます。",
           'print(enemy.element == "water")', "相手が水なら True、ほかの属性なら False と出ます。", 3),
-    Entry("for / range()", "Pythonの繰り返し", "回数が決まっているときに使います。このゲームでは for と range() を組み合わせます。",
+    Entry("for / range()", "Pythonの繰り返し", "回数が決まっているときは for と range() を組み合わせます。一覧を1つずつ読む書き方は、街の依頼で使えます。",
           "for i in range(3):\n    print(i)", "0、1、2を1行ずつ表示します。", 4),
     Entry("while", "Pythonの繰り返し", "条件に合う間だけ繰り返します。中で数を変え、止まるようにします。",
           "n = 1\nwhile n < 3:\n    print(n)\n    n = n + 1", "1と2を1行ずつ表示します。", 4),
@@ -104,6 +104,22 @@ FUNCTIONS = (
           'def title():\n    return "星の森"', 'title() を使ったところに「星の森」が返ります。'),
     Entry("min() / max()", "Pythonの関数・王国の復旧", "このゲームの制作課題では、かっこに整数を2つ書きます。min() は小さい方、max() は大きい方を選びます。",
           "max(0, -3)", "0と-3のうち大きい0が答えです。", 2),
+    Entry("len()", "Pythonの関数・街の依頼", "かっこに文字列や一覧を入れると、文字や品物の個数を返します。",
+          'print(len("薬草店"))', "3 と表示します。空の文字列なら0です。"),
+    Entry("sum()", "Pythonの関数・街の依頼", "かっこに数の一覧を入れると、全部を足した数を返します。",
+          "print(sum([2, 5, 1]))", "8 と表示します。空の一覧なら0です。"),
+    Entry("辞書の get()", "Pythonの辞書操作・街の依頼", "辞書.get(探す名前, なければ使う値) と書きます。名前が見つかれば、その名前と組になっている値を返します。",
+          'stock = {"薬草": 4}\nprint(stock.get("薬草", 0))\nprint(stock.get("布", 0))', "薬草は見つかるので4、布は見つからないので0が出ます。"),
+    Entry("sorted()", "Pythonの関数・街の依頼", "かっこに一覧を入れると、小さい順に並べた新しい一覧を返します。元の順番も残ります。",
+          "weights = [8, 3]\nprint(sorted(weights))\nprint(weights)", "1行目に [3, 8]、2行目に [8, 3] が出ます。"),
+    Entry("copy()", "Pythonの一覧操作・街の依頼", "一覧.copy() で、同じ中身を持つ別の一覧を作ります。新しい一覧に品物を足しても、元の一覧は変わりません。",
+          "items = [4]\nother = items.copy()\nother.append(9)\nprint(items)\nprint(other)", "[4]、[4, 9] の順に出ます。"),
+    Entry("strip()", "Pythonの文字操作・街の依頼", "文字.strip() は、文字の前と後ろにある空白を取った文字列を返します。",
+          'print("  紙  ".strip())', "両端の空白が消えて「紙」と表示されます。"),
+    Entry("split()", "Pythonの文字操作・街の依頼", "文字.split() は、空白で分けた文字を一覧にします。空白が続いても、空の項目は作りません。",
+          'print("紙  布".split())', "['紙', '布'] と表示します。"),
+    Entry("for / in で一覧を読む", "Pythonの繰り返し・街の依頼", "for 名前 in 一覧: の下に処理を書きます。左の名前には、一覧の中身が先頭から1つずつ入ります。",
+          'for place in ["宿", "店"]:\n    print(place)', "宿、店の順に1行ずつ出ます。"),
 )
 
 @dataclass(frozen=True)
@@ -198,4 +214,15 @@ SYMBOLS = (
           "2 ** 3", "2を3回かけて8になります。このゲームのコードでは ** は使えません。"),
 )
 
-ENTRIES = (FUNCTIONS, SPELLS, SYMBOLS)
+THINKING = (
+    Entry("1. 入力と答えを確かめる", "コードを書く前に", "まず何が手元にあり、最後に何を表示すればいいかを確認します。街の依頼では、左の値をゲームが用意します。",
+          "print(name)", "name が「ミラ」ならミラ、「ユイ」ならユイと表示されます。"),
+    Entry("2. 小さな手順に分ける", "一度に1つ進める", "やりたいことを小さく分けます。たとえば荷物の代金なら、最初に1個の値段を確かめ、次に個数を掛けます。",
+          "price = 4\ncount = 3\ntotal = price * count\nprint(total)", "price と count から total を計算し、最後に12と表示します。"),
+    Entry("3. print() で途中を見る", "途中の値を調べる", "思った答えにならないときは、確かめたい行のすぐ下に print() を足します。ずれている場所が分かったら、提出前に確認用の print() を消します。",
+          "stock = 8\nstock = stock - 3\nprint(stock)  # 途中の確認\ntotal = stock + 2\nprint(total)", "途中は5、最後は7です。最後だけを出す問題なら、5を表示する行を消します。"),
+    Entry("4. 別の値でも試す", "境目と空の値を確かめる", "ふだんの値で動いたら、ちょうど境目の値や空の一覧でも試します。直したあとは、前に動いた例ももう一度試します。",
+          'stock = 3\nif stock < 3:\n    print("補充")\nelse:\n    print("足りる")', "3個ちょうどは「足りる」です。2個に変えると「補充」です。"),
+)
+
+ENTRIES = (FUNCTIONS, SPELLS, SYMBOLS, THINKING)

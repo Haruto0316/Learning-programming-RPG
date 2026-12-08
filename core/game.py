@@ -329,8 +329,11 @@ class Game:
             return
         if self.speaker.quest_board and self.world.id in QUESTS:
             cleared = self.adventure.code_quests.get(self.world.id, 0)
-            self.dialogue = (self.speaker.dialogue[cleared:] or
-                             ("手伝ってくれてありがとう。前の依頼はここで見直せるよ。",))
+            if cleared == len(QUESTS[self.world.id]):
+                self.dialogue = self.speaker.after
+            else:
+                thanks = ("さっきの依頼を手伝ってくれてありがとう。",) if cleared else ()
+                self.dialogue = (*thanks, *self.speaker.dialogue[cleared:])
             self.dialogue_index = 0
             self.scene = Scene.DIALOGUE
             return

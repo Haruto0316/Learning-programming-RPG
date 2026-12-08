@@ -4,6 +4,7 @@ from core.game import Game
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import Outcome
 from interpreter.quest_worker import execute_quest
+from learning.problem_references import PRACTICES, Practice
 from learning.side_quests import QUEST_TOWNS, QUESTS, CodeQuest
 from persistence.storage import Storage
 from ui.spell_input import SpellInput
@@ -17,6 +18,13 @@ class CodeQuestBoard:
         self.hint = False
         self.adventure = None
         self.drafts: dict[tuple[str, int], CodeBuffer] = {}
+        self.practiced: set[str] = set()
+        self.practice_name = ""
+        self.practice_feedback = ""
+
+    @property
+    def practice(self) -> Practice | None:
+        return PRACTICES.get(self.practice_name)
 
     @property
     def tasks(self) -> tuple[CodeQuest, ...]:
@@ -33,6 +41,10 @@ class CodeQuestBoard:
         if self.adventure is not game.adventure:
             self.adventure = game.adventure
             self.drafts.clear()
+            self.practiced.clear()
+            for town, count in game.adventure.code_quests.items():
+                for task in QUESTS[town][:count]:
+                    self.practiced.update(name for name, _ in task.references)
         self.town = game.world.id
         self.select(game, min(self.cleared(game), len(self.tasks) - 1))
 
@@ -41,9 +53,27 @@ class CodeQuestBoard:
             return
         self.index = index
         self.hint = False
+        self.practice_feedback = ""
+        self.practice_name = ""
+        if index == self.cleared(game):
+            self.practice_name = next((name for name, _ in self.task.references
+                                       if name in PRACTICES and name not in self.practiced), "")
+        if self.practice:
+            self.editor.close()
+            return
         self.editor.code = self.drafts.setdefault((self.town, index), CodeBuffer())
         self.editor.clear_result()
         self.editor.start(load_saved=False)
+
+    def answer_practice(self, game: Game, choice: int) -> None:
+        practice = self.practice
+        if practice is None:
+            return
+        if choice == practice.answer:
+            self.practiced.add(self.practice_name)
+            self.select(game, self.index)
+        else:
+            self.practice_feedback = "左の説明を見ながら、もう一度考えてみよう。"
 
     def submit(self, game: Game) -> bool:
         _, level = QUEST_TOWNS[self.town]

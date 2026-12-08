@@ -58,7 +58,7 @@ PAUSE_SYSTEM = (
 )
 DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS)
 MENU_DOUBLE_CLICK_MS = 450
-INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3)
+INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
 INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER,
                 Scene.CODE_QUEST)
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
@@ -571,6 +571,11 @@ class App:
             self.battle_lesson_key(key)
         elif scene == Scene.BUILDER:
             self.builder_key(key)
+        elif scene == Scene.CODE_QUEST:
+            if key == pygame.K_ESCAPE:
+                self.switch(Scene.FIELD)
+            elif key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                self.code_quests.answer_practice(self.game, key - pygame.K_1)
         elif scene == Scene.BATTLE and key == pygame.K_F4:
             self.open_matchups()
         elif scene == Scene.BATTLE and key == pygame.K_h:

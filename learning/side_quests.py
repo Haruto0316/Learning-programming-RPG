@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from interpreter.evaluator import Value
+from learning.problem_references import problem_notes
 
 # 街、入口の章、必要な学習レベル。序章のクリアIDは従来の出口と共通。
 QUEST_TOWNS = {
@@ -28,6 +29,10 @@ class CodeQuest:
     answer: str
     required: tuple[str, ...] = ()
     example: tuple[str, ...] = ()
+
+    @property
+    def references(self) -> tuple[tuple[str, str], ...]:
+        return problem_notes(self.answer)
 
 
 QUESTS = {
@@ -75,7 +80,7 @@ QUESTS = {
                   'if stock.get(item, 0) < 3:\n    print("補充")\nelse:\n    print("足りる")', ("dict.get", "if")),
     ),
     "grove-town": (
-        CodeQuest("井戸の水くみ", "水 water が target 未満の間、1杯2ずつ水を足そう。必要だった回数を表示しよう。",
+        CodeQuest("井戸の水くみ", "waterがtarget未満の間、一回につき２ずつwaterに足し、必要だった回数を表示しよう。",
                   "while の中で水の量と回数を増やします。初めから足りていれば0回です。",
                   (({"water": 0, "target": 5}, "3"), ({"water": 5, "target": 5}, "0"), ({"water": 3, "target": 4}, "1")),
                   "trips = 0\nwhile water < target:\n    water = water + 2\n    trips = trips + 1\nprint(trips)"),
@@ -83,7 +88,7 @@ QUESTS = {
                   "for の in の後ろに一覧を書くと、一覧の中身を1つずつ取り出せます。",
                   (({"orders": ["広場", "井戸"]}, "広場\n井戸"), ({"orders": ["門"]}, "門"), ({"orders": []}, "")),
                   "for place in orders:\n    print(place)", ("direct_for",), ('for name in ["宿", "店"]:', "    print(name)")),
-        CodeQuest("荷物を箱に詰める", "orders は注文ごとの荷物の個数。1箱に4個ずつ同じ注文の荷物を詰め、いっぱいになった箱の合計を表示しよう。",
+        CodeQuest("荷物を箱に詰める", "orders は注文ごとの荷物の数です。\n注文ごとに4個ずつ詰め、満杯になった箱の合計を表示しよう。\n余りは次の注文に回しません。[9, 3, 4] なら 2 + 0 + 1 で3箱です。",
                   "for で注文を取り出し、while で4個以上残っている間、箱を増やします。",
                   (({"orders": [9, 3, 4]}, "3"), ({"orders": []}, "0"), ({"orders": [2, 2]}, "0")),
                   "boxes = 0\nfor count in orders:\n    while count >= 4:\n        count = count - 4\n        boxes = boxes + 1\nprint(boxes)",
@@ -109,10 +114,10 @@ QUESTS = {
                   (({"boxes": 2}, "11"), ({"boxes": 0}, "5"), ({"boxes": 4}, "17")),
                   "def fee(n):\n    return n * 3 + 5\nprint(fee(boxes))"),
         CodeQuest("空白だらけの伝票", "text を空白で区切り、品名を1行ずつ表示しよう。",
-                  "text.strip() は両端の空白を取り、.split() は空白で区切って一覧にします。",
+                  "text.split() は空白で区切って、品名の一覧を作ります。",
                   (({"text": "  薬草  布  "}, "薬草\n布"), ({"text": "石"}, "石"), ({"text": "  "}, "")),
-                  "names = text.strip().split()\nfor name in names:\n    print(name)", ("split",),
-                  ('parts = " 紙  布 ".strip().split()', "print(parts)", "# ['紙', '布'] と出る")),
+                  "names = text.split()\nfor name in names:\n    print(name)", ("split",),
+                  ('parts = " 紙  布 ".split()', "print(parts)", "# ['紙', '布'] と出る")),
         CodeQuest("伝票から配達料を計算", "text の品名を空白で分け、品数を受け取って料金を返す fee() に渡そう。料金は1品3Gと基本料金5Gです。",
                   "split() で作った一覧の個数を len() で調べて fee() に渡します。",
                   (({"text": " 薬草  水 "}, "11"), ({"text": ""}, "5"), ({"text": "紙 布 石"}, "14")),

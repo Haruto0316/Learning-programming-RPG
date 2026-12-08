@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from interpreter.evaluator import evaluate
-from learning.code_index import FUNCTIONS, SPELLS, SYMBOLS
+from interpreter.quest_worker import QuestEvaluator
+from learning.code_index import FUNCTIONS, SPELLS, SYMBOLS, THINKING
 from learning.lessons import load_lessons
 from learning.progress import LearningProgress
 from magic.spells import ELEMENTS
@@ -21,7 +22,9 @@ def test_code_index_examples_and_unlock_information():
     assert FUNCTIONS[0].requirement(0, ()) and not FUNCTIONS[0].requirement(1, ())
     assert "ゲーム専用" in next(entry.kind for entry in FUNCTIONS if entry.name == "cast()")
     for entry in FUNCTIONS:
-        if "王国の復旧" not in entry.kind:
+        if "街の依頼" in entry.kind:
+            assert QuestEvaluator(5, {}).run(entry.example).output, entry.name
+        elif "王国の復旧" not in entry.kind:
             result = evaluate(entry.example, entry.level, "water", enemy_analyzed=entry.name != "print(enemy)")
             assert result.error is None, entry.name
             if entry.name == "print(enemy)":
@@ -31,6 +34,8 @@ def test_code_index_examples_and_unlock_information():
     for entry in SPELLS:
         assert not entry.requirement(1, ELEMENTS)
         assert evaluate(entry.example, 1, elements=ELEMENTS).spell.element == entry.element
+    assert QuestEvaluator(1, {"name": "ミラ"}).run(THINKING[0].example).output == "ミラ\n"
+    assert evaluate(THINKING[2].example, 2).output == "5\n7\n"
 
 
 def test_variable_exam_accepts_computed_values_but_requires_variable_use():
