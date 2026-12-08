@@ -929,7 +929,11 @@ def test_dawn_town_quests_run_before_learning_combat_power(app):
     app.editor_key(pygame.K_F5, 0)
     assert board.editor.error.kind == "戦闘専用" and board.cleared(game) == 0
     board.editor.code.seek(0, selecting=True)
-    board.editor.insert("recipient = name\nprint(recipient)\nprint(item)")
+    board.editor.insert('print("ミラ")\nprint("手紙")')
+    app.editor_key(pygame.K_F5, 0)
+    assert "テスト2" in board.editor.message and board.cleared(game) == 0
+    board.editor.code.seek(0, selecting=True)
+    board.editor.insert("print(name)\nprint(item)")
     for index, task in enumerate(board.tasks):
         if index:
             board.editor.insert(task.answer)

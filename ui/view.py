@@ -844,16 +844,24 @@ class View:
                 self.click_targets.append(ClickTarget(row, pygame.K_F3, index))
 
         task = board.task
-        self.code_text("引用符は \" と ' の記号です", 134, 278, 16, GOLD)
-        self.text("文字は前後を同じ引用符で囲みます。", 134, 300, 15)
-        self.code_text('print("name")  →  name と表示', 134, 320, 15)
-        self.code_text("print(name)  →  name の中身を表示", 134, 340, 15)
-        y = 361
         inputs, output = task.cases[0]
-        self.text("最初のテストで入っている値", 134, y + 6, 15, GOLD)
+        self.text("ゲームが用意する値", 134, 278, 16, GOLD)
+        self.text("自分で値を入れる必要はありません。", 134, 300, 15)
+        self.text("F5で、同じコードを値だけ変えて試します。", 134, 320, 15)
+        y = 339
+        if len(task.cases) > 1:
+            next_inputs, _ = task.cases[1]
+            for name, first in inputs.items():
+                if name in next_inputs and first != next_inputs[name]:
+                    example = f"{name}  1回目 {first!r} → 2回目 {next_inputs[name]!r}"
+                    if self.code_width(example, 14) <= 280:
+                        self.code_text(example, 134, y, 14, TEAL)
+                        y += 22
+                        break
+        self.text(f"テスト1で入っている値（全{len(task.cases)}件）", 134, y + 6, 15, GOLD)
         y += 27
         for name, value in inputs.items():
-            self.code_text(f"{name} = {value!r}", 134, y, 14, TEAL)
+            self.code_text(f"{name} → {value!r}", 134, y, 14, TEAL)
             y += 18
         self.text("期待する表示", 134, y + 3, 15, GOLD)
         y += 22
