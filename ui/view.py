@@ -1030,8 +1030,8 @@ class View:
         level = app.game.learning.level
         self.text("書き方・魔法", 203, 115, 27, GOLD)
         self.text("最初から入っているコード（ひな形）", 203, 164, 19, GOLD)
-        starter_help = ("class と def の行を残し、self. で始まる行の = の右に値を書きます。" if mission.fields else
-                        "ひな形には書き出しが入っています。def の行を残し、その下の空いているところに処理や答えを書きます。")
+        starter_help = ("ゲームが読むクラス名と項目名を使い、空欄に値を書きます。かっこの中の名前は自分で決められます。" if mission.fields else
+                        "ゲームから呼ぶので、関数名と引数の数をそろえます。かっこの中の名前は自分で決められます。")
         self.paragraph(starter_help, 203, 197, 22, 17)
         self.text("この課題で使う書き方", 203, 309, 19, GOLD)
         for index, line in enumerate(self.wrapped_lines(mission.writing, 395, 16)):
@@ -1103,7 +1103,7 @@ class View:
             if not editor.message:
                 if app.game.scene == Scene.BUILDER:
                     self.text("最初から入っているコードが「ひな形」です。", 493, 458, 17, MUTED)
-                    instruction = ("self. で始まる行の = の右に値を書きましょう。"
+                    instruction = ("見本の self. で始まる行に値を入れましょう。"
                                    if MISSIONS[app.builder.index].fields else "def の行を残し、その下の空欄に書きましょう。")
                     self.text(instruction, 493, 483, 17, MUTED)
                     if app.settings.detailed_explanations:

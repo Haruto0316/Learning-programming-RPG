@@ -74,11 +74,16 @@ class ProjectEvaluator(Evaluator):
             fail("関数の書き方", tree, f"{expected} を書きます。", "ひな形の行を確認しましょう。")
         function = members[0]
         args = function.args
-        if (function.name != function_name or tuple(arg.arg for arg in args.args) != params
+        names = tuple(arg.arg for arg in args.args)
+        if (function.name != function_name or len(names) != len(params) or len(names) != len(set(names))
                 or args.posonlyargs or args.kwonlyargs or args.defaults or args.vararg or args.kwarg
                 or function.decorator_list or function.returns or function.type_params
                 or any(arg.annotation for arg in args.args)):
-            fail("関数の書き方", function, f"{expected} と書きます。", "ひな形と同じ名前・かっこにしましょう。")
+            fail("関数の書き方", function, f"呼び出される名前は {function_name}、受け取る値は{len(params)}個です。",
+                 f"見本は {expected} です。かっこの中の名前は自分で選べます。")
+        for name in names:
+            if name.startswith("_") or name in allowed_calls or name in ("range", "json"):
+                self.unsupported(function)
         loop_ranges = set()
         for loop in (node for node in ast.walk(tree) if isinstance(node, ast.For)):
             self.require(4, loop)
@@ -93,7 +98,7 @@ class ProjectEvaluator(Evaluator):
             if node in import_nodes or node in json_nodes:
                 continue
             if isinstance(node, ast.Attribute) and mission.fields:
-                if not isinstance(node.value, ast.Name) or node.value.id != "self" or node.attr not in mission.fields:
+                if not isinstance(node.value, ast.Name) or node.value.id != names[0] or node.attr not in mission.fields:
                     self.unsupported(node)
             elif not isinstance(node, ALLOWED) and not (mission.fields and node is tree.body[0]):
                 self.unsupported(node)
@@ -123,7 +128,7 @@ class ProjectEvaluator(Evaluator):
             ):
                 self.require(2, node)
         self.function = function
-        self.parameters = mission.parameters
+        self.parameters = names
         if mission.fields:
             self.define_class(tree.body[0])
 

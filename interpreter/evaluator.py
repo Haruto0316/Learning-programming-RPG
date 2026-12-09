@@ -422,8 +422,8 @@ class Evaluator:
         if not (method and node.name == "__init__"):
             self.check_variable(node.name, node)
         names = tuple(arg.arg for arg in args.args)
-        if method and (not names or names[0] != "self" or len(args.defaults) >= len(names)):
-            fail("TypeError", node, "メソッドの最初の引数には self を書きます。", "例は def power(self): です。")
+        if method and len(args.defaults) >= len(names):
+            fail("TypeError", node, "メソッドの最初に、呼び出した実体を受け取る引数を書きます。", "通常は def power(self): と書きます。")
         if len(names) != len(set(names)):
             fail("SyntaxError", node, "同じ引数の名前が重複しています。", "引数には別々の名前を付けます。")
         for name in names:

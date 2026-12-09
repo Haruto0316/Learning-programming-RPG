@@ -124,6 +124,10 @@ def test_builder_validates_full_tree_and_integration():
     assert verify(((3, unbounded),))[0].error.kind == "実行制限"
     custom_name = EXPERIENCE.replace("for i in", "for 回数 in")
     assert verify(((3, custom_name),))[0].passed
+    renamed = DAMAGE.replace("hp", "体力").replace("amount", "攻撃力")
+    assert verify(((1, renamed),))[0].passed
+    renamed_receiver = ENEMY.replace("self", "本体")
+    assert verify(((7, renamed_receiver),))[0].passed
     title_loop = 'def title():\n    名前 = ""\n    for 文字 in "星の塔":\n        名前 = 名前 + 文字\n    return 名前'
     assert verify(((0, title_loop),), level=4)[0].output == "星の塔"
     rejected = verify(((2, RESULT + "    import math\n"),))[0]

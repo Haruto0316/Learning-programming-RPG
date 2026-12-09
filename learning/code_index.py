@@ -81,7 +81,7 @@ FUNCTIONS = (
           "n = 9\ndef show():\n    n = 4\n    print(n)\nshow()\nprint(n)", "中の4、外の9が順に出ます。", 6),
     Entry("class / self / __init__", "Pythonの書き方", "class で設計図を作ります。__init__ は作った直後に動き、self は今作っているその1体です。",
           "class Fox:\n    def __init__(self, power):\n        self.power = power\nfox = Fox(6)\nprint(fox.power)", "その1体が覚えた6が出ます。", 7),
-    Entry("メソッド", "Pythonの書き方", "クラスの中の関数です。最初の self はその実体を指し、実体の名前.メソッド名() で呼びます。",
+    Entry("メソッド", "Pythonの書き方", "クラスの中の関数です。最初の引数には、呼び出した実体が入ります。ふつうは self と書き、別の名前を付けたら中でも同じ名前を使います。",
           'class Bird:\n    def call(self):\n        return "羽音"\nprint(Bird().call())', "画面に「羽音」と出ます。", 7),
     Entry("継承", "Pythonの書き方", "class 新しい名前(元の名前): と書くと、元のメソッドを新しいクラスでも使えます。",
           'class Bird:\n    def call(self):\n        return "星"\nclass StarBird(Bird): pass\nprint(StarBird().call())', "StarBird でも「星」が出ます。", 7),

@@ -219,6 +219,8 @@ def test_class_scope_keeps_fields_and_methods_in_the_game_instance():
     assert evaluate(source + "print((1).real)", 7).error.kind == "TypeError"
     assert evaluate(source + "fox.power = [1]", 7).error.kind == "TypeError"
     assert evaluate("class Fox:\n    def call():\n        return 1", 7).error.kind == "TypeError"
+    named_receiver = "class 狐:\n    def __init__(本体, 威力):\n        本体.威力 = 威力\n    def 攻撃(本体):\n        return 本体.威力\nprint(狐(14).攻撃())"
+    assert evaluate(named_receiver, 7).output == "14\n"
     recursion = "class Fox:\n    def call(self):\n        return self.call()\nFox().call()"
     assert evaluate(recursion, 7).error.kind == "実行制限"
 
