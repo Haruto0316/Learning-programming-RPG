@@ -85,6 +85,8 @@ class ProjectEvaluator(Evaluator):
             match loop:
                 case ast.For(target=ast.Name(), iter=ast.Call(func=ast.Name(id="range"), keywords=[]), orelse=[]):
                     loop_ranges.add(loop.iter)
+                case ast.For(target=ast.Name(), orelse=[]):
+                    pass
                 case _:
                     self.unsupported(loop)
         for node in ast.walk(tree):
@@ -156,11 +158,11 @@ class ProjectEvaluator(Evaluator):
                 if found:
                     return True, value
             elif isinstance(statement, ast.For):
-                for number in self.numbers(statement.iter.args, statement):
+                for value in self.for_values(statement):
                     self.iterations += 1
                     if self.iterations > LOOP_LIMIT:
-                        fail("実行制限", statement, "繰り返しは合計64回までです。", "range() に渡す回数を減らしてください。")
-                    self.values[statement.target.id] = number
+                        fail("実行制限", statement, "繰り返しは合計64回までです。", "回数や一覧の中身を減らしてください。")
+                    self.values[statement.target.id] = value
                     found, value = self.return_value(statement.body)
                     if found:
                         return True, value

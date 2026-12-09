@@ -105,6 +105,16 @@ def test_custom_magic_uses_defaults_arguments_and_local_variables():
     assert evaluate(missing_local, 6).error.kind == "NameError"
 
 
+def test_for_uses_a_player_chosen_name_for_each_value():
+    source = '看板 = "朝市"\nfor 文字 in 看板:\n    print(文字)\nprint(文字)'
+    result = execute(source, 4)
+    assert result.error is None and result.output == "朝\n市\n市\n"
+    assert "direct_for" in result.features
+    assert evaluate(source, 3).error.kind == "未習得"
+    result = evaluate('for 属性 in ["fire", "water"]:\n    cast(属性, 10)', 5, elements=("fire", "water"))
+    assert tuple(spell.element for spell in result.spells) == ("fire", "water")
+
+
 def test_function_reused_in_a_loop_can_cast_multiple_times():
     result = evaluate('def strike(n):\n    cast("fire", n)\nfor i in range(3):\n    strike(10)', 6)
     assert result.spells == (fire(10),) * 3 and "reuse" in result.features

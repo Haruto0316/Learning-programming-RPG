@@ -34,25 +34,6 @@ class QuestEvaluator(Evaluator):
             fail("戦闘専用", node, "cast() は戦闘で魔法を使う命令です。", "街の依頼では print() で答えを表示しましょう。")
         return super().call(node, name, args)
 
-    def statements(self, statements: list[ast.stmt]) -> None:
-        for node in statements:
-            if (isinstance(node, ast.For) and isinstance(node.target, ast.Name) and not node.orelse
-                    and not (isinstance(node.iter, ast.Call) and isinstance(node.iter.func, ast.Name)
-                             and node.iter.func.id == "range")):
-                self.require(4, node)
-                self.tick(node)
-                self.check_variable(node.target.id, node)
-                items = self.value(node.iter)
-                if not isinstance(items, (list, tuple, dict, str)):
-                    fail("TypeError", node, "for の in の後ろに一覧を書きます。", "例は for item in items: です。")
-                self.features.update(("for", "direct_for"))
-                for item in items:
-                    self.values[node.target.id] = item
-                    if not self.loop_body(node):
-                        break
-            else:
-                super().statements([node])
-
     def value(self, node: ast.expr) -> Value:
         match node:
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]) if name in BUILTINS:

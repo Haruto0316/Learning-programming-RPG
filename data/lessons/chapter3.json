@@ -10,12 +10,13 @@
     "level": 4,
     "notes": [
       "for と range() で回数を決め、while で条件が合う間に繰り返します。",
+      "for のすぐ後ろには、回数 など自分で決めた名前を書きます。繰り返しのたびに、次の値がその名前に入ります。",
       "break は途中で終わり、continue は今の回を飛ばします。"
     ],
     "sample": "for i in range(3):\n    print(i)",
     "sample_output": "0\n1\n2\n",
     "references": [
-      {"code": "for i in range(3):", "description": "i に0、1、2が順に入ります。次の行は字下げします。"},
+      {"code": "for 回数 in range(3):", "description": "回数 に0、1、2が順に入ります。名前は自分で決められます。"},
       {"code": "range(2, 5)", "description": "2から始めて、5の手前まで数えます。"},
       {"code": "while n < 3:", "description": "n が3より小さい間、字下げした行を繰り返します。"},
       {"code": "break", "description": "繰り返しをそこで終わります。"},
@@ -40,20 +41,20 @@
     ],
     "exam": {
       "prompt": "for と range() を使い、威力10の火の魔法を1回の実行で3回使いましょう。",
-      "context": "for i in range(□):\n    □",
+      "context": "for 回数 in range(□):\n    □",
       "output": null,
       "power": 10,
       "repeat_casts": 3,
       "hints": [
         "range() の中に繰り返したい回数を書きます。",
-        "1行目は for i in range(3): です。",
+        "for 回数 in range(3): と書けます。回数は自分の好きな名前にできます。",
         "次の行は空白4つぶん右へずらします。",
         "字下げした行に cast(\"fire\", 10) と書きます。"
       ]
     },
     "review": {
       "prompt": "for と range() で、威力12の火の魔法を2回使いましょう。",
-      "context": "for i in range(□):\n    □",
+      "context": "for 回数 in range(□):\n    □",
       "output": null,
       "power": 12,
       "repeat_casts": 2,

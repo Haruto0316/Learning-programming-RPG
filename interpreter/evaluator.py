@@ -5,6 +5,7 @@ import json
 import math
 import operator
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, NoReturn
 
@@ -266,11 +267,10 @@ class Evaluator:
                     self.require(3, statement)
                     self.used_branch = True
                     self.branch(statement)
-                case ast.For(target=ast.Name(id=name), iter=ast.Call(func=ast.Name(id="range"), args=args, keywords=[]), orelse=[]):
+                case ast.For(target=ast.Name(id=name), orelse=[]):
                     self.require(4, statement)
                     self.check_variable(name, statement)
-                    self.features.update(("for", "range"))
-                    for value in self.numbers(args, statement):
+                    for value in self.for_values(statement):
                         self.values[name] = value
                         if not self.loop_body(statement):
                             break
@@ -532,6 +532,19 @@ class Evaluator:
             fail("ValueError", node, "range() の3つ目は0にできません。", "1なら1ずつ増え、-1なら1ずつ減ります。")
         self.called_functions.add(("builtin", "range"))
         return range(*values)
+
+    def for_values(self, node: ast.For) -> Iterable[Scalar]:
+        if isinstance(node.iter, ast.Call) and isinstance(node.iter.func, ast.Name) and node.iter.func.id == "range":
+            if node.iter.keywords:
+                self.unsupported(node.iter)
+            self.features.update(("for", "range"))
+            return self.numbers(node.iter.args, node)
+        values = self.value(node.iter)
+        if not isinstance(values, (str, list, tuple, dict)):
+            fail("TypeError", node, "for の in の後ろには、文字列や一覧などを書きます。",
+                 '例は for 文字 in "火水風": です。回数を決めるなら range() を使えます。')
+        self.features.update(("for", "direct_for"))
+        return values
 
     def loop_body(self, node: ast.For | ast.While) -> bool:
         self.iterations += 1

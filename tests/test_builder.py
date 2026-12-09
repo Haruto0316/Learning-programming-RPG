@@ -122,6 +122,10 @@ def test_builder_validates_full_tree_and_integration():
     assert failed.error.kind == "テスト不合格" and "heal(17, 8, 20)" in failed.output
     unbounded = EXPERIENCE.replace("range(wins)", "range(1000)")
     assert verify(((3, unbounded),))[0].error.kind == "実行制限"
+    custom_name = EXPERIENCE.replace("for i in", "for 回数 in")
+    assert verify(((3, custom_name),))[0].passed
+    title_loop = 'def title():\n    名前 = ""\n    for 文字 in "星の塔":\n        名前 = 名前 + 文字\n    return 名前'
+    assert verify(((0, title_loop),), level=4)[0].output == "星の塔"
     rejected = verify(((2, RESULT + "    import math\n"),))[0]
     assert rejected.error.kind == "使用不可"
     rejected = verify(((0, 'def title():\n    return str(5)\n'),))[0]
