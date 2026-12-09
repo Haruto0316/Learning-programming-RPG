@@ -18,7 +18,8 @@ ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
 STARTING_SPELL_SLOTS = 3
-CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library", "memory-vault")
+CHAPTER_AREAS = ("archive", "frost", "loop-grove", "spell-vault", "wind-tower", "familiar-garden", "echo-library", "memory-vault",
+                 "citadel-road", "demon-castle")
 TOWN_AREAS = tuple(QUEST_TOWNS)
 LEGACY_PROLOGUE_TRIALS = ("print", "cast")
 
@@ -196,7 +197,15 @@ class Game:
         if not self.won_battle:
             return "東の結界でボスを倒す"
         if self.finished:
-            return "第8章クリア。王国の復旧でセーブデータの作り方を練習できる"
+            return "魔王を倒した。王国の復旧で、王国の暮らしを取り戻そう"
+        if "citadel-road" in self.adventure.defeated:
+            return "魔王を倒す" if self.world.id == "demon-castle" else "王都への街道の東から魔王の城へ進む"
+        if "memory-vault" in self.adventure.defeated:
+            if self.world.id == "citadel-road":
+                return "王都を塞ぐ巨像を倒す"
+            if self.world.id == "harbor-town":
+                return "港町で旅支度をして、東から王都への街道へ進む"
+            return "水晶庫の東から記録の港町へ進む"
         if "echo-library" in self.adventure.defeated:
             if self.world.id == "memory-vault":
                 return "記憶の水晶庫のボスを倒す"
@@ -239,7 +248,11 @@ class Game:
     @property
     def chapter(self) -> str:
         if self.finished:
-            return "第8章クリア"
+            return "最終章クリア"
+        if "citadel-road" in self.adventure.defeated:
+            return "最終章・魔王の城"
+        if "memory-vault" in self.adventure.defeated:
+            return "第9章・王都への街道"
         if "echo-library" in self.adventure.defeated:
             return "第8章・記憶の水晶庫"
         if "familiar-garden" in self.adventure.defeated:
@@ -506,7 +519,8 @@ class Game:
                     self.result = (f"守護モンスターを倒した！ 残り{remaining}体" if remaining
                                    else "結界が破れた！ ボスに挑戦できます。")
             else:
-                chapter = "序章" if self.world == self.home else f"第{CHAPTER_AREAS.index(self.world.id) + 1}章"
+                chapter = ("序章" if self.world == self.home else "最終章" if self.world.id == CHAPTER_AREAS[-1]
+                           else f"第{CHAPTER_AREAS.index(self.world.id) + 1}章")
                 self.result = f"{chapter}クリア！"
             self.result_won = True
             self.scene = Scene.RESULT

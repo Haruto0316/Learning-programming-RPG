@@ -60,12 +60,23 @@ STEPS = {
         PreviewStep(2, "モジュール名の後ろに点を付け、double() を呼びます。6が12になります。"),
         PreviewStep(3, "power に覚えた12を画面に表示します。", 1),
     ),
-    "records": (
-        PreviewStep(1, "辞書とJSONの文字を行き来できる json を用意します。"),
-        PreviewStep(2, "練習用の記録を使うために record を読み込みます。"),
-        PreviewStep(3, "HP20を辞書に入れ、JSONの文字に変えて記録します。"),
-        PreviewStep(4, "記録した文字を取り出し、辞書に戻します。"),
-        PreviewStep(5, "鍵 hp の値20を取り出して画面に出します。", 1),
+    "combinations": (
+        PreviewStep(1, "double() が入っている spell_math を読み込みます。"),
+        PreviewStep(2, "int() が文字の7を整数にします。答えの7を base に覚えさせます。"),
+        PreviewStep(3, "double() は base の7を受け取り、2倍の14を power に渡します。"),
+        PreviewStep(4, "print() が power の14を表示します。前の行の答えを、次の行が使っています。", 1),
+    ),
+    "coordination": (
+        PreviewStep(5, "stock に、水の残り2を入れた辞書を作ります。"),
+        PreviewStep(6, "stock[\"water\"] が先に動き、取り出した2を supply() に渡します。"),
+        PreviewStep(2, "amount は2なので、3未満の条件に合います。"),
+        PreviewStep(3, "「補充」が返ります。呼び出した行に戻って、print() で表示します。", 1),
+    ),
+    "creation": (
+        PreviewStep(6, "最初の呼び出しは文字の8を渡します。"),
+        PreviewStep(3, "int() が変換に成功したので、整数の8がそのまま返ります。", 1),
+        PreviewStep(7, "次は「不明」を渡します。int() が ValueError を出します。", 1),
+        PreviewStep(5, "except の下が動きます。代わりの0が返って表示されます。", 2),
     ),
 }
 

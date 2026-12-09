@@ -214,6 +214,8 @@ class View:
             "garden": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 12),
             "echo": pygame.transform.scale_by(sprite(CRYSTAL, "#8cc9cf"), 12),
             "records": pygame.transform.scale_by(sprite(CRYSTAL, "#acbaff"), 13),
+            "citadel": pygame.transform.scale_by(sprite(GOLEM, "#d2bd83"), 13),
+            "castle": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#c77595"), 15),
         }
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
@@ -350,6 +352,16 @@ class View:
         label = "Enter コードを試す" if page == len(STORY) - 1 else "Enter 次の場面"
         self.button((939, 638, 229, 42), label, pygame.K_RETURN, primary=True)
 
+    def restoration_ending(self) -> None:
+        self.veil()
+        self.panel((100, 60, 1080, 621), "#162b36")
+        self.text("レイナ王国の復旧", 127, 77, 28, GOLD)
+        self.surface.blit(illustration(0), (112, 116))
+        self.text("王国に灯りが戻った日", 134, 477, 25, GOLD)
+        self.text("魔王軍の襲来で止まっていた井戸や街灯が、勇者の書いたコードでもう一度動き出しました。", 134, 521, 20)
+        self.text("水が畑に届き、家々には灯りがともります。レイナ王国に、襲来前の暮らしが戻りました。", 134, 552, 20)
+        self.button((933, 617, 211, 42), "Enter 復旧画面へ", pygame.K_RETURN, primary=True)
+
     def element_text(self, value: str, x: int, y: int, size: int, fallback: str = INK) -> None:
         for part in ELEMENT_PATTERN.split(value):
             if part:
@@ -392,6 +404,7 @@ class View:
             "garden": ("#254944", "#28514a"),
             "echo": ("#263b50", "#30475e"),
             "records": ("#31294a", "#3b3156"),
+            "citadel": ("#5a593c", "#686044"), "castle": ("#382638", "#472c41"),
             "crystal-town": ("#446266", "#4e7174"),
             "dawn-town": ("#5c6845", "#667650"), "paper-town": ("#715d45", "#78664f"),
             "grove-town": ("#405d3d", "#496745"), "wind-town": ("#464964", "#505674"),
@@ -407,6 +420,7 @@ class View:
             "garden": ("#293c37", "#526b53", "#d0aa69"),
             "echo": ("#232c41", "#52627f", "#98cbce"),
             "records": ("#261e3c", "#63568c", "#c4aff2"),
+            "citadel": ("#373429", "#8b7952", "#dcca92"), "castle": ("#301d2c", "#80506a", "#d797a3"),
             "crystal-town": ("#345259", "#687f82", "#a5e4df"),
             "dawn-town": ("#3d4930", "#68794e", "#c3ce95"), "paper-town": ("#47392c", "#92795c", "#ddbd88"),
             "grove-town": ("#2c402d", "#5a7650", "#abc393"), "wind-town": ("#313749", "#687098", "#b5c8df"),
@@ -945,7 +959,7 @@ class View:
     def builder(self, app: "App") -> None:
         builder = app.builder
         project = builder.project
-        self.heading("王国の復旧", "テキストRPG")
+        self.heading("王国の復旧", "レイナ王国")
         self.panel((112, 90, 326, 579))
         self.panel((455, 90, 713, 579))
         self.button((1032, 104, 113, 33), "Esc 戻る", pygame.K_ESCAPE)
@@ -962,9 +976,10 @@ class View:
         page = start // page_size + 1
         pages = (len(MISSIONS) + page_size - 1) // page_size
         self.text(f"F2 / F3  前後   {page}/{pages}ページ", 134, 144, 14, MUTED)
-        page_target = start - 1 if start else end
-        if 0 <= page_target < len(MISSIONS):
-            self.button((313, 138, 103, 25), "前の一覧" if start else "次の一覧", pygame.K_F3, index=page_target)
+        if start:
+            self.button((301, 138, 53, 25), "前へ", pygame.K_F2, index=start - 1)
+        if end < len(MISSIONS):
+            self.button((363, 138, 53, 25), "次へ", pygame.K_F3, index=end)
         for index in range(start, end):
             mission, module = MISSIONS[index], project.modules[index]
             box = pygame.Rect(132, row_top + row_step * (index - start), 286, 26)
@@ -988,6 +1003,8 @@ class View:
             self.paragraph(f"ヒント {builder.hint}  {mission.hints[builder.hint - 1]}", 134, y + 9, 16, 15, TEAL)
         self.text(mission.filename, 478, 111, 24, GOLD)
         self.code_text(mission.signature, 478, 146, 17, TEAL)
+        if builder.complete and app.game.finished:
+            self.button((933, 141, 212, 28), "Shift+F7 王国のその後", pygame.K_F7, modifiers=pygame.KMOD_SHIFT)
         self.button((710, 104, 124, 33), "F11 図鑑", pygame.K_F11)
         self.button((847, 104, 173, 33), "F4 書き方・魔法", pygame.K_F4)
         if builder.editor.active:
@@ -1017,7 +1034,29 @@ class View:
                         "ひな形には書き出しが入っています。def の行を残し、その下の空いているところに処理や答えを書きます。")
         self.paragraph(starter_help, 203, 197, 22, 17)
         self.text("この課題で使う書き方", 203, 309, 19, GOLD)
-        self.code_text(mission.writing, 203, 341, 16, TEAL)
+        for index, line in enumerate(self.wrapped_lines(mission.writing, 395, 16)):
+            self.code_text(line, 203, 341 + index * 20, 16, TEAL)
+        if mission.function in ("pack_save", "encode_save", "load_saved"):
+            self.text("辞書 → 文字 → ファイル → 文字 → 辞書", 622, 164, 19, GOLD)
+            self.text("保存するとき", 622, 205, 17, GOLD)
+            self.code_text('json.dumps({"hp": 6})', 622, 233, 17, TEAL)
+            self.paragraph("辞書を文字に変えます。ゲームがその文字をセーブ用のファイルに書きます。", 622, 260, 21, 16)
+            self.text("読み戻すとき", 622, 328, 17, GOLD)
+            self.code_text('json.loads(\'{"hp": 6}\')', 622, 356, 17, TEAL)
+            self.paragraph("ゲームがファイルを読み、受け取った文字を辞書に戻します。壊れた文字には except ValueError で対応します。", 622, 382, 21, 16)
+            self.paragraph("ファイルがなければ、今の状態で続けます。", 622, 484, 21, 16)
+            self.button((893, 550, 185, 40), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
+            return
+        if mission.function in ("next_position", "next_scene"):
+            self.text("Pygame の1回の流れ", 622, 164, 20, GOLD)
+            self.code_text("pygame.event.get()", 622, 213, 17, TEAL)
+            self.paragraph("押されたキーや、ウィンドウを閉じた操作を受け取ります。", 622, 246, 23, 16)
+            self.text("座標や画面の名前を更新する", 622, 313, 17, GOLD)
+            self.paragraph("矢印キーなら移動先を計算し、壁なら止まります。Enter なら状況に応じて会話や戦闘に切り替えます。", 622, 346, 23, 16)
+            self.code_text("draw(...) / pygame.display.flip()", 622, 444, 17, TEAL)
+            self.paragraph("更新した状態を描きます。時間を使い、灯りの大きさも少しずつ変えます。", 622, 476, 23, 16)
+            self.button((893, 550, 185, 40), "Esc / F4 閉じる", pygame.K_ESCAPE, primary=True)
+            return
         if app.builder.index == 1:
             self.paragraph("第1章では max() で解けます。第2章のレッスンに合格すると、if でも解けます。", 203, 372, 22, 17)
         elif app.builder.index == SPELL_DAMAGE_INDEX:
@@ -1611,11 +1650,13 @@ class View:
             self.button((523, 143, 123, 43), "→ 次の手順", pygame.K_RIGHT, primary=app.preview_step + 1 < total)
             self.button((655, 143, 167, 43), "F5 最初に戻る", pygame.K_F5)
         self.panel((130, 235, 607, 248), "#101e2b")
-        for index, line in enumerate(preview_source(lesson).splitlines(), 1):
-            y = 250 + (index - 1) * 37
+        lines = preview_source(lesson).splitlines()
+        row_height = min(37, 224 // len(lines))
+        for index, line in enumerate(lines, 1):
+            y = 248 + (index - 1) * row_height
             active = index == step.line
             if active:
-                self.panel((143, y - 4, 573, 33), "#254844")
+                self.panel((143, y - 4, 573, row_height - 4), "#254844")
             self.text(str(index), 154, y, 17, GOLD if active else MUTED)
             if line.endswith(":"):
                 self.code_text(line[:-1], 190, y, 19)
@@ -1835,7 +1876,7 @@ class View:
             if not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
-            step = 34 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
+            step = 30 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
             self.menu(app.options(scene), app.selection, 112, top, 594, step=step)
             footer = top + len(app.options(scene)) * step + 17
             if scene == Scene.PAUSE:
@@ -1887,6 +1928,8 @@ class View:
             self.matchups(app)
         elif app.confirmation == "builder_guide":
             self.builder_guide(app)
+        elif app.confirmation == "restoration_ending":
+            self.restoration_ending()
         elif app.confirmation in ("slot_save", "slot_load"):
             editor = app.active_editor
             slot = editor.slot + 1

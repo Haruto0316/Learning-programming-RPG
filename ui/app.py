@@ -18,6 +18,7 @@ from learning.api_source import API_SOURCES, ApiSource
 from learning.battle_trials import BOSS_TRIALS, TRIALS
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
+from learning.progress import LEGACY_RECORD_ANSWERS
 from learning.side_quests import QUESTS
 from persistence.storage import RESOLUTIONS, Settings, Storage, StorageError, user_data_path
 from ui.builder import Builder
@@ -47,7 +48,7 @@ PAUSE_PRIMARY = (
     (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
-    (Scene.BUILDER, "王国の復旧", "自分のRPGを作ります。ゲームの名前や、戦いのルールをコードで書けます。"),
+    (Scene.BUILDER, "王国の復旧", "戦いのルールや保存の仕組みをコードで作り、レイナ王国の暮らしを取り戻します。"),
     ("tutorials", "チュートリアル", "最初のプログラムや章ごとの見本、以前の解答を見直せます。"),
     ("code_index", "コード図鑑", "関数の使い方、魔法の意味、コードで使う記号を調べられます。"),
 )
@@ -97,7 +98,7 @@ class App:
         self.code_quests = CodeQuestBoard(self.storage)
         lesson_dir = PROJECT / "data" / "lessons"
         lessons = tuple(lesson for file in ("prologue.json", "chapter2.json", "chapter3.json", "chapter4.json", "chapter5.json",
-                                                       "chapter6.json", "chapter7.json", "chapter8.json")
+                                                       "chapter6.json", "chapter7.json", "chapter8.json", "chapter9.json", "final.json")
                         for lesson in load_lessons(lesson_dir / file))
         self.battle_lesson = BattleLesson(lessons, self.storage)
         pygame.key.stop_text_input()
@@ -314,7 +315,10 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if key == pygame.K_F12 and not editor.composition and self.editor_guides():
+        if (key == pygame.K_F7 and modifiers & pygame.KMOD_SHIFT and self.game.scene == Scene.BUILDER
+                and self.builder.complete and self.game.finished and not editor.composition):
+            self.open_restoration_ending()
+        elif key == pygame.K_F12 and not editor.composition and self.editor_guides():
             editor.release_input()
             self.editor_guide_page = 0
             self.confirmation = "editor_guide"
@@ -503,6 +507,10 @@ class App:
             self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を保存できませんでした。"
 
     def key(self, key: int) -> None:
+        if self.confirmation == "restoration_ending":
+            if key in (*CONFIRM_KEYS, pygame.K_ESCAPE, pygame.K_F7):
+                self.dismiss_editor_overlay()
+            return
         if self.confirmation == "editor_guide":
             self.editor_guide_key(key)
             return
@@ -648,7 +656,7 @@ class App:
             infinite = "オン" if self.game.debug_infinite_mp else "オフ"
             return ("序章へ移動", "第1章へ移動", "第2章へ移動", "第3章へ移動", "全属性と構文を解放",
                     "HPとMPを全回復", "所持金と薬草を追加", "第4章へ移動", "第5章へ移動", "第6章へ移動", "第7章へ移動",
-                    f"無限MP  {infinite}", "第8章へ移動", "戻る")
+                    f"無限MP  {infinite}", "第8章へ移動", "戻る", "第9章へ移動", "最終章へ移動")
         adventure = self.game.adventure
         if scene == Scene.SHOP:
             products = tuple(f"{ITEMS[item][0]}を買う（{ITEMS[item][1]}G）" for item in self.shop_items())
@@ -919,6 +927,8 @@ class App:
                 key = f"side:{world.id}:{index}"
                 if key in records:
                     entries.append((task.title, task.prompt, records[key]))
+        entries.extend((title, "旧版の記録の問題", records[archive_key])
+                       for key, title in LEGACY_RECORD_ANSWERS.items() if (archive_key := f"legacy:{key}") in records)
         return entries
 
     def open_review(self, section: str) -> None:
@@ -1063,13 +1073,21 @@ class App:
             if key == pygame.K_F1:
                 builder.hint = builder.hint % len(MISSIONS[builder.index].hints) + 1
             elif key == pygame.K_F5:
+                already_complete = builder.complete
                 builder.test(level)
+                if self.game.finished and not already_complete and builder.complete:
+                    self.open_restoration_ending()
             elif key == pygame.K_F6:
                 builder.editor.clear_result()
                 if builder.persist():
                     builder.editor.message = "この制作ファイルの下書きを保存しました。"
             elif key == pygame.K_F10:
                 builder.restore_history()
+
+    def open_restoration_ending(self) -> None:
+        self.active_editor.release_input()
+        pygame.key.stop_text_input()
+        self.confirmation = "restoration_ending"
 
     def close_developer(self) -> None:
         index = self.pause_index(Scene.DEVELOPER) if self.developer_parent == Scene.PAUSE else 0
@@ -1078,8 +1096,8 @@ class App:
     def developer_action(self) -> None:
         game = self.game
         match self.selection:
-            case 0 | 1 | 2 | 3 | 7 | 8 | 9 | 10 | 12:
-                stage = 8 if self.selection == 12 else self.selection - 3 if self.selection >= 7 else self.selection
+            case 0 | 1 | 2 | 3 | 7 | 8 | 9 | 10 | 12 | 14 | 15:
+                stage = {12: 8, 14: 9, 15: 10}.get(self.selection, self.selection - 3 if self.selection >= 7 else self.selection)
                 game.prepare_developer_stage((game.home.id, *CHAPTER_AREAS)[stage])
                 self.battle_lesson.reset()
                 self.switch(Scene.FIELD)

@@ -128,6 +128,8 @@ class Adventure:
             or "familiar-garden" in result.defeated and "wind-tower" not in result.defeated
             or "echo-library" in result.defeated and "familiar-garden" not in result.defeated
             or "memory-vault" in result.defeated and "echo-library" not in result.defeated
+            or "citadel-road" in result.defeated and "memory-vault" not in result.defeated
+            or "demon-castle" in result.defeated and "citadel-road" not in result.defeated
             or any(SKILLS[skill].parent and SKILLS[skill].parent not in result.skills for skill in result.skills)
             or result.points(prologue_won) < 0
         ):

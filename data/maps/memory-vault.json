@@ -38,11 +38,11 @@
       5
     ],
     "dialogue": [
-      "水晶の記録を残しておけば、あとから同じ値を取り出せるよ。",
-      "「学」の印で練習して、4体の守護モンスターの結界を外そう。"
+      "水晶庫の魔物を退けるには、旅で覚えた書き方を組み合わせるんだ。",
+      "「学」の印では、先に動いた関数の答えを、次の関数に渡す練習ができるよ。"
     ],
     "after": [
-      "記録が壊れたときも、戻れるようにしておくと安心だね。"
+      "結界はもうないね。旅で学んだコードで、王国の暮らしを取り戻そう。"
     ]
   },
   "encounter": [
@@ -50,7 +50,7 @@
     6
   ],
   "enemy": {
-    "name": "水晶庫の記録竜",
+    "name": "水晶庫の結晶竜",
     "hp": 88,
     "hit": 8,
     "element": "fire",
@@ -59,13 +59,13 @@
   },
   "guardians": [
     {
-      "trial": "record_json",
+      "trial": "combo_text",
       "position": [
         6,
         6
       ],
       "enemy": {
-        "name": "記録の見習い",
+        "name": "数読みの見習い",
         "hp": 24,
         "hit": 6,
         "element": "fire",
@@ -74,13 +74,13 @@
       }
     },
     {
-      "trial": "record_slot",
+      "trial": "combo_list",
       "position": [
         7,
         3
       ],
       "enemy": {
-        "name": "水晶の書記",
+        "name": "水晶の仕分け番",
         "hp": 24,
         "hit": 6,
         "element": "wind",
@@ -89,13 +89,13 @@
       }
     },
     {
-      "trial": "record_corrupt",
+      "trial": "combo_function",
       "position": [
         15,
         9
       ],
       "enemy": {
-        "name": "ひび割れた記録石",
+        "name": "連算の魔石",
         "hp": 24,
         "hit": 6,
         "element": "fire",
@@ -104,13 +104,13 @@
       }
     },
     {
-      "trial": "record_missing",
+      "trial": "combo_error",
       "position": [
         16,
         3
       ],
       "enemy": {
-        "name": "空帳の番人",
+        "name": "立て直しの番人",
         "hp": 24,
         "hit": 6,
         "element": "water",

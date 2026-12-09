@@ -1,0 +1,88 @@
+[
+  {
+    "id": "coordination",
+    "title": "手順をつなぐ",
+    "category": "第9章 · データと判断",
+    "goal": "辞書から取り出した値を関数に渡し、条件で処理を選ぶ",
+    "requirements": "第8章をクリアする",
+    "prerequisite": "combinations",
+    "required_clear": "memory-vault",
+    "level": 10,
+    "notes": [
+      "辞書から必要な値を取り出し、その値を関数のかっこに入れます。",
+      "関数の中では、if で値に合わせて処理を選びます。return で出した答えを print() に渡します。"
+    ],
+    "sample": "def supply(amount):\n    if amount < 3:\n        return \"補充\"\n    return \"足りる\"\nstock = {\"water\": 2}\nprint(supply(stock[\"water\"]))",
+    "sample_output": "補充\n",
+    "references": [
+      {
+        "code": "stock[\"water\"]",
+        "description": "辞書から water の値を取り出します。"
+      },
+      {
+        "code": "def / return",
+        "description": "処理をまとめ、答えを呼び出し元に返します。"
+      },
+      {
+        "code": "if amount < 3:",
+        "description": "amount が3未満なら下の行が動きます。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "supply(stock[\"water\"]) で、amount には何が入りますか？",
+        "context": "stock = {\"water\": 2}\nsupply(stock[\"water\"])",
+        "options": [
+          "文字の water",
+          "2",
+          "辞書全体"
+        ],
+        "answer": 1,
+        "hint": "角かっこで取り出した値を関数へ渡します。"
+      },
+      {
+        "prompt": "見本の supply() にちょうど3を渡すと、どの答えが返りますか？",
+        "context": "def supply(amount):\n    if amount < 3:\n        return \"補充\"\n    return \"足りる\"",
+        "options": [
+          "補充",
+          "足りる",
+          "どちらも返る"
+        ],
+        "answer": 1,
+        "hint": "3は3未満ではないので、if の次まで進みます。"
+      }
+    ],
+    "exam": {
+      "prompt": "柵用の板が2枚なら「追加」、4枚なら「十分」と表示しよう。辞書から枚数を読み、同じ関数を2回使おう。",
+      "context": "def supply(amount):\n    if amount < 4:\n        return \"□\"\n    return \"□\"\nstock = {\"small\": 2, \"large\": 4}",
+      "output": "追加\n十分\n",
+      "power": null,
+      "required_features": [
+        "dict",
+        "index",
+        "if",
+        "reuse",
+        "return"
+      ],
+      "hints": [
+        "print(supply(stock[\"small\"])) のように辞書から取り出した値を渡します。",
+        "同じ関数に stock[\"large\"] を渡して結果を表示します。"
+      ]
+    },
+    "review": {
+      "prompt": "辞書の水の数に2と5を入れよう。同じ関数を使い、3未満なら「少」、それ以外なら「多」と表示しよう。",
+      "output": "少\n多\n",
+      "power": null,
+      "required_features": [
+        "dict",
+        "index",
+        "if",
+        "reuse",
+        "return"
+      ],
+      "hints": [
+        "同じ関数を別の値で2回呼びます。"
+      ]
+    }
+  }
+]

@@ -118,6 +118,7 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
         guardians = {f"{area.id}:{guardian.trial}" for area in game.worlds.values() for guardian in area.guardians}
         guardians.update(f"{game.home.id}:{trial}" for trial in LEGACY_PROLOGUE_TRIALS)
+        guardians.update(f"memory-vault:{trial}" for trial in ("record_json", "record_slot", "record_corrupt", "record_missing"))
         battle_areas = {area.id for area in game.worlds.values() if area.encounter is not None and area != game.home}
         adventure = Adventure.from_json(data.get("adventure", {}), battle_areas, won_battle, guardians)
     except ValueError as error:
@@ -136,6 +137,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         world_id == "familiar-garden" and ("wind-tower" not in adventure.defeated or learning.level < 6) or
         world_id == "echo-library" and ("familiar-garden" not in adventure.defeated or learning.level < 7) or
         world_id == "memory-vault" and ("echo-library" not in adventure.defeated or learning.level < 8) or
+        world_id == "citadel-road" and ("memory-vault" not in adventure.defeated or learning.level < 9) or
+        world_id == "demon-castle" and ("citadel-road" not in adventure.defeated or learning.level < 10) or
         world_id == "spell-vault" and ("loop-grove" not in adventure.defeated or learning.level < 4)):
         raise StorageError("章や現在地の記録が不正です。")
     return Player((x, y), hp, mp), met_npc, won_battle, learning, world_id, adventure

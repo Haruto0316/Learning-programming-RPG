@@ -96,7 +96,7 @@ FUNCTIONS = (
           "数に変えられないので12が出ます。0で割ったときは ZeroDivisionError を指定します。", 8),
     Entry("assert", "Pythonのテスト", "assert の後ろに「成り立ってほしい条件」を書きます。条件が成り立てば、次の行に進みます。",
           'assert 6 * 2 == 12\nprint("テストOK")', "テストOK と出ます。12を13に変えると、テストに失敗してその行で止まります。", 8),
-    Entry("json.dumps() / loads()", "Python標準ライブラリ", "dumps() は辞書をJSONの文字に変えます。loads() はその文字を辞書に戻します。",
+    Entry("json.dumps() / loads()", "Python標準ライブラリ・王国の復旧", "dumps() は辞書をJSONの文字に変えます。loads() はその文字を辞書に戻します。",
           'import json\ntext = json.dumps({"hp": 20})\ndata = json.loads(text)\nprint(data["hp"])', "取り出した HP の20が出ます。", 9),
     Entry("record.write() / read()", "ゲーム専用の記録", "write() で文字を1つ記録でき、read() で取り出せます。記録は今の実行中だけ使えます。",
           'import record\nrecord.write("青い水晶")\nprint(record.read())', "青い水晶 が出ます。まだ記録がないときは FileNotFoundError になります。", 9),
@@ -120,6 +120,9 @@ FUNCTIONS = (
           'print("紙  布".split())', "['紙', '布'] と表示します。"),
     Entry("for / in で一覧を読む", "Pythonの繰り返し・街の依頼", "for 名前 in 一覧: の下に処理を書きます。左の名前には、一覧の中身が先頭から1つずつ入ります。",
           'for place in ["宿", "店"]:\n    print(place)', "宿、店の順に1行ずつ出ます。"),
+    Entry("Pygameで画面を動かす", "王国の復旧・画面づくり", "Pygame はウィンドウを開いたり、キー入力を受け取ったりする道具です。入力を読み、値を更新し、絵を描く順を繰り返します。",
+          "for event in pygame.event.get():\n    # キーの操作を受け取る\n    ...\npygame.display.flip()",
+          "F6で実際の見本を読めます。完成した復旧のZIPには、座標と画面の課題を使う見本が入ります。", 8),
 )
 
 @dataclass(frozen=True)

@@ -1,93 +1,63 @@
 [
   {
-    "id": "records",
-    "title": "世界の記録",
-    "category": "第8章 · セーブデータ",
-    "goal": "数を記録し、あとから読み戻す",
+    "id": "combinations",
+    "title": "魔法を組み合わせる",
+    "category": "第8章 · 組み合わせ",
+    "goal": "先に動いた関数の答えを、次の関数へ渡す",
     "requirements": "第7章をクリアし、「魔法の統合」に合格する",
     "prerequisite": "modules",
     "required_clear": "echo-library",
     "level": 9,
     "notes": [
-      "HPなど、ゲームの状態は辞書にまとめられます。",
-      "JSONは、辞書のようなデータを文字にして保存するための書き方です。",
-      "json.dumps() で文字にし、json.loads() で辞書に戻せます。",
-      "このゲームの record は練習用です。実行中の記録を1つ持てます。"
+      "文字の「7」は、そのままでは計算用の数として使えません。int() で整数に変えます。",
+      "次に、その整数を spell_math.double() に渡します。7が14になります。",
+      "最後に print() へ14を渡すと、画面に出ます。途中の答えに名前を付けると、一手ずつ確認できます。"
     ],
-    "sample": "import json\nimport record\nrecord.write(json.dumps({\"hp\": 20}))\nsaved = json.loads(record.read())\nprint(saved[\"hp\"])",
-    "sample_output": "20\n",
+    "detailed_notes": [
+      "print(spell_math.double(int(\"7\"))) と1行にまとめると、内側の int()、double()、外側の print() の順に動きます。",
+      "出力が違ったら、途中の行の下に print() を足して、どの段階で値が違ったかを調べましょう。"
+    ],
+    "sample": "import spell_math\nbase = int(\"7\")\npower = spell_math.double(base)\nprint(power)",
+    "sample_output": "14\n",
     "references": [
-      {
-        "code": "json.dumps(data)",
-        "description": "辞書をJSONの文字に変えます。"
-      },
-      {
-        "code": "record.write(text)",
-        "description": "文字を練習用の記録に入れます。"
-      },
-      {
-        "code": "record.read()",
-        "description": "実行中に書いた記録を取り出します。"
-      },
-      {
-        "code": "json.loads(text)",
-        "description": "JSONの文字を辞書に戻します。"
-      }
+      {"code": "int(\"7\")", "description": "文字の7を、計算に使える整数にします。"},
+      {"code": "spell_math.double(base)", "description": "base に入った数を2倍します。"},
+      {"code": "print(power)", "description": "power に入った値を表示します。"},
+      {"code": "print(double(int(\"7\")))", "description": "内側の int() から先に動きます。double は読み込み済みとします。"}
     ],
     "questions": [
       {
-        "prompt": "辞書を記録できる文字にする関数はどれですか？",
-        "context": "import json\ndata = {\"hp\": 20}\ntext = □",
-        "options": [
-          "json.dumps(data)",
-          "json.loads(data)",
-          "print(data)"
-        ],
-        "answer": 0,
-        "hint": "辞書から文字へ変えるときは dumps() です。"
+        "prompt": "print(int(\"9\")) では、先に動く関数はどれですか？",
+        "context": "print(int(\"9\"))",
+        "options": ["print()", "int()", "どちらも同時"],
+        "answer": 1,
+        "hint": "外側の関数に渡す値を先に作るので、内側のかっこから動きます。"
       },
       {
-        "prompt": "記録した文字を取り出すにはどう書きますか？",
-        "context": "import record\ntext = □",
-        "options": [
-          "record.write()",
-          "record.read()",
-          "json.loads()"
-        ],
-        "answer": 1,
-        "hint": "read は「読む」という意味です。"
+        "prompt": "このコードでは、最後に何が表示されますか？",
+        "context": "import spell_math\nbase = int(\"5\")\npower = spell_math.double(base)\nprint(power)",
+        "options": ["5", "55", "10"],
+        "answer": 2,
+        "hint": "int() で整数の5になり、double() で2倍になります。"
       }
     ],
     "exam": {
-      "prompt": "HPが18の辞書をJSONの文字にし、記録してから読み戻そう。最後にHPの18を表示しよう。",
-      "context": "import json\nimport record\nrecord.write(json.dumps({\"hp\": □}))\nsaved = json.loads(record.read())\nprint(saved[\"hp\"])",
+      "prompt": "文字の9を int() で整数にし、spell_math.double() で2倍して表示しよう。",
+      "context": "import spell_math\ntext = \"9\"\nbase = int(□)\npower = spell_math.double(□)\nprint(□)",
       "output": "18\n",
       "power": null,
-      "required_features": [
-        "json.dumps",
-        "json.loads",
-        "record.write",
-        "record.read",
-        "index"
-      ],
+      "required_features": ["int", "spell_math.double"],
       "hints": [
-        "辞書は {\"hp\": 18} です。json.dumps() のかっこに書きます。",
-        "読み戻した辞書から saved[\"hp\"] を取って表示します。"
+        "text には文字の9が入っています。int(text) で計算できる数にします。",
+        "2倍するには double(base) に base を渡します。最後に print(power) で表示します。"
       ]
     },
     "review": {
-      "prompt": "MPが7の辞書を記録し、読み戻したMPを表示しよう。",
-      "output": "7\n",
+      "prompt": "文字の6を int() で整数にし、spell_math.double() で2倍して表示しよう。",
+      "output": "12\n",
       "power": null,
-      "required_features": [
-        "json.dumps",
-        "json.loads",
-        "record.write",
-        "record.read"
-      ],
-      "hints": [
-        "辞書の鍵は mp です。記録した値を saved[\"mp\"] で読みます。"
-      ]
+      "required_features": ["int", "spell_math.double"],
+      "hints": ["文字の6を int() に渡してから、その答えを double() に渡します。"]
     }
   }
 ]

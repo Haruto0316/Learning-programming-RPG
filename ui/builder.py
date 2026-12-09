@@ -21,6 +21,10 @@ class Builder:
         self.hint = 0
         self.history_index = -1
 
+    @property
+    def complete(self) -> bool:
+        return self.project is not None and all(module.accepted is not None for module in self.project.modules)
+
     def open(self, level: int) -> None:
         self.project = None
         self.editor.clear_result()

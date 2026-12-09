@@ -209,22 +209,46 @@ power = math.isqrt(81) + spell_math.double(4)
 cast("water", power)
 ```
 
-### 第8章「世界の記録」の実践試験・ボス
+### 第8章から最終章までの実践試験
 
-実践試験ではHPの18を文字に変えて記録し、辞書として読み戻します。
+第8章は、文字を整数にして、その答えを `double()` に渡します。
 
 ```python
-import json
-import record
-text = json.dumps({"hp": 18})
-record.write(text)
-data = json.loads(record.read())
-print(data["hp"])
+import spell_math
+print(spell_math.double(int("9")))
 ```
 
-ボスの最初の問題では `json.loads('{"hints": 1}')` で辞書を作り、`hints` が1なら「案内あり」を表示します。最後は同じ記録の流れで `{"power": 18}` を保存し、読み戻した `data["power"]` を水の魔法に渡します。
+第9章は、辞書の値を同じ関数に渡して判定します。
 
-## RPG制作
+```python
+def supply(amount):
+    if amount < 4:
+        return "追加"
+    return "十分"
+
+stock = {"small": 2, "large": 4}
+print(supply(stock["small"]))
+print(supply(stock["large"]))
+```
+
+最終章は、数に変えられない文字が来た場合も、関数から代わりの値を返します。
+
+```python
+def read_power(text):
+    try:
+        return int(text)
+    except ValueError:
+        return 1
+
+print(read_power("9"))
+print(read_power("欠け"))
+```
+
+守護モンスターとボスの解答例は、検証で使用している [`tests/test_campaign.py`](../tests/test_campaign.py) の `COMBINATION_ANSWERS`、`BOSS_OPENERS`、`FINALS` にあります。
+
+## 王国の復旧
+
+課題15以降の解答例は、実行プレビューでも使う [`builder/missions.py`](../builder/missions.py) の `FALLBACKS` にあります。記録を辞書にまとめ、JSONの文字に変え、読み戻す課題に続いて、王都の座標と画面の切り替え、復旧後の一文を作ります。
 
 ### 課題1 `presentation.py`
 

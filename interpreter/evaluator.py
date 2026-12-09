@@ -23,7 +23,7 @@ LOOP_LIMIT = 64
 CAST_LIMIT = 3
 APIS = {"print", "cast", "int", "float", "str"}
 LESSON_TITLES = ("はじめての火花", "威力を変える", "相手に合わせて選ぶ", "繰り返す魔法", "魔法の管理", "魔法の創造",
-                 "生命の創造", "魔法の統合", "世界の記録")
+                 "生命の創造", "魔法の統合", "魔法を組み合わせる", "手順をつなぐ", "ひとつの仕組みにまとめる")
 COLLECTION_LIMIT = 16
 LESSON_MODULES = {
     "spell_math": {"boost": (2, boost), "double": (1, double)},

@@ -54,7 +54,7 @@ def track_for(scene: Scene, settings_parent: Scene, won_battle: bool, theme: str
                 "tower": Track.TOWER, "garden": Track.GARDEN, "echo": Track.ECHO,
                 "records": Track.RECORDS, "crystal-town": Track.CANAL, "paper-town": Track.ARCHIVE,
                 "grove-town": Track.GROVE, "wind-town": Track.TOWER, "star-town": Track.GARDEN,
-                "harbor-town": Track.RECORDS}.get(theme, Track.VILLAGE)
+                "harbor-town": Track.RECORDS, "citadel": Track.FORGE, "castle": Track.ECHO}.get(theme, Track.VILLAGE)
     return SCENE_TRACKS[scene]
 
 

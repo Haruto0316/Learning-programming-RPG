@@ -5,7 +5,19 @@ from dataclasses import asdict, dataclass, field
 from interpreter.evaluator import Rejected, read_source
 from learning.lessons import COMPLETED_STEP, Lesson
 
-LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes", "modules", "records")
+LESSON_IDS = ("intro", "power", "branch", "loops", "collections", "functions", "classes", "modules", "combinations",
+              "coordination", "creation")
+LEGACY_RECORD_ANSWERS = {
+    "lesson:records": "世界の記録の実践試験",
+    "memory-vault:record_json": "辞書とJSON",
+    "memory-vault:record_slot": "文字の記録",
+    "memory-vault:record_corrupt": "壊れた記録",
+    "memory-vault:record_missing": "記録がないとき",
+    "memory-vault:boss:0": "記憶の水晶庫の旧ボス問題1",
+    "memory-vault:boss:1": "記憶の水晶庫の旧ボス問題2",
+    "side:harbor-town:0": "昨日の入荷を読む",
+    "side:harbor-town:2": "港の月報を記録",
+}
 
 
 @dataclass
@@ -72,6 +84,10 @@ class LearningProgress:
         topics: dict[str, LessonProgress] = {}
         for key in LESSON_IDS:
             row = data.get(key, {})
+            if key == "combinations" and key not in data:
+                previous = data.get("records")
+                if isinstance(previous, dict) and previous.get("step") == COMPLETED_STEP:
+                    row = {"step": COMPLETED_STEP}
             if not isinstance(row, dict):
                 raise ValueError("レッスンの形式が不正です。")
             # 未知の項目を無視し、旧セーブにない項目は既定値で補う。
@@ -104,4 +120,6 @@ class LearningProgress:
                 read_source(source)
             except Rejected as error:
                 raise ValueError("解答の記録のサイズが不正です。") from error
+        if "records" in data and "combinations" not in data:
+            answers = {f"legacy:{key}" if key in LEGACY_RECORD_ANSWERS else key: source for key, source in answers.items()}
         return cls(topics, answers)

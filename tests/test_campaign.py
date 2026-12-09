@@ -76,7 +76,9 @@ BOSS_OPENERS = {
     "familiar-garden": BIRD.format("風") + '\nclass StormBird(Bird):\n    def call(self):\n        return "嵐"'
                        '\nprint(Bird().call())\nprint(StormBird().call())',
     "echo-library": "import spell_math as sm\nimport math\nprint(sm.boost(20, math.isqrt(9)))",
-    "memory-vault": '''import json\nsettings = json.loads('{"hints": 1}')\nif settings["hints"] == 1:\n    print("案内あり")''',
+    "memory-vault": 'stock = {"shards": 4}\nif stock["shards"] >= 3:\n    print("起動")',
+    "citadel-road": 'status = {"guards": "3"}\nprint(int(status["guards"]) * 4)',
+    "demon-castle": "import spell_math\nfor i in range(4):\n    if i % 2 != 0:\n        print(spell_math.double(i))",
 }
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
@@ -87,7 +89,21 @@ FINALS = {
     "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
     "familiar-garden": 'class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())',
     "echo-library": 'import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))',
-    "memory-vault": 'import json\nimport record\nrecord.write(json.dumps({"power": 18}))\ndata = json.loads(record.read())\ncast("water", data["power"])',
+    "memory-vault": 'import spell_math\nclass Crystal:\n    def power(self):\n        return spell_math.boost(14, 8)\ncast("water", Crystal().power())',
+    "citadel-road": 'def power(base):\n    return base + 5\namount = power(10)\nif amount == 15:\n    cast("wind", amount)',
+    "demon-castle": 'import spell_math\nspells = {"fire": 13}\npower = spell_math.boost(spells["fire"], 9)\nif power >= 20:\n    cast("fire", power)',
+}
+COMBINATION_ANSWERS = {
+    "combo_text": 'hp = int("7") + 5\nprint("HP " + str(hp))',
+    "combo_list": "values = [2, 6, 4]\nfor i in range(3):\n    if values[i] < 5:\n        print(values[i])",
+    "combo_function": "import spell_math\ndef power(base):\n    return spell_math.double(base) + 1\nprint(power(3))\nprint(power(5))",
+    "combo_error": 'import spell_math\ntry:\n    value = int("未定")\nexcept ValueError:\n    value = 3\nprint(spell_math.double(value))',
+    "road_stock": 'stock = {"stone": "6"}\nprint(int(stock["stone"]) * 2)',
+    "road_total": "values = [2, 3, 4]\ntotal = 0\nfor i in range(3):\n    if values[i] >= 3:\n        total = total + values[i]\nprint(total)",
+    "road_report": 'def show(amount):\n    return "残り " + str(amount)\nprint(show(6))\nprint(show(2))',
+    "castle_check": 'try:\n    power = int("欠け")\nexcept ValueError:\n    power = 4\nassert power == 4\nprint("準備")',
+    "castle_formula": "class Fox:\n    def __init__(self, power):\n        self.power = power\n    def strike(self):\n        return self.power * 2\nprint(Fox(7).strike())",
+    "castle_relay": 'import math\nprint("鍵" + str(math.isqrt(49)))',
 }
 MOVES = ((pygame.K_UP, (0, -1)), (pygame.K_DOWN, (0, 1)),
          (pygame.K_LEFT, (-1, 0)), (pygame.K_RIGHT, (1, 0)))
@@ -161,9 +177,8 @@ def solve_trials(app, *, leave_final=False):
         if final and leave_final:
             return
         guardian_trial = battle.guardian_id.partition(":")[2]
-        if guardian_trial in {"record_json", "record_corrupt", "record_missing"}:
-            source = "\n".join(battle.trial.guide).replace("□", {"record_json": "16", "record_corrupt": "読み直し",
-                                                                  "record_missing": "記録なし"}[guardian_trial])
+        if guardian_trial in COMBINATION_ANSWERS:
+            source = COMBINATION_ANSWERS[guardian_trial]
         elif guardian_trial == "module_debug":
             broken = "\n".join(battle.trial.guide)
             result = evaluate(broken, game.learning.level)
@@ -209,7 +224,9 @@ def clear_guardians(app):
                 "functions": 'def power(base, bonus=3):\n    return base + bonus\nprint(power(8))',
                 "classes": FOX + "\nfox = Fox(9)\nprint(fox.power)",
                 "modules": "from spell_math import boost\nprint(boost(11, 6))",
-                "records": 'import json\nimport record\nrecord.write(json.dumps({"hp": 18}))\nsaved = json.loads(record.read())\nprint(saved["hp"])',
+                "combinations": 'import spell_math\nprint(spell_math.double(int("9")))',
+                "coordination": 'def supply(amount):\n    if amount < 4:\n        return "追加"\n    return "十分"\nstock = {"small": 2, "large": 4}\nprint(supply(stock["small"]))\nprint(supply(stock["large"]))',
+                "creation": 'def read_power(text):\n    try:\n        return int(text)\n    except ValueError:\n        return 1\nprint(read_power("9"))\nprint(read_power("欠け"))',
             }
             lesson.editor.insert(solutions[lesson.lesson.id])
             app.editor_key(pygame.K_F5, 0)
@@ -584,7 +601,7 @@ def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app,
     assert lines[0][1] < lines[-1][1] < 661
 
 
-def test_prologue_to_chapter_eight_and_separate_autosave(app):
+def test_prologue_to_final_chapter_and_separate_autosave(app):
     game = app.game
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
@@ -782,10 +799,10 @@ def test_prologue_to_chapter_eight_and_separate_autosave(app):
     assert len(game.adventure.guardians_defeated) == 40
     assert set(game.unlocked_elements) == set(ELEMENTS)
     old_save = json.loads(app.storage.autosave_path.read_bytes())
-    del old_save["learning"]["records"]
+    del old_save["learning"]["combinations"]
     app.storage.autosave_path.write_text(json.dumps(old_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
-    assert game.learning.level == 8 and not game.learning.topics["records"].learned
+    assert game.learning.level == 8 and not game.learning.topics["combinations"].learned
     walk_to(app, (22, 6))
     assert game.world.id == "crystal-town" and any(npc.merchant for npc in game.world.people)
     walk_to(app, (22, 6))
@@ -799,9 +816,46 @@ def test_prologue_to_chapter_eight_and_separate_autosave(app):
     app.editor.shortcut(pygame.K_F5, game)
     assert game.battle.trial is None and game.battle.enemy_hp < game.battle.enemy.hp
     clear(app, 'cast("water", 24)', 2)
-    assert game.finished and game.chapter == "第8章クリア" and game.learning.topics["records"].applied
+    assert not game.finished and game.chapter == "第9章・王都への街道"
     app.storage.load(game, automatic=True)
-    assert game.world.id == "memory-vault" and game.finished and len(game.adventure.guardians_defeated) == 44
+    assert game.world.id == "memory-vault" and len(game.adventure.guardians_defeated) == 44
+    walk_to(app, (22, 3))
+    assert game.world.id == "harbor-town"
+    walk_to(app, (22, 6))
+    assert game.world.id == "citadel-road"
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    clear(app, 'cast("wind", 30)', 4)
+    walk_to(app, (22, 6))
+    assert game.world.id == "demon-castle"
+    clear_guardians(app)
+    walk_to(app, game.world.encounter)
+    clear(app, 'cast("fire", 30)', 4)
+    app.storage.load(game, automatic=True)
+    assert game.finished and game.chapter == "最終章クリア" and game.learning.level == 11
+    assert len(game.adventure.guardians_defeated) == 50
+
+
+def test_old_chapter_eight_clear_leads_to_the_new_chapters(app):
+    game = app.game
+    game.prepare_developer_stage("citadel-road")
+    game.world = game.worlds["memory-vault"]
+    game.player.position = game.world.start
+    game.adventure.guardians_defeated.add("memory-vault:record_json")
+    app.storage.save(game)
+    old_save = json.loads(app.storage.save_path.read_bytes())
+    old_save["learning"]["records"] = old_save["learning"].pop("combinations")
+    old_save["learning"]["answers"]["memory-vault:boss:0"] = 'print("案内あり")'
+    app.storage.save_path.write_text(json.dumps(old_save), encoding="utf-8")
+
+    app.storage.load(game)
+    assert game.learning.level == 9 and game.learning.topics["combinations"].learned
+    assert game.area_cleared and not game.finished
+    assert "memory-vault:boss:0" not in game.learning.answers
+    assert ("記憶の水晶庫の旧ボス問題1", "旧版の記録の問題", 'print("案内あり")') in app.answer_entries()
+    walk_to(app, (22, 3))
+    walk_to(app, (22, 6))
+    assert game.world.id == "citadel-road"
 
 
 def test_conditions_change_spell_without_exposing_host_objects():

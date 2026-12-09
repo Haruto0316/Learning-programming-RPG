@@ -1,0 +1,88 @@
+[
+  {
+    "id": "creation",
+    "title": "ひとつの仕組みにまとめる",
+    "category": "最終章 · 組み合わせ",
+    "goal": "受け取った文字を数にし、読めない場合も処理を続ける",
+    "requirements": "第9章をクリアする",
+    "prerequisite": "coordination",
+    "required_clear": "citadel-road",
+    "level": 11,
+    "notes": [
+      "処理を分けると、どこで失敗したか見つけやすくなります。ここでは数字を読む役目を関数にまとめます。",
+      "int() が読めない文字に出会うと ValueError になります。except で代わりの数を返せば、その先の処理も続けられます。"
+    ],
+    "sample": "def read_power(text):\n    try:\n        return int(text)\n    except ValueError:\n        return 0\nprint(read_power(\"8\"))\nprint(read_power(\"不明\"))",
+    "sample_output": "8\n0\n",
+    "references": [
+      {
+        "code": "int(text)",
+        "description": "数字の文字を整数にします。読めないときは ValueError になります。"
+      },
+      {
+        "code": "try / except ValueError",
+        "description": "失敗したときだけ代わりの処理をします。"
+      },
+      {
+        "code": "return",
+        "description": "その回の答えを返します。"
+      }
+    ],
+    "questions": [
+      {
+        "prompt": "read_power(\"8\") の中で return int(text) が成功したら、次に何が起きますか？",
+        "context": "try:\n    return int(text)\nexcept ValueError:\n    return 0",
+        "options": [
+          "8を返す",
+          "例外の処理で0を返す",
+          "8と0を返す"
+        ],
+        "answer": 0,
+        "hint": "return で答えを渡すと、その関数の実行は終わります。"
+      },
+      {
+        "prompt": "見本の関数に「不明」を渡したとき、何を返しますか？",
+        "context": "print(read_power(\"不明\"))",
+        "options": [
+          "文字の不明",
+          "0",
+          "何も返さない"
+        ],
+        "answer": 1,
+        "hint": "数にできなければ、except の下の return が動きます。"
+      }
+    ],
+    "exam": {
+      "prompt": "数字の文字を整数にする関数を作ろう。読めなければ1を返し、文字の「9」と「欠け」の結果を順に表示しよう。",
+      "context": "def read_power(text):\n    try:\n        return int(text)\n    except ValueError:\n        return □",
+      "output": "9\n1\n",
+      "power": null,
+      "required_features": [
+        "int",
+        "try",
+        "except.ValueError",
+        "reuse",
+        "return"
+      ],
+      "hints": [
+        "関数を2回呼び、print(read_power(\"9\")) のように表示します。",
+        "except の下では代わりの1を返します。"
+      ]
+    },
+    "review": {
+      "prompt": "同じ関数を2回使い、文字の10は整数にし、「空欄」は2として表示しよう。",
+      "output": "10\n2\n",
+      "power": null,
+      "required_features": [
+        "int",
+        "try",
+        "except.ValueError",
+        "reuse",
+        "return"
+      ],
+      "hints": [
+        "成功と失敗の結果を順に表示します。"
+      ]
+    }
+  }
+]

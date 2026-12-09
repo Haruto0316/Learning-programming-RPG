@@ -27,6 +27,8 @@ from npc import NPC
 from quest import Quest
 from spell_damage import spell_damage
 from savegame import pack_save
+from save_text import encode_save
+from load_text import load_saved
 from runtime import play
 
 
@@ -63,7 +65,7 @@ def make_quest(title, target):
 if __name__ == "__main__":
     play(title, damage, battle_result, experience, item_count, heal, level_for,
          make_enemy, make_player, make_item, make_spell, make_npc, make_quest,
-         spell_damage=spell_damage, pack_save=pack_save)
+         spell_damage=spell_damage, pack_save=pack_save, encode_save=encode_save, load_saved=load_saved)
 """
 
 
@@ -148,6 +150,7 @@ class Projects:
                 archive.writestr(mission.filename, source)
             archive.writestr("main.py", ENTRY_POINT)
             archive.write(Path(__file__).with_name("runtime.py"), "runtime.py")
+            archive.write(Path(__file__).with_name("kingdom_view.py"), "kingdom_view.py")
             archive.writestr("test_game.py", export_tests())
             archive.writestr("README.md", "# 自作テキストRPG\n\nPython 3.12以上で動きます。\n"
                              "\n展開したフォルダーで `python main.py` を実行します。\n"
@@ -155,9 +158,11 @@ class Projects:
                              "セーブは実行したフォルダーの `save.json` に保存します。\n"
                              "\n`python -m unittest` でテストを実行できます。\n"
                              "\n`python build.py` で配布用のPythonアプリを作れます。"
-                             "起動は `python my-rpg.pyz` です。\n")
+                             "起動は `python my-rpg.pyz` です。\n"
+                             "\nPygame が入っている環境では `python kingdom_view.py` でグラフィック版の見本を開けます。"
+                             "入力、画面の切り替え、描画の順に処理します。矢印で歩き、目印の上で Enter を押します。\n")
             archive.writestr("requirements.txt", "# Python標準ライブラリのみ\n")
-            archive.writestr("LICENSE_NOTICE.md", "# 配布時のライセンス\n\n外部の素材や依存パッケージは含まれません。"
+            archive.writestr("LICENSE_NOTICE.md", "# 配布時のライセンス\n\n外部の素材やPygame本体は含まれません。"
                              "公開する場合は制作者がコードの配布条件を明記してください。\n")
             archive.writestr("build.py", build_script())
         _atomic_write(path, archive_bytes.getvalue())

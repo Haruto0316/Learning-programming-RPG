@@ -8,9 +8,9 @@ from zipfile import ZipFile
 import pygame
 
 from builder.engine import verify
-from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
+from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
 from builder.project import Projects
-from core.game import Scene
+from core.game import CHAPTER_AREAS, Scene
 from learning.lessons import COMPLETED_STEP
 from magic.spells import SPARK
 from persistence.storage import Storage
@@ -71,11 +71,12 @@ QUEST = ("class Quest:\n"
 SPELL_DAMAGE = "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n"
 PACK_SAVE = ('def pack_save(hero, enemy, herbs, mp, hints):\n'
              '    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}\n')
+ENCODE_SAVE, LOAD_SAVED, WORLD_MOTION, WORLD_SCENE, ENDING = FALLBACKS[-5:]
 
 
 def test_builder_validates_full_tree_and_integration():
     sources = (TITLE, DAMAGE, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC, QUEST, SPELL_DAMAGE,
-               PACK_SAVE)
+               PACK_SAVE, ENCODE_SAVE, LOAD_SAVED, WORLD_MOTION, WORLD_SCENE, ENDING)
     reports = verify(tuple(enumerate(sources)), preview=True)
     assert len(reports) == len(MISSIONS) + 1 and all(report.passed for report in reports)
     assert "星の塔" in reports[-1].output and "経験値 +5" in reports[-1].output
@@ -160,13 +161,14 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == 12 and not app.active_editor.active
         app.builder.select(SPELL_DAMAGE_INDEX, 7)
         assert app.builder.index == SPELL_DAMAGE_INDEX and not app.active_editor.active
-        app.builder.select(len(MISSIONS) - 1, 8)
+        app.builder.select(len(MISSIONS) - 1, 7)
         assert app.builder.index == len(MISSIONS) - 1 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
         app.key(pygame.K_ESCAPE)
         for topic in app.game.learning.topics.values():
             topic.step = COMPLETED_STEP
+        app.game.adventure.defeated.update(CHAPTER_AREAS)
         app.key(pygame.K_RETURN)
         assert app.active_editor.active
 
@@ -176,7 +178,7 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
             editor.insert(source)
 
         sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC,
-                   QUEST, SPELL_DAMAGE, PACK_SAVE)
+                   QUEST, SPELL_DAMAGE, PACK_SAVE, ENCODE_SAVE, LOAD_SAVED, WORLD_MOTION, WORLD_SCENE, ENDING)
         for index, source in enumerate(sources):
             app.frame(0)
             target = next(target for target in app.view.click_targets if target.index == index)
@@ -193,6 +195,10 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
                 assert not app.confirmation and app.active_editor.active
             app.editor_key(pygame.K_F5, 0)
             assert app.builder.project.modules[index].accepted == source
+        assert app.confirmation == "restoration_ending"
+        app.frame(0)
+        app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_RETURN))
+        assert not app.confirmation
         app.builder.select(2, app.game.learning.level)
         edit('def battle_result(hero_hp, enemy_hp):\n    print("ここまで動きました")\n    return missing')
         app.editor_key(pygame.K_F5, 0)
@@ -227,7 +233,13 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert archive.read("quest.py").decode("utf-8") == QUEST
         assert archive.read("spell_damage.py").decode("utf-8") == SPELL_DAMAGE
         assert archive.read("savegame.py").decode("utf-8") == PACK_SAVE
+        assert archive.read("save_text.py").decode("utf-8") == ENCODE_SAVE
+        assert archive.read("load_text.py").decode("utf-8") == LOAD_SAVED
+        assert archive.read("world_motion.py").decode("utf-8") == WORLD_MOTION
+        assert archive.read("world_scene.py").decode("utf-8") == WORLD_SCENE
+        assert archive.read("kingdom_story.py").decode("utf-8") == ENDING
         archive.extractall(extracted)
+    subprocess.run([sys.executable, "kingdom_view.py", "--smoke-test"], cwd=extracted, capture_output=True, timeout=15, check=True)
     run = subprocess.run([sys.executable, "-X", "utf8", "main.py"], cwd=extracted,
                          input="2\n3\n4\n4\n1\n", text=True, encoding="utf-8", capture_output=True, timeout=15, check=True)
     assert "星の塔" in run.stdout and "経験値 +5" in run.stdout and "冒険クリア" in run.stdout

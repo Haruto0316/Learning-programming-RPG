@@ -260,7 +260,7 @@ def enter_training(app, lesson_id, step=0):
         game.worlds[game.home.id] = game.home
         game.new_game()
     else:
-        game.prepare_developer_stage("memory-vault" if lesson_id == "records" else "frost")
+        game.prepare_developer_stage("memory-vault" if lesson_id == "combinations" else "frost")
         game.learning.topics[lesson_id].step = 0
     game.learning.topics[lesson_id].step = step
     x, y = game.study_position if lesson_id == "intro" else game.training_guardian.position
@@ -271,7 +271,7 @@ def enter_training(app, lesson_id, step=0):
 
 def test_chapter_eight_hint_fits_above_the_active_editor(editing_app, monkeypatch):
     app = editing_app
-    enter_training(app, "records", EXAM_STEP)
+    enter_training(app, "combinations", EXAM_STEP)
     assert editor_bounds(app) == EXAM_CODE_AREA
     examples = []
     question_context = app.view.question_context
@@ -286,7 +286,7 @@ def test_chapter_eight_hint_fits_above_the_active_editor(editing_app, monkeypatc
 
     [(source, top, height, row_height)] = examples
     assert len(source.splitlines()) == 5
-    assert "record.read()" in source
+    assert "spell_math.double(" in source
     assert 7 + len(source.splitlines()) * row_height < height
     assert top + height < editor_bounds(app).top
     assert editor_bounds(app).bottom == EXAM_CODE_AREA.bottom

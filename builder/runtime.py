@@ -19,8 +19,8 @@ SAVE_FIELDS = ("hero", "enemy", "herbs", "mp", "hints")
 SAVE_LIMIT = 1024
 
 
-def decode_save(text, maximum_hp, initial_enemy, initial_herbs):
-    data = json.loads(text)
+def decode_save(text, maximum_hp, initial_enemy, initial_herbs, *, decode=json.loads):
+    data = decode(text)
     if type(data) is not dict or data.keys() != set(SAVE_FIELDS):
         raise ValueError("セーブデータの形式が違います。")
     values = tuple(data[name] for name in SAVE_FIELDS)
@@ -30,24 +30,27 @@ def decode_save(text, maximum_hp, initial_enemy, initial_herbs):
     return values
 
 
-def write_save(path, data):
+def write_save(path, data, *, encode=json.dumps):
+    text = encode(data)
+    if len(text.encode("utf-8")) > SAVE_LIMIT:
+        raise ValueError("セーブデータが大きすぎます。")
     temporary = None
     try:
         with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
             temporary = Path(stream.name)
-            json.dump(data, stream, ensure_ascii=False)
+            stream.write(text)
         temporary.replace(path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
 
-def read_save(path, maximum_hp, initial_enemy, initial_herbs):
+def read_save(path, maximum_hp, initial_enemy, initial_herbs, *, decode=json.loads):
     with path.open("rb") as stream:
         data = stream.read(SAVE_LIMIT + 1)
     if len(data) > SAVE_LIMIT:
         raise ValueError("セーブデータが大きすぎます。")
-    return decode_save(data.decode("utf-8"), maximum_hp, initial_enemy, initial_herbs)
+    return decode_save(data.decode("utf-8"), maximum_hp, initial_enemy, initial_herbs, decode=decode)
 
 
 def advance(hero, enemy, guarding, damage, battle_result, *, attack=HERO_ATTACK, enemy_damage=None):
@@ -93,7 +96,8 @@ def victory_lines(experience, level_for, enemy_name, quest):
 
 
 def play(title, damage, battle_result, experience, item_count, heal, level_for,
-         make_enemy, make_player, make_item, make_spell, make_npc, make_quest, *, spell_damage, pack_save):
+         make_enemy, make_player, make_item, make_spell, make_npc, make_quest, *, spell_damage, pack_save,
+         encode_save=json.dumps, load_saved=json.loads):
     print(title())
     quest = make_quest(*FOREST_QUEST)
     for line in quest_intro(make_npc(*GUIDE), quest):
@@ -124,15 +128,15 @@ def play(title, damage, battle_result, experience, item_count, heal, level_for,
             return
         if command == "5":
             try:
-                write_save(save_path, pack_save(hero, enemy, herbs, mp, hints))
-            except OSError:
+                write_save(save_path, pack_save(hero, enemy, herbs, mp, hints), encode=encode_save)
+            except (OSError, ValueError):
                 print("セーブできませんでした。")
             else:
                 print("セーブしました。")
             continue
         if command == "6":
             try:
-                hero, enemy, herbs, mp, hints = read_save(save_path, maximum_hp, initial_enemy, initial_herbs)
+                hero, enemy, herbs, mp, hints = read_save(save_path, maximum_hp, initial_enemy, initial_herbs, decode=load_saved)
             except FileNotFoundError:
                 print("セーブデータがありません。")
             except (OSError, ValueError, RecursionError):

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 LEARNING_STEPS = (("序章", "はじめての火花"), ("第1章", "威力を変える"), ("第2章", "相手に合わせて選ぶ"),
                   ("第3章", "繰り返す魔法"), ("第4章", "魔法の管理"), ("第5章", "魔法の創造"),
-                  ("第6章", "生命の創造"), ("第7章", "魔法の統合"), ("第8章", "世界の記録"))
+                  ("第6章", "生命の創造"), ("第7章", "魔法の統合"), ("第8章", "魔法を組み合わせる"))
 COMBAT_INDEX = 1
 SPELL_DAMAGE_INDEX = 13
 
@@ -20,7 +20,7 @@ class Mission:
     starter: str
     hints: tuple[str, ...]
     writing: str
-    cases: tuple[tuple[tuple[int | str, ...], int | str | tuple[int | str, ...] | dict[str, int]], ...] = ()
+    cases: tuple[tuple[tuple[int | str | dict[str, int], ...], int | str | tuple[int | str, ...] | dict[str, int]], ...] = ()
     fields: tuple[str, ...] = ()
 
     @property
@@ -170,7 +170,7 @@ MISSIONS = (
              "return の後ろに damage(hp, power) を書くと、その答えを返せます。"),
             "from / import / damage() / return",
             (((12, 8), 4), ((5, 20), 0), ((6, -2), 6), ((-1, 0), 0), ((7, 0), 7))),
-    Mission("savegame.py", "冒険の状態を記録する", "pack_save", ("hero", "enemy", "herbs", "mp", "hints"), 9,
+    Mission("savegame.py", "冒険の状態を記録する", "pack_save", ("hero", "enemy", "herbs", "mp", "hints"), 8,
             ("自分と敵のHP、薬草、MP、案内設定を",
              "それぞれ同じ名前の鍵に入れて、",
              "保存用の辞書を返しましょう。"),
@@ -181,6 +181,50 @@ MISSIONS = (
             (((16, 4, 1, 2, 1), {"hero": 16, "enemy": 4, "herbs": 1, "mp": 2, "hints": 1}),
              ((20, 12, 2, 5, 0), {"hero": 20, "enemy": 12, "herbs": 2, "mp": 5, "hints": 0}),
              ((1, 1, 0, 0, 0), {"hero": 1, "enemy": 1, "herbs": 0, "mp": 0, "hints": 0}))),
+    Mission("save_text.py", "記録用の文字を作る", "encode_save", ("data",), 8,
+            ("data に入った辞書を JSON の文字にし、", "その文字を返しましょう。ゲームが", "返った文字をセーブ用のファイルに書きます。"),
+            "import json\n\ndef encode_save(data):\n    return \n",
+            ('json.dumps({"hp": 6}) は、辞書を \'{"hp": 6}\' のような文字に変えます。',
+             "json.dumps(data) の答えを return しましょう。"),
+            "import / json.dumps(data) / return",
+            ((({"hp": 18, "mp": 7},), {"hp": 18, "mp": 7}), (({"herbs": 0},), {"herbs": 0}), (({},), {}))),
+    Mission("load_text.py", "記録を読み戻す", "load_saved", ("text",), 8,
+            ("ゲームがセーブから読んだ text を、", "JSONの文字から辞書に戻しましょう。", "文字が壊れていたら空の辞書を返します。"),
+            "import json\n\ndef load_saved(text):\n    try:\n        return \n    except ValueError:\n        return \n",
+            ('json.loads(\'{"hp": 6}\') の答えは、hp に6が入った辞書です。',
+             "try の下で json.loads(text) の答えを返します。文字が壊れていると ValueError になり、except の下が動きます。",
+             "空の辞書は {} と書きます。"),
+            "import / json.loads(text) / try / except ValueError / return",
+            ((('{"hero": 18,"mp": 2}',), {"hero": 18, "mp": 2}), (('{"herbs": 0}',), {"herbs": 0}), (("破損",), {}))),
+    Mission("world_motion.py", "王都を歩けるようにする", "next_position", ("x", "y", "dx", "dy"), 8,
+            ("今の座標 x・y に移動分 dx・dy を足す。", "移動先が横0〜9、縦0〜5の外にあるか、",
+             "壁 (4, 2) なら動かず、座標を辞書で返す。"),
+            "def next_position(x, y, dx, dy):\n    \n    return \n",
+            ("まず移動先を2つの変数に入れます。右は x が1増え、上は y が1減ります。",
+             "範囲外か、横4かつ縦2に当てはまるときは、元の x と y を返します。",
+             '戻す辞書は {"x": x, "y": y} の形です。'),
+            "if / and / or / return / {鍵: 値}",
+            (((1, 1, 1, 0), {"x": 2, "y": 1}), ((1, 1, 0, 1), {"x": 1, "y": 2}), ((9, 2, 1, 0), {"x": 9, "y": 2}),
+             ((0, 1, -1, 0), {"x": 0, "y": 1}), ((2, 0, 0, -1), {"x": 2, "y": 0}), ((2, 5, 0, 1), {"x": 2, "y": 5}),
+             ((3, 2, 1, 0), {"x": 3, "y": 2}))),
+    Mission("world_scene.py", "入力で画面を切り替える", "next_scene", ("scene", "action"), 8,
+            ("title で enter を押すと field へ。",
+             "field で talk／battle が届いたらその画面へ。",
+             "talk／battle で back が届けば field へ。",
+             "それ以外では元の scene を返します。"),
+            "def next_scene(scene, action):\n    \n    return \n",
+            ('if scene == "title" and action == "enter": で、画面と操作を両方調べます。',
+             "移動先の画面名を return します。どれにも当てはまらなければ scene を返しましょう。"),
+            "if / and / or / return",
+            ((("title", "enter"), "field"), (("field", "talk"), "talk"), (("field", "battle"), "battle"),
+             (("talk", "back"), "field"), (("battle", "back"), "field"), (("field", "back"), "field"),
+             (("talk", "talk"), "talk"), (("title", "battle"), "title"))),
+    Mission("kingdom_story.py", "復旧後の一言を書く", "restoration_message", (), 9,
+            ("魔王襲来前の暮らしが戻ったとき、", "王都の広場に出す一文を自分で書こう。", "1文字以上、28文字以内にします。"),
+            "def restoration_message():\n    return \n",
+            ("たとえば、復旧したと分かる場所や、人々の暮らしの変化を一つ選びます。",
+             "return の後に、書いた一文を引用符で囲みます。"),
+            'def / return / "文字"'),
 )
 
 FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
@@ -199,4 +243,16 @@ FALLBACKS = ('def title():\n    return "名前のない冒険"\n',
              "class Quest:\n    def __init__(self, title, target):\n        self.title = title\n        self.target = target\n",
              "from combat import damage\n\ndef spell_damage(hp, power):\n    return damage(hp, power)\n",
              'def pack_save(hero, enemy, herbs, mp, hints):\n'
-             '    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}\n')
+             '    return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}\n',
+             "import json\n\ndef encode_save(data):\n    return json.dumps(data)\n",
+             "import json\n\ndef load_saved(text):\n    try:\n        return json.loads(text)\n    except ValueError:\n        return {}\n",
+             'def next_position(x, y, dx, dy):\n'
+             '    nx = x + dx\n    ny = y + dy\n'
+             '    if nx < 0 or nx > 9 or ny < 0 or ny > 5 or (nx == 4 and ny == 2):\n'
+             '        return {"x": x, "y": y}\n    return {"x": nx, "y": ny}\n',
+             'def next_scene(scene, action):\n'
+             '    if scene == "title" and action == "enter":\n        return "field"\n'
+             '    if scene == "field" and (action == "talk" or action == "battle"):\n        return action\n'
+             '    if (scene == "talk" or scene == "battle") and action == "back":\n        return "field"\n'
+             '    return scene\n',
+             'def restoration_message():\n    return "レイナ王国に灯りと暮らしが戻りました。"\n')

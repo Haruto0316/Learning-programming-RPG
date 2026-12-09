@@ -32,6 +32,8 @@ class ProjectEvaluator(Evaluator):
         self.mission = mission
         members = tree.body
         self.project_calls = dict(FUNCTIONS)
+        self.json_member = {"encode_save": "dumps", "load_saved": "loads"}.get(mission.function)
+        json_nodes: set[ast.AST] = set()
         import_nodes: set[ast.AST] = set()
         if damage is not None:
             match members:
@@ -42,6 +44,22 @@ class ProjectEvaluator(Evaluator):
                 case _:
                     fail("読み込みの書き方", members[0] if members else tree,
                          "最初に combat.py の damage() を読み込みます。", "1行目に from combat import damage と書きます。")
+        if self.json_member is not None:
+            match members:
+                case [ast.Import(names=[ast.alias(name="json", asname=None)]) as imported, *rest]:
+                    members = rest
+                    import_nodes.update((imported, *imported.names))
+                case _:
+                    fail("読み込みの書き方", tree, "最初に json を読み込みます。", "1行目に import json と書きます。")
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+                        and node.func.attr == self.json_member and not node.keywords):
+                    json_nodes.update((node, node.func))
+                if isinstance(node, ast.Try) and self.json_member == "loads" and not node.orelse and not node.finalbody:
+                    match node.handlers:
+                        case [ast.ExceptHandler(type=ast.Name(id="ValueError"), name=None) as handler]:
+                            json_nodes.update((node, handler))
         allowed_calls = {*self.project_calls, "print"}
         function_name, params = mission.function, mission.parameters
         if mission.fields:
@@ -70,7 +88,7 @@ class ProjectEvaluator(Evaluator):
                 case _:
                     self.unsupported(loop)
         for node in ast.walk(tree):
-            if node in import_nodes:
+            if node in import_nodes or node in json_nodes:
                 continue
             if isinstance(node, ast.Attribute) and mission.fields:
                 if not isinstance(node.value, ast.Name) or node.value.id != "self" or node.attr not in mission.fields:
@@ -90,7 +108,7 @@ class ProjectEvaluator(Evaluator):
                 if len(node.targets) != 1 or not isinstance(node.targets[0], targets):
                     self.unsupported(node)
             if isinstance(node, ast.Name) and (node.id.startswith("_") or
-                    isinstance(node.ctx, ast.Store) and (node.id in allowed_calls or node.id == "range")):
+                    isinstance(node.ctx, ast.Store) and (node.id in allowed_calls or node.id in ("range", "json"))):
                 self.unsupported(node)
             if isinstance(node, (ast.Dict, ast.Subscript, ast.In, ast.NotIn)):
                 self.require(5, node)
@@ -107,10 +125,11 @@ class ProjectEvaluator(Evaluator):
         if mission.fields:
             self.define_class(tree.body[0])
 
-    def invoke(self, *inputs: int | str) -> Value:
+    def invoke(self, *inputs: Value) -> Value:
         self.iterations = 0
         self.output = ""
         self.features.discard("damage")
+        self.features.discard(f"json.{self.json_member}")
         if self.mission.fields:
             instance = self.construct(self.classes[self.mission.function], list(inputs), self.function)
             for field in self.mission.fields:
@@ -123,6 +142,8 @@ class ProjectEvaluator(Evaluator):
             fail("答えがありません", self.function, "return の後ろに答えを書きます。", "if の条件に合わないときも、答えが出るか確認しましょう。")
         if "damage" in self.project_calls and "damage" not in self.features:
             fail("関数が呼ばれていません", self.function, "読み込んだ damage() を使いましょう。", "damage(hp, power) でHPと威力を渡します。")
+        if self.json_member is not None and f"json.{self.json_member}" not in self.features:
+            fail("関数が呼ばれていません", self.function, f"json.{self.json_member}() を使いましょう。", self.mission.hints[0])
         return value
 
     def return_value(self, statements: list[ast.stmt]) -> tuple[bool, Value]:
@@ -143,12 +164,23 @@ class ProjectEvaluator(Evaluator):
                     found, value = self.return_value(statement.body)
                     if found:
                         return True, value
+            elif isinstance(statement, ast.Try):
+                try:
+                    found, value = self.return_value(statement.body)
+                except Rejected as error:
+                    if error.diagnostic.kind != "ValueError":
+                        raise
+                    found, value = self.return_value(statement.handlers[0].body)
+                if found:
+                    return True, value
             else:
                 super().statements([statement])
         return False, None
 
     def value(self, node: ast.expr) -> Value:
-        if isinstance(node, ast.Call) and node.func.id in self.project_calls:
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            return self.call_record_module("json", node.func.attr, node.args, node)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in self.project_calls:
             self.tick(node)
             name = node.func.id
             hint = "例  damage(hp, power)" if name == "damage" else "例  max(0, amount)"
@@ -196,9 +228,20 @@ def _verify(index: int, source: bytes, level: int) -> Report:
                 return Report("タイトルを確認してください。", evaluator.output, Diagnostic(
                     "テスト不合格", None, "タイトルは1〜24文字の文字列にします。", "半角の引用符でゲーム名を囲みます。"))
             return Report("タイトルの表示に合格しました。", evaluator.output + name)
+        if mission.function == "restoration_message":
+            message = evaluator.invoke()
+            if type(message) is not str or not message.strip() or len(message) > 28 or not message.isprintable():
+                return Report("復旧後の文を確認してください。", evaluator.output, Diagnostic(
+                    "テスト不合格", None, "表示する一文は1〜28文字にします。", "半角の引用符で、書いた一文を囲みます。"))
+            return Report("復旧後の一文のテストに合格しました。", evaluator.output + message)
         for inputs, expected in mission.cases:
             actual = evaluator.invoke(*inputs)
             printed = printed or evaluator.output
+            if mission.function == "encode_save" and type(actual) is str:
+                try:
+                    actual = json.loads(actual)
+                except ValueError:
+                    pass
             fields_match = not mission.fields or all(type(value) is type(wanted) for value, wanted in zip(actual, expected))
             if isinstance(actual, dict) and isinstance(expected, dict):
                 fields_match = actual.keys() == expected.keys() and all(type(actual[key]) is type(value) for key, value in expected.items())
@@ -224,8 +267,13 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
         evaluators[index] = ProjectEvaluator(ast.parse(source.decode("utf-8")), MISSIONS[index], level, damage=damage)
     (title, damage, outcome, experience, item_count, heal, level_for,
      make_enemy, make_player, make_item, make_spell, make_npc, make_quest,
-     spell_damage, pack_save) = (evaluators[index].invoke for index in range(len(MISSIONS)))
+     spell_damage, pack_save, encode_save, load_saved, next_position, next_scene, restoration_message
+     ) = (evaluators[index].invoke for index in range(len(MISSIONS)))
     try:
+        if (next_position(3, 2, 1, 0) != {"x": 3, "y": 2}
+                or next_scene(next_scene("title", "enter"), "talk") != "talk"):
+            return Report("王都の画面を確認してください。", error=Diagnostic(
+                "統合テスト不合格", None, "壁か画面の切り替えが想定どおりに動きません。", "座標と画面名を確認しましょう。"))
         hero_name, hero, attack = make_player(HERO_NAME, HERO_HP, HERO_ATTACK)
         maximum_hp = hero
         enemy_name, enemy = make_enemy(ENEMY_NAME, ENEMY_HP)
@@ -245,15 +293,15 @@ def _preview(sources: tuple[tuple[int, bytes, int], ...]) -> Report:
             hero, enemy, _, mp = cast_result
             lines.append(f"{spell[0]}  {enemy_name} HP {enemy} ／ 残りMP {mp}")
             snapshot = (hero, enemy, recovery[1], mp, 0)
-            restored = decode_save(json.dumps(pack_save(*snapshot)), maximum_hp, initial_enemy, herbs)
+            restored = decode_save(encode_save(pack_save(*snapshot)), maximum_hp, initial_enemy, herbs, decode=load_saved)
             if restored != snapshot:
                 return Report("セーブデータの統合テストに不合格でした。", error=Diagnostic(
-                    "統合テスト不合格", None, "保存前と読み込み後の値が違います。", "savegame.py の鍵と値を確認しましょう。"))
+                    "統合テスト不合格", None, "保存前と読み込み後の値が違います。", "辞書を文字にする処理と、読み戻す処理を確認しましょう。"))
             lines.append(f"セーブ・ロード  HP {restored[0]} ／ MP {restored[3]}")
             hero, enemy, state = advance(hero, enemy, False, damage, outcome, attack=attack)
             lines.append(f"攻撃  自分 {hero} ／ {enemy_name} {enemy}")
             if (hero, enemy, state) == (16, 0, "victory"):
-                lines.extend(victory_lines(experience, level_for, enemy_name, quest))
+                lines.extend((*victory_lines(experience, level_for, enemy_name, quest), restoration_message()))
                 return Report("タイトルから勝利までの動作を確認しました。", "\n".join(lines))
     except (Rejected, ValueError):
         pass

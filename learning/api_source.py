@@ -42,6 +42,9 @@ ANALYZE = ApiSource("print(enemy)", "interpreter/evaluator.py", ("analyze_enemy"
 ENEMY_ELEMENT = ApiSource("enemy.element", "interpreter/evaluator.py", ("read_enemy_element",),
                           "敵を分析済みか確かめ、相手の属性を文字列で返します。"
                           "たとえば水の敵なら water を返すので、if で比べられます。")
+KINGDOM_VIEW = ApiSource("Pygame の見本", "builder/kingdom_view.py", ("run", "tile_at", "draw"),
+                         "run() は入力を読み、座標や画面を変え、最後に描きます。tile_at() はマスの場所をピクセルに変えます。"
+                         "draw() が灯りに使う数は時間で変わるので、点滅のように見えます。")
 
 API_SOURCES = {
     "record.write() / read()": RECORD,
@@ -55,4 +58,5 @@ API_SOURCES = {
     "fire": CAST,
     "water": CAST,
     "wind": CAST,
+    "Pygameで画面を動かす": KINGDOM_VIEW,
 }
