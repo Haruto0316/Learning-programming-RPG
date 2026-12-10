@@ -736,12 +736,12 @@ class Evaluator:
                         return self.invoke_function(self.functions[name], arguments, node)
                     self.unsupported(node)
                 self.require(1 if name in ("print", "cast") else 2, node)
-                if name == "cast" and len(args) == 2:
+                if name == "cast" and len(args) in (2, 3):
                     element = self.value(args[0])
                     reads = self.variable_reads
                     power = self.value(args[1])
                     used_variable = self.variable_reads > reads
-                    self.call(node, name, [element, power])
+                    self.call(node, name, [element, power, *(self.value(arg) for arg in args[2:])])
                     self.variable_power = used_variable
                     return None
                 return self.call(node, name, [self.value(arg) for arg in args])
@@ -782,9 +782,15 @@ class Evaluator:
             self.output += line
             return None
         if name == "cast":
-            if len(args) != 2 or not isinstance(args[0], str) or args[0].casefold() not in ELEMENTS:
+            if len(args) not in (2, 3) or not isinstance(args[0], str) or args[0].casefold() not in ELEMENTS:
                 fail("ValueError", node, "魔法の属性は火（fire）、水（water）、風（wind）です。", 'cast("fire", power) の形で書きます。')
             element = args[0].casefold()
+            target = None
+            if len(args) == 3:
+                self.require(5, node)
+                if type(args[2]) is not int or args[2] not in (1, 2):
+                    fail("ValueError", node, "攻撃先は1か2の整数で指定します。", '例は cast("fire", 10, 2) です。')
+                target = args[2]
             if element not in self.elements:
                 fail("未解放の属性", node, element_unlock_hint(element), "クエストの画面で章の目的を確認できます。")
             looping = self.loop_depth or self.enclosing_loop
@@ -792,7 +798,7 @@ class Evaluator:
                 fail("発動回数の上限", node, "繰り返しで発動できる魔法は3回までです。" if self.loop_depth else
                      "繰り返しの外では発動できる魔法は1回です。", "cast() の回数を減らしてください。")
             try:
-                self.spells.append(elemental_spell(element, args[1]))
+                self.spells.append(elemental_spell(element, args[1], target))
             except ValueError as error:
                 fail("ValueError", node, str(error), "威力を入れた変数、または 1〜30 の整数を使えます。")
             return None

@@ -21,10 +21,15 @@ COLORS = {
 
 
 def active_effect(effects: tuple[str, ...], elapsed_ms: int) -> tuple[str, float] | None:
-    for kind in effects:
+    phase = active_phase(effects, elapsed_ms)
+    return (phase[1], phase[2]) if phase else None
+
+
+def active_phase(effects: tuple[str, ...], elapsed_ms: int) -> tuple[int, str, float] | None:
+    for index, kind in enumerate(effects):
         duration = PHASE_MS[kind]
         if elapsed_ms < duration:
-            return kind, elapsed_ms / duration
+            return index, kind, elapsed_ms / duration
         elapsed_ms -= duration
     return None
 

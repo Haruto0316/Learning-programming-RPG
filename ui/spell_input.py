@@ -212,6 +212,8 @@ class SpellInput:
         outcome = self.estimated(game)
         spells = self.castable_spells(game, outcome) if outcome is not None else ()
         if spells:
+            if game.battle and (target_error := game.battle.target_error(spells)):
+                return f"消費MP 0  ／  {target_error}"
             cost = self.cast_cost(game, outcome, spells)
             warning = "  MP不足" if cost > game.player.mp else ""
             power = sum(game.spell_power(spell, outcome.function_count) for spell in spells)
@@ -276,6 +278,9 @@ class SpellInput:
                 return
             battle = game.battle
             analysis_cost = outcome.analysis_cost
+            if battle and (target_error := battle.target_error(outcome.spells)):
+                self.message = target_error
+                return
             cost = self.cast_cost(game, outcome, self.castable_spells(game, outcome))
             if cost > game.player.mp:
                 self.message = f"MP不足です。必要なMPは {cost} です。"
@@ -296,6 +301,8 @@ class SpellInput:
                         self.message = "この問題で練習する書き方がまだ使われていません。左の例を確認しましょう。"
                     elif battle.trial.spell_power is None and outcome.spells:
                         self.message = "この問題では表示だけを行います。cast() の行を外しましょう。"
+                    elif battle.trial.spell_targets:
+                        self.message = "敵1に火、敵2に水を威力10で使いましょう。cast() の3つ目は敵の番号です。"
                     elif battle.trial.output is not None or battle.trial.show_enemy_element:
                         if not battle.trial.output_matches(outcome.output, battle.element):
                             self.message = "右の出力結果を、画面上の問題に書かれた文字・数・行数と見比べましょう。"
@@ -331,7 +338,7 @@ class SpellInput:
             else:
                 if outcome.analyzes_enemy:
                     game.act(Action.ANALYZE, analysis_cost=analysis_cost)
-                self.message = f"MP不足です。必要なMPは {cost} です。"
+                self.message = battle.target_error(outcome.spells) or f"MP不足です。必要なMPは {cost} です。"
             if opened_shield:
                 self.message = "正解！ 盾が外れました。\n" + self.message
 

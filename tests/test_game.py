@@ -88,6 +88,31 @@ def test_victory_skips_counterattack_and_disables_reencounter(game: Game) -> Non
     assert game.scene == Scene.FIELD
 
 
+def test_group_spells_resolve_each_enemy_and_wait_for_both_to_be_defeated(game: Game) -> None:
+    enter_battle(game)
+    battle = game.battle
+    gold = game.adventure.gold
+    assert not game.act(replace(SPARK, target=2))
+    assert game.player.mp == MAX_MP and battle.turn == 1
+
+    battle.enemy_hp = 14
+    battle.companion = replace(battle.enemy, hp=12, hit=3, element="wind", reward=5)
+    battle.companion_hp = 12
+    assert game.act((replace(SPARK, target=1), replace(fire(4), target=2)))
+    assert (battle.enemy_hp, battle.companion_hp, battle.last_spell_damage) == (0, 6, 20)
+    assert battle.effects == ("fire", "defeat", "fire", "counter")
+    assert battle.effect_targets == (1, 1, 2, 2)
+    assert game.player.hp == MAX_HP - 3
+    assert game.scene == Scene.BATTLE and game.adventure.gold == gold
+
+    mp = game.player.mp
+    assert not game.act(replace(SPARK, target=1))
+    assert game.player.mp == mp and battle.turn == 2
+    assert game.act(SPARK)
+    assert game.scene == Scene.RESULT and game.result_won
+    assert battle.last_spell_damage == 6 and game.adventure.gold == gold + 15
+
+
 def test_staff_uses_at_most_three_attacks_and_new_battle_restores_uses(game: Game) -> None:
     enter_battle(game)
     battle = game.battle

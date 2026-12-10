@@ -85,7 +85,7 @@ FINALS = {
     "archive": 'power = int("9") * 2\nprint(power)\ncast("fire", power)',
     "frost": 'if 3 < 5 and 5 < 7:\n    cast("fire", 16)',
     "loop-grove": 'for i in range(1, 5):\n    if i == 2:\n        continue\n    cast("fire", 12)',
-    "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10)',
+    "spell-vault": 'spells = ["fire", "water"]\nfor i in range(2):\n    cast(spells[i], 10, i + 1)',
     "wind-tower": 'def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))',
     "familiar-garden": 'class Fox:\n    def strike(self):\n        return 22\ncast("wind", Fox().strike())',
     "echo-library": 'import math\nimport spell_math\ncast("water", math.isqrt(81) + spell_math.double(4))',
@@ -731,7 +731,9 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     app.editor.start()
     app.editor.insert(FINALS["spell-vault"])
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 25 and game.battle.effects[:2] == ("fire", "water")
+    assert (game.battle.enemy_hp, game.battle.companion_hp) == (31, 5)
+    assert game.battle.effects[:2] == ("fire", "water")
+    assert game.battle.effect_targets[:2] == (1, 2)
     clear(app, 'cast("fire", 24)', 2)
     assert not game.finished and "第5章" in game.chapter
     walk_to(app, (22, 6))

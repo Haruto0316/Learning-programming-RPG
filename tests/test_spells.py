@@ -115,6 +115,15 @@ def test_for_uses_a_player_chosen_name_for_each_value():
     assert tuple(spell.element for spell in result.spells) == ("fire", "water")
 
 
+def test_explicit_spell_targets_are_unlocked_and_preserved_by_the_worker():
+    source = 'for 敵番号 in [2, 1]:\n    cast("fire", 10, 敵番号)'
+    result = execute(source, 5)
+    assert result.error is None and tuple(spell.target for spell in result.spells) == (2, 1)
+    assert evaluate('cast("fire", 10, 1)', 4).error.kind == "未習得"
+    for invalid in ('"2"', "True", "3"):
+        assert evaluate(f'cast("fire", 10, {invalid})', 5).error.kind == "ValueError"
+
+
 def test_function_reused_in_a_loop_can_cast_multiple_times():
     result = evaluate('def strike(n):\n    cast("fire", n)\nfor i in range(3):\n    strike(10)', 6)
     assert result.spells == (fire(10),) * 3 and "reuse" in result.features

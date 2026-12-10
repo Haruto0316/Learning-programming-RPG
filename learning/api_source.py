@@ -35,7 +35,7 @@ SPELL_MATH = ApiSource("spell_math", "interpreter/game_api.py", ("boost", "doubl
                        "import すると、spell_math の後ろに点を付けてこの関数を呼べます。")
 CAST = ApiSource("cast()", "magic/spells.py", ("elemental_spell",),
                  "cast() はこの処理で属性と威力を確かめ、戦闘に渡す魔法を作ります。"
-                 "Spell に威力、基本の消費MP、属性を入れて返します。")
+                 "Spell に威力、基本の消費MP、属性、攻撃先の番号を入れて返します。")
 ANALYZE = ApiSource("print(enemy)", "interpreter/evaluator.py", ("analyze_enemy",),
                     "この書き方を見つけると、ゲームは敵を分析する印を付けます。"
                     "戦闘画面には、印を受け取ってから敵の情報が表示されます。")
@@ -51,6 +51,7 @@ API_SOURCES = {
     "import / as": SPELL_MATH,
     "from ... import": SPELL_MATH,
     "cast()": CAST,
+    "cast() の攻撃先": CAST,
     "print(enemy)": ANALYZE,
     "enemy.element": ENEMY_ELEMENT,
     "型変換で攻撃する": CAST,

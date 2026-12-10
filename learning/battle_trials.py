@@ -49,6 +49,7 @@ class Trial:
     cast_count: int = 1
     spell_elements: tuple[str, ...] = ()
     writing_start: tuple[str, ...] = ()
+    spell_targets: tuple[int, ...] = ()
 
     @property
     def guide(self) -> tuple[str, ...]:
@@ -71,6 +72,7 @@ class Trial:
         if self.spell_power is not None:
             elements = self.spell_elements or ("fire",) * self.cast_count
             return (tuple(spell.element for spell in outcome.spells) == elements
+                    and (not self.spell_targets or tuple(spell.target for spell in outcome.spells) == self.spell_targets)
                     and all(spell.damage == self.spell_power for spell in outcome.spells))
         return not outcome.spells
 
@@ -187,9 +189,9 @@ BOSS_FINALS = {
     "loop-grove": Trial("for", "1から4まで数え、2の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
                         spell_power=12, also=("continue",), cast_count=3,
                         writing_start=("for i in range(□, □):", "    if i == □:", "        continue", '    cast("fire", □)')),
-    "spell-vault": Trial("list", "リストから火と水を順に取り出し、威力10の魔法を1回ずつ使おう。",
-                        spell_power=10, also=("index", "for"), spell_elements=("fire", "water"),
-                        writing_start=('spells = ["□", "□"]', "for i in range(□):", "    cast(spells[i], □)")),
+    "spell-vault": Trial("list", "リストから火、水を順に取り出そう。敵1に火、敵2に水を威力10で1回ずつ使おう。cast() の3つ目に敵の番号を書こう。",
+                        spell_power=10, also=("index", "for"), spell_elements=("fire", "water"), spell_targets=(1, 2),
+                        writing_start=('spells = ["□", "□"]', "for i in range(□):", "    cast(spells[i], □, i + 1)")),
     "wind-tower": Trial("function", "初期値5を足して返す関数を作り、15を渡そう。その答えを火の魔法の威力に使おう。",
                        spell_power=20, also=("argument", "default", "return"),
                        writing_start=("def power(base, bonus=□):", "    return □", 'cast("fire", power(□))')),

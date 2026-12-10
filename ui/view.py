@@ -12,7 +12,7 @@ import pygame
 
 from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
 from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
-from core.game import MAX_HP, MAX_MP, Scene
+from core.game import MAX_HP, MAX_MP, Battle, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from learning.api_source import API_SOURCES
@@ -21,7 +21,7 @@ from learning.lessons import Lesson
 from learning.problem_references import problem_notes
 from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
-from ui.battle_effects import CAST_OUTPUT_MS, active_effect, draw_effect
+from ui.battle_effects import CAST_OUTPUT_MS, active_effect, active_phase, draw_effect
 from ui.battle_lesson import Page
 from ui.lesson_preview import STEPS, preview_source
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
@@ -602,26 +602,37 @@ class View:
     def combat_art(self, app: "App", hero_x: int, enemy_x: int, floor: int, *, small: bool = False) -> None:
         battle = app.game.battle
         assert battle is not None
-        effect = active_effect(battle.effects, battle.effect_ms)
-        kind, progress = effect if effect else ("", 0.0)
+        phase = active_phase(battle.effects, battle.effect_ms)
+        index, kind, progress = phase if phase else (-1, "", 0.0)
         theme = app.game.world.theme
         scale = 0.36 if small else 1.0
         hero = self.small_hero if small else self.hero
         enemy = (self.small_battle_sprites.get(theme, self.small_slime) if small
                  else self.battle_sprites.get(theme, self.slime))
+        enemy_positions = {1: enemy_x, 2: enemy_x + (70 if small else 254)}
+        effect_target = battle.effect_targets[index] if phase and index < len(battle.effect_targets) else battle.active_target
         if kind == "staff":
             hero_x += round(67 * scale * min(progress, 1 - progress) * 2)
         if kind == "counter":
             hero_x -= round(11 * scale * (1 - progress))
         self.surface.blit(hero, hero.get_rect(midbottom=(hero_x, floor)))
-        if effect or battle.enemy_hp > 0:
-            if kind == "defeat":
-                enemy = enemy.copy()
-                enemy.set_alpha(round(255 * (1 - progress)))
-            self.surface.blit(enemy, enemy.get_rect(midbottom=(enemy_x, floor)))
-        if effect:
+        opponents = [(1, enemy)]
+        if battle.companion is not None:
+            opponents.append((2, self.small_slime if small else self.slime))
+        pending_defeats = set()
+        if phase:
+            pending_defeats = {target for effect, target in zip(battle.effects[index:], battle.effect_targets[index:])
+                               if effect == "defeat"}
+        for target, art in opponents:
+            if battle.target_hp(target) <= 0 and target not in pending_defeats and not (phase and target == effect_target):
+                continue
+            if kind == "defeat" and target == effect_target:
+                art = art.copy()
+                art.set_alpha(round(255 * (1 - progress)))
+            self.surface.blit(art, art.get_rect(midbottom=(enemy_positions[target], floor)))
+        if phase:
             source = hero_x + round(35 * scale), floor - hero.get_height() // 2
-            target = enemy_x, floor - enemy.get_height() // 2
+            target = enemy_positions[effect_target], floor - enemy.get_height() // 2
             if kind in ("counter", "block"):
                 target = hero_x, source[1]
             elif kind == "summon":
@@ -630,6 +641,18 @@ class View:
                 target = (source[0] + round(25 * scale), floor - spirit.get_height() // 2 + rise)
                 self.surface.blit(spirit, spirit.get_rect(center=target))
             draw_effect(self.surface, kind, progress, source, target, scale)
+
+    def group_enemy_status(self, battle: Battle, positions: tuple[tuple[int, int], ...]) -> None:
+        for target, (opponent, (x, y)) in enumerate(zip((battle.enemy, battle.companion), positions), 1):
+            assert opponent is not None
+            hp = battle.target_hp(target)
+            name = f"敵{target}  {opponent.name}" if battle.analyzed else f"敵{target}  未分析"
+            self.text(name, x, y, 16, GOLD)
+            if not hp:
+                self.text("撃破済み", x, y + 20, 15, MUTED)
+            elif battle.analyzed:
+                element = ELEMENT_NAMES[battle.target_element(target)]
+                self.element_text(f"HP {hp}/{opponent.hp}   属性 {element}", x, y + 20, 15)
 
     def attack_output_rows(self, output: str, width: int, size: int, limit: int) -> tuple[str, ...]:
         rows = self.wrapped_lines(printable_output(output).removesuffix("\n"), width, size)
@@ -665,7 +688,11 @@ class View:
         enemy_x = 890 if battle.trial else 872
         self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
-        if battle.analyzed:
+        if battle.companion is not None:
+            self.group_enemy_status(battle, ((674, 120 + offset), (928, 120 + offset)))
+            if not battle.analyzed:
+                self.code_text("print(enemy) で2体を調べる", 674, 166 + offset, 17, TEAL)
+        elif battle.analyzed:
             self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
             self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", enemy_x, 224 + offset, 18, MUTED)
@@ -673,9 +700,12 @@ class View:
             self.analysis_prompt(enemy_x, 118 + offset)
         if battle.ward:
             self.text("反撃を1回防げます", enemy_x, 250 + offset, 18, TEAL)
-        hero_center, enemy_center = (478, 792) if battle.trial else (402, 864)
+        hero_center, enemy_center = ((465, 737) if battle.companion is not None else
+                                     (478, 792) if battle.trial else (402, 864))
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
+        if battle.companion is not None:
+            pygame.draw.ellipse(self.surface, "#27494a", (enemy_center + 254 - 96, 372, 193, 35))
         self.combat_art(app, hero_center, enemy_center, 388)
         effect = active_effect(battle.effects, battle.effect_ms)
         if battle.spell_output and (effect or game.scene == Scene.BATTLE and battle.effect_ms < CAST_OUTPUT_MS):
@@ -724,13 +754,20 @@ class View:
         if battle.trial:
             self.bar("HP", game.player.hp, MAX_HP, 133, 148, "#9dc581")
             self.bar("MP", game.player.mp, MAX_MP, 133, 193, "#83bbb6", unlimited=game.debug_infinite_mp)
-            if battle.analyzed:
+            if battle.companion is not None:
+                self.group_enemy_status(battle, ((133, 237), (133, 277)))
+                if not battle.analyzed:
+                    self.code_text("print(enemy) で分析", 243, 258, 14, MUTED)
+                self.code_text('cast("fire", 10, 1)   3つ目は敵の番号', 133, 314, 14, TEAL)
+                self.reference_notes(problem_notes("\n".join(battle.trial.guide)), 334)
+            elif battle.analyzed:
                 self.text(battle.enemy.name, 133, 238, 14)
                 self.text(f"HP  {battle.enemy_hp} / {battle.enemy.hp}", 133, 256, 14, MUTED)
                 self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", 270, 256, 14, MUTED)
             else:
                 self.code_text("print(enemy) で敵を調べる", 133, 245, 14, MUTED)
-            self.reference_notes(problem_notes("\n".join(battle.trial.guide)), 276)
+            if battle.companion is None:
+                self.reference_notes(problem_notes("\n".join(battle.trial.guide)), 276)
         else:
             self.battle_spell_status(app, offset)
         if battle.trial and battle.show_hint:
@@ -749,7 +786,7 @@ class View:
         top = 551 if battle.trial else 447
         self.panel((127, top, 295, 103), "#102b37")
         self.text("戦闘アクション", 216, top + 5, 16, GOLD)
-        self.combat_art(app, 177, 369, top + 95, small=True)
+        self.combat_art(app, 177, 303 if battle.companion else 369, top + 95, small=True)
         if battle.trial:
             return
 
@@ -765,8 +802,11 @@ class View:
             strong = ELEMENT_NAMES[COUNTER[battle.element]]
             weak = ELEMENT_NAMES[ADVANTAGE[battle.element]]
             self.element_text(f"有利  {strong} ×1.5     不利  {weak} ×0.5", 133, 554, 16)
-        self.code_text('cast("fire", 14)', 133, 577, 16, TEAL)
-        self.text("火の魔法の例", 298, 577, 15, MUTED)
+        if battle.companion is not None:
+            self.code_text('cast("fire", 14, 2)  →  敵2へ', 133, 577, 16, TEAL)
+        else:
+            self.code_text('cast("fire", 14)', 133, 577, 16, TEAL)
+            self.text("火の魔法の例", 298, 577, 15, MUTED)
         for index, message in enumerate(battle.messages):
             self.text(message, 133, 603 + index * 19, 15)
 
@@ -777,7 +817,11 @@ class View:
         self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
         self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
-        if battle.analyzed:
+        if battle.companion is not None:
+            self.group_enemy_status(battle, ((133, 250), (133, 291)))
+            if not battle.analyzed:
+                self.code_text("print(enemy) で2体を分析", 133, 332, 16, TEAL)
+        elif battle.analyzed:
             self.text(battle.enemy.name, 133, 251 + offset, 22)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, 133, 286 + offset, "#d5b477")
             self.element_text(f"属性  {ELEMENT_NAMES[battle.element]}", 133, 334 + offset, 17, MUTED)
@@ -1451,6 +1495,10 @@ class View:
         enemy = battle.element if battle.analyzed else None
         if enemy is None:
             self.text("敵の属性は未分析です。print(enemy) で調べられます。", 279, 201, 19, MUTED)
+        elif battle.companion is not None:
+            current = "   ".join(f"敵{target}  {ELEMENT_NAMES[battle.target_element(target)]}"
+                                for target in (1, 2) if battle.target_hp(target) > 0)
+            self.element_text(current, 279, 201, 19)
         else:
             self.element_text(f"現在の敵の属性  {ELEMENT_NAMES[enemy]}", 279, 201, 19)
         for x, label in ((279, "使う魔法"), (531, "有利な相手  ×1.5"), (763, "不利な相手  ×0.5")):
