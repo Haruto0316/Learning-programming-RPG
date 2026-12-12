@@ -362,6 +362,7 @@ def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app
     guardian = game.remaining_guardians[0]
     walk_to(app, guardian.position)
     battle = game.battle
+    assert not battle.is_boss
     original_turn = (battle.turn, game.player.hp, game.player.mp, battle.enemy_hp, battle.trial_index)
 
     texts = []
@@ -677,7 +678,11 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     app.key(pygame.K_RETURN)
     app.selection = 1
     app.key(pygame.K_RETURN)
+    assert app.inventory_page == "equipment"
+    app.key(pygame.K_DOWN)
+    app.key(pygame.K_RETURN)
     assert game.adventure.charm_equipped
+    app.key(pygame.K_ESCAPE)
     app.key(pygame.K_ESCAPE)
     app.selection = app.pause_index(Scene.SKILLS)
     app.key(pygame.K_RETURN)
@@ -705,6 +710,7 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     clear_guardians(app)
     walk_to(app, game.world.encounter)
     assert game.battle.enemy.name == "書庫の石番"
+    assert game.battle.is_boss
     clear(app, 'cast("wind", 30)', 2)
     assert game.result_unlocks == ("water",)
     walk_to(app, (22, 6))
@@ -1117,17 +1123,35 @@ def test_town_residents_merchants_and_equipment_survive_save(app):
     assert game.scene == Scene.FIELD
     app.switch(Scene.PAUSE, app.pause_index(Scene.INVENTORY))
     app.key(pygame.K_RETURN)
-    for index in (2, 3):
-        app.selection = index
-        app.key(pygame.K_RETURN)
+    app.frame(0)
+    equipment = next(entry.rect.center for entry in app.view.click_targets if entry.index == 1)
+    app.click(equipment)
+    assert not app.inventory_page
+    app.click(equipment)
+    assert app.inventory_page == "equipment"
+    assert tuple(option.split()[0] for option in app.options(Scene.INVENTORY)) == ("胴体", "アクセサリー", "武器", "戻る")
+    app.frame(0)
+    click_key(app, pygame.K_KP_ENTER)
+    app.key(pygame.K_UP)
+    app.key(pygame.K_UP)
+    app.key(pygame.K_RETURN)
     assert game.adventure.gear_equipped == {"armor", "staff"}
+    app.key(pygame.K_ESCAPE)
+    assert app.selection == 1 and not app.inventory_page
+    app.key(pygame.K_UP)
+    app.key(pygame.K_RETURN)
+    assert app.inventory_page == "items"
+    game.player.hp -= 3
+    app.key(pygame.K_RETURN)
+    assert game.player.hp == MAX_HP and game.adventure.herbs == 1
+    app.key(pygame.K_ESCAPE)
     app.key(pygame.K_ESCAPE)
     app.key(pygame.K_ESCAPE)
     app.storage.save(game)
     game.new_game()
     app.storage.load(game)
     assert game.world.id == "canal-town"
-    assert game.adventure.gear_equipped == {"armor", "staff"} and game.adventure.herbs == 2
+    assert game.adventure.gear_equipped == {"armor", "staff"} and game.adventure.herbs == 1
 
 
 def test_skill_tree_selection_prerequisites_and_save(app):
@@ -1209,6 +1233,46 @@ def test_skill_branches_change_staff_spells_guard_healing_and_gold(app):
     game.player.mp = MAX_MP
     assert game.act(fire(14))
     assert game.adventure.gold == 19 and game.result_won
+
+
+def test_all_quest_points_can_buy_skills_and_ranks(app):
+    game = app.game
+    game.won_battle = True
+    adventure = game.adventure
+    adventure.charm_owned = adventure.side_reward = True
+    adventure.defeated.update(CHAPTER_AREAS)
+    adventure.code_quests = {town: len(quests) for town, quests in QUESTS.items()}
+    assert adventure.points(True) == sum(skill.max_rank for skill in SKILLS.values()) == 39
+
+    app.switch(Scene.SKILLS)
+    for index, (key, skill) in enumerate(SKILLS.items()):
+        app.selection = index
+        for _ in range(skill.max_rank):
+            app.key(pygame.K_RETURN)
+        assert adventure.skill_rank(key) == skill.max_rank
+    assert adventure.points(True) == 0 and game.herb_healing == 34
+    app.frame(0)
+    app.key(pygame.K_RETURN)
+    assert "最大ランク" in app.notice
+    app.key(pygame.K_ESCAPE)
+    app.storage.save(game)
+    game.new_game()
+    app.storage.load(game)
+    assert game.adventure.skill_ranks == {"vigor": 10, "potency": 10, "fortune": 10}
+    assert game.adventure.points(True) == 0
+
+    data = game.adventure.to_json()
+    data["skill_ranks"]["potency"] = 11
+    with pytest.raises(ValueError, match="ランク"):
+        Adventure.from_json(data, set(CHAPTER_AREAS), True)
+
+    game.battle = Battle(enemy_hp=100, enemy=Enemy(hp=100, element="fire", reward=5), guardian_id="test")
+    game.scene = Scene.BATTLE
+    assert game.act((fire(14), fire(14)))
+    assert game.battle.last_spell_damage == 38
+    game.battle.enemy_hp = 1
+    assert game.act(fire(14)) and game.result_won
+    assert game.adventure.gold == 29
 
 
 def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):

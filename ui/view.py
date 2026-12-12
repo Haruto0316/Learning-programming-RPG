@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
-from core.adventure import GEAR, ITEMS, ITEM_EFFECTS
+from core.adventure import EQUIPMENT_SLOTS, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Battle, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
@@ -85,6 +85,8 @@ def click_context(app: "App") -> tuple:
         return scene, app.confirmation, journal.page, journal.index, step, journal.hint_level
     if scene == Scene.BUILDER:
         return scene, app.confirmation, app.builder.index, app.builder.editor.active
+    if scene == Scene.INVENTORY:
+        return scene, app.confirmation, app.inventory_page
     return scene, app.confirmation, app.active_editor.active
 
 
@@ -128,27 +130,32 @@ MAGE_RIGHT = (
     "....oggo..t.", "...ogwgoo.t.", "...oggggoog.", "...oggggo.t.",
     "....oooo..t.", "....oo.o..t.",
 )
-SLIME = (
-    "............", "....oooo....", "...oggggo...", "..ogwggggo..",
-    ".ogwggggggo.", ".ogogggoggo.", "oggggggggggo", "oggggggggggo",
-    ".oooooooooo.",
+DEMON_SCOUT = (
+    "...o......o...", "..oho....oho..", "..ohho..ohho..", ".ooggooooggoo.",
+    "oo.oggggggo.oo", "ogooegeegooogo", "odgogddggogddo", "oddoodddoodddo",
+    "o.ooogwgooo..o", "....ogdgo.....", "...oddooodo...", "...oo....oo...",
 )
-GOLEM = (
-    "...oooooo...", "..oggggggo..", "..ogwgoggo..", "..ogogwggo..",
-    ".ooggggggoo.", "ogoggwggoggo", "ogogggggoggo", "o.ogggggo.oo",
-    "...oooooo...", "...ogoogo...", "..oooo.ooo..",
+DEMON_SENTINEL = (
+    "..oo......oo..", ".oho......oho.", ".ohhoooooohho.", "..oggggggggo..",
+    ".oodgegegdgoo.", "ogogdddggdoggo", "odooogwgoooodo", "odoodgwgdooddo",
+    "oh.odddgdo.odo", "oh..odddo..oho", "oo..odo.d..oo.", "....ooo.ooo...",
 )
-CRYSTAL = (
-    ".....oo.....", "....oggo....", "...owgggo...", "..oggggggo..",
-    "..ogwgoggo..", ".oggggggggo.", "ogogwgggoggo", ".oogggggooo.",
-    "..oggggggo..", "...oggggo...", "....oooo....",
+DEMON_MAGE = (
+    "...o.......o..", "...oho...oho..", "....ohhoohho..", "....oggwggo...",
+    "...ooeeoeoo...", "...oddddddo...", "..ooodgdooo...", ".oogdgwdgdoo..",
+    "oheodgggdddo..", ".hooogggdddo..", ".ho.ddgdddo...", ".hoooooooo....",
 )
-
-
-WIND_BIRD = (
-    ".....oo.......", "....ogoo......", "....owgggoo...", "....oggooo....",
-    ".oo.oggo.oo...", "oggooggooggoo.", ".ogggwggggggoo",
-    "...ooggggooo..", "...oggggo.....", "..ooggooo.....", ".oooooo.......",
+DEMON_KNIGHT = (
+    "oo............oo", "oho..........oho", ".ohho..oo..ohho.", "..ohhoohhoohho..",
+    "...ogggwwgggo...", ".oooddeeeeddooo.", "odggoddddddoggdo", "ogwgdodddodgwgdo",
+    "oddoodgwwgdooodo", "odooddgwwgddoodo", "ohoooggddggoooho", "oho.ogddddgo.oho",
+    "oo..oddooood..oo", "....odo..odo....", "...oooo..oooo...",
+)
+DEMON_LORD = (
+    "....o......o....", "...oho....oho...", "o..ohho..ohho..o", "oo..ohhoohho..oo",
+    "ogo..oghhgo..ogo", "odgo.oeeeoo.ogdo", "oddgoodddoogdddo", "oddogdgwgdgoddgo",
+    "odo.odhhhdo.odo.", "oo.odddwdddo.oo.", "o.odggdgddgdo.o.", "..odgddgddgdo...",
+    "..odddggddddo...", ".odoogddgooodo..", ".oo.oooooo.ooo..",
 )
 
 
@@ -170,7 +177,8 @@ def japanese_font() -> str | None:
 
 def sprite(pattern: tuple[str, ...], shade: str) -> pygame.Surface:
     surface = pygame.Surface((len(pattern[0]), len(pattern)), pygame.SRCALPHA)
-    palette = {"o": "#142232", "g": shade, "w": "#e9f5dc", "s": "#f4be8c", "t": "#b68257"}
+    palette = {"o": "#142232", "g": shade, "w": "#e9f5dc", "s": "#f4be8c", "t": "#b68257",
+               "d": pygame.Color(shade).lerp(pygame.Color("#1c162c"), 0.56), "h": "#eac38e", "e": "#ff9a56"}
     for y, row in enumerate(pattern):
         for x, pixel in enumerate(row):
             if pixel in palette:
@@ -190,7 +198,7 @@ class View:
         self.editor_column = 0
         self.font_path = japanese_font()
         self.monospace_path = pygame.font.match_font("consolas,dejavusansmono,liberationmono")
-        player, npc, slime = sprite(MAGE, "#69c3bb"), sprite(MAGE, "#e4a06f"), sprite(SLIME, "#a8bd5b")
+        player, npc = sprite(MAGE, "#69c3bb"), sprite(MAGE, "#e4a06f")
         back = sprite(MAGE_BACK, "#69c3bb")
         right = sprite(MAGE_RIGHT, "#69c3bb")
         self.player_sprites = {
@@ -203,27 +211,29 @@ class View:
         self.merchant = pygame.transform.scale_by(sprite(MAGE, "#c7a85f"), 3)
         self.resident = pygame.transform.scale_by(sprite(MAGE, "#a995c9"), 3)
         self.hero = pygame.transform.scale_by(player, 11)
-        self.slime = pygame.transform.scale_by(slime, 13)
-        golem = pygame.transform.scale_by(sprite(GOLEM, "#be9a79"), 12)
-        self.battle_sprites = {
-            "archive": golem,
-            "grove": golem,
-            "workshop": pygame.transform.scale_by(sprite(GOLEM, "#dd9160"), 12),
-            "ice": pygame.transform.scale_by(sprite(CRYSTAL, "#8bc8f0"), 12),
-            "tower": pygame.transform.scale_by(sprite(WIND_BIRD, "#b3a5e1"), 12),
-            "garden": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 12),
-            "echo": pygame.transform.scale_by(sprite(CRYSTAL, "#8cc9cf"), 12),
-            "records": pygame.transform.scale_by(sprite(CRYSTAL, "#acbaff"), 13),
-            "citadel": pygame.transform.scale_by(sprite(GOLEM, "#d2bd83"), 13),
-            "castle": pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#c77595"), 15),
+        forms = {
+            "village": (DEMON_SCOUT, "#9e70ad"), "archive": (DEMON_SENTINEL, "#a796b3"),
+            "grove": (DEMON_SCOUT, "#78a086"), "workshop": (DEMON_SENTINEL, "#cc8464"),
+            "ice": (DEMON_MAGE, "#89a9e0"), "tower": (DEMON_SCOUT, "#b39fe3"),
+            "garden": (DEMON_MAGE, "#c9977d"), "echo": (DEMON_MAGE, "#7badaa"),
+            "records": (DEMON_MAGE, "#acbaff"), "citadel": (DEMON_SENTINEL, "#b8a67e"),
+            "castle": (DEMON_SENTINEL, "#b66687"),
         }
+        self.battle_sprites = {theme: pygame.transform.scale_by(sprite(form, shade), 11)
+                               for theme, (form, shade) in forms.items()}
+        self.boss_sprites = {theme: pygame.transform.scale_by(
+            sprite(DEMON_LORD if theme == "castle" else DEMON_KNIGHT, shade), 13)
+            for theme, (_, shade) in forms.items()}
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
-        self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
         self.small_battle_sprites = {theme: pygame.transform.scale_by(art, 0.36)
                                      for theme, art in self.battle_sprites.items()}
+        self.small_boss_sprites = {theme: pygame.transform.scale_by(art, 0.36)
+                                   for theme, art in self.boss_sprites.items()}
+        self.summon_spirit = pygame.transform.scale_by(sprite(GARDEN_SPIRIT, "#e7a976"), 4)
         self.field_monsters = {theme: pygame.transform.scale(art, (28, 24))
                                for theme, art in self.battle_sprites.items()}
-        self.field_slime = pygame.transform.scale_by(slime, 2)
+        self.field_bosses = {theme: pygame.transform.scale(art, (34, 27))
+                             for theme, art in self.boss_sprites.items()}
         self.field_book = pygame.Surface((28, 20), pygame.SRCALPHA)
         pygame.draw.polygon(self.field_book, GOLD, [(0, 0), (13, 3), (27, 0), (27, 16), (13, 19), (0, 16)])
         pygame.draw.line(self.field_book, LINE, (13, 3), (13, 18), 2)
@@ -494,7 +504,6 @@ class View:
             shield = [(x - 20, y - 20), (x + 20, y - 20), (x + 20, y + 10), (x, y + 21), (x - 20, y + 10)]
             pygame.draw.polygon(self.surface, BG, shield)
             pygame.draw.polygon(self.surface, color, shield, 2)
-            art = pygame.transform.scale(art, (34, 27))
         else:
             pygame.draw.circle(self.surface, BG, (x, y), 19)
             pygame.draw.circle(self.surface, color, (x, y), 18, 2)
@@ -523,7 +532,7 @@ class View:
 
         guardians = game.remaining_guardians
         training = game.training_guardian
-        monster = self.field_monsters.get(game.world.theme, self.field_slime)
+        monster = self.field_monsters.get(game.world.theme, self.field_monsters["village"])
         for guardian in guardians:
             practice = guardian == training
             self.field_encounter(guardian.position, monster, "練習" if practice else "", TEAL if practice else GOLD)
@@ -534,7 +543,8 @@ class View:
         if game.world.encounter is not None:
             sealed = bool(guardians) and not game.area_cleared
             color = TEAL if game.area_cleared else (MUTED if sealed else ELEMENT_COLORS["fire"])
-            self.field_encounter(game.world.encounter, monster, "撃破" if game.area_cleared else "ボス", color,
+            boss = self.field_bosses.get(game.world.theme, self.field_bosses["village"])
+            self.field_encounter(game.world.encounter, boss, "撃破" if game.area_cleared else "ボス", color,
                                  boss=True, sealed=sealed)
         for link in game.world.exits:
             if link.destination not in game.worlds:
@@ -631,8 +641,10 @@ class View:
         theme = app.game.world.theme
         scale = 0.36 if small else 1.0
         hero = self.small_hero if small else self.hero
-        enemy = (self.small_battle_sprites.get(theme, self.small_slime) if small
-                 else self.battle_sprites.get(theme, self.slime))
+        monsters = self.small_battle_sprites if small else self.battle_sprites
+        bosses = self.small_boss_sprites if small else self.boss_sprites
+        primary_art = bosses if battle.is_boss else monsters
+        enemy = primary_art.get(theme, primary_art["village"])
         enemy_positions = {1: enemy_x, 2: enemy_x + (70 if small else 254)}
         effect_target = battle.effect_targets[index] if phase and index < len(battle.effect_targets) else battle.active_target
         if kind == "staff":
@@ -642,7 +654,7 @@ class View:
         self.surface.blit(hero, hero.get_rect(midbottom=(hero_x, floor)))
         opponents = [(1, enemy)]
         if battle.companion is not None:
-            opponents.append((2, self.small_slime if small else self.slime))
+            opponents.append((2, monsters["village"]))
         pending_defeats = set()
         if phase:
             pending_defeats = {target for effect, target in zip(battle.effects[index:], battle.effect_targets[index:])
@@ -660,7 +672,7 @@ class View:
             if kind in ("counter", "block"):
                 target = hero_x, source[1]
             elif kind == "summon":
-                spirit = self.small_battle_sprites["garden"]
+                spirit = self.summon_spirit
                 rise = round(12 * scale * (1 - progress))
                 target = (source[0] + round(25 * scale), floor - spirit.get_height() // 2 + rise)
                 self.surface.blit(spirit, spirit.get_rect(center=target))
@@ -1350,7 +1362,7 @@ class View:
         self.text(lesson.title, 132, 114, 24, GOLD)
         self.text(lesson.category, 132, 150, 17, MUTED)
         if not standalone:
-            art = self.small_battle_sprites.get(game.world.theme, self.small_slime)
+            art = self.small_battle_sprites.get(game.world.theme, self.small_battle_sprites["village"])
             self.surface.blit(art, art.get_rect(midtop=(382, 106)))
         if journal.page in (Page.CODE, Page.QUESTION):
             reference_end = self.lesson_references(lesson)
@@ -1778,7 +1790,7 @@ class View:
         adventure = app.game.adventure
         points = adventure.points(app.game.won_battle)
         colors = {"守り": "#63c6ad", "魔法": "#efca70", "旅": "#e58c98"}
-        symbols = dict(zip(SKILLS, ("集", "盾", "踏", "薬", "息", "連", "相", "杖", "金")))
+        symbols = dict(zip(SKILLS, ("集", "盾", "踏", "薬", "息", "連", "相", "杖", "金", "＋", "＋", "＋"), strict=True))
         self.panel((112, 113, 594, 492), "#101e2c")
         self.text("守り", 209, 131, 20, colors["守り"])
         self.text("魔法", 386, 131, 20, colors["魔法"])
@@ -1795,42 +1807,50 @@ class View:
 
         for index, (key, skill) in enumerate(SKILLS.items()):
             x, y = skill.position
-            learned = key in adventure.skills
+            rank = adventure.skill_rank(key)
+            learned = rank > 0
             available = skill.parent is None or skill.parent in adventure.skills
             accent = colors[skill.branch] if available else "#546576"
             if index == app.selection:
-                pygame.draw.circle(self.surface, GOLD, (x, y), 34, 2)
-            pygame.draw.circle(self.surface, accent if learned else "#182838", (x, y), 26)
-            pygame.draw.circle(self.surface, accent, (x, y), 26, 2)
-            icon = self.label(symbols[key], 22, "#101e2c" if learned else accent)
+                pygame.draw.circle(self.surface, GOLD, (x, y), 28, 2)
+            pygame.draw.circle(self.surface, accent if learned else "#182838", (x, y), 22)
+            pygame.draw.circle(self.surface, accent, (x, y), 22, 2)
+            icon = self.label(str(rank) if skill.max_rank > 1 and rank else symbols[key], 20, "#101e2c" if learned else accent)
             self.surface.blit(icon, icon.get_rect(center=(x, y)))
             caption = self.label(skill.name, 16, INK if available else MUTED)
-            label_rect = caption.get_rect(midtop=(x, y + 35))
+            label_rect = caption.get_rect(midtop=(x, y + 27))
             pygame.draw.rect(self.surface, "#101e2c", label_rect.inflate(12, 5), border_radius=4)
             self.surface.blit(caption, label_rect)
-            target = pygame.Rect(x - 34, y - 34, 68, 68).union(label_rect)
+            target = pygame.Rect(x - 28, y - 28, 56, 56).union(label_rect)
             self.click_targets.append(ClickTarget(target, pygame.K_RETURN, index))
 
         key, skill = tuple(SKILLS.items())[app.selection]
-        learned = key in adventure.skills
+        rank = adventure.skill_rank(key)
+        complete = rank >= skill.max_rank
         locked = skill.parent is not None and skill.parent not in adventure.skills
-        state = "習得済み" if learned else "解放前" if locked else "習得できます" if points else "ポイント不足"
+        state = "最大ランク" if skill.max_rank > 1 else "習得済み"
+        if not complete:
+            state = "解放前" if locked else "強化できます" if points and rank else "習得できます" if points else "ポイント不足"
         self.panel((750, 113, 418, 462))
         self.text(f"スキルポイント  {points}", 773, 136, 24, GOLD)
         self.text("メインクエ・サブクエ達成ごとに +1", 773, 175, 17, MUTED)
         pygame.draw.line(self.surface, LINE, (773, 215), (1145, 215))
         self.text(skill.name, 773, 239, 26, colors[skill.branch])
         y = self.paragraph(skill.effect, 773, 288, 20, 18) + 22
-        self.text(state, 773, y, 20, TEAL if learned else GOLD)
+        if skill.max_rank > 1:
+            self.text(f"ランク  {rank} / {skill.max_rank}", 773, y, 20, TEAL)
+            y += 30
+        self.text(state, 773, y, 20, TEAL if complete else GOLD)
         if locked:
             self.text(f"「{SKILLS[skill.parent].name}」の習得が必要です。", 773, y + 35, 18)
-        elif not learned:
+        elif not complete:
             self.text("必要なポイント  1", 773, y + 35, 18)
             if points:
-                self.button((773, y + 70, 245, 38), "Enter 習得する（1ポイント）", pygame.K_KP_ENTER,
+                label = "Enter 強化する（1ポイント）" if rank else "Enter 習得する（1ポイント）"
+                self.button((773, y + 70, 245, 38), label, pygame.K_KP_ENTER,
                             index=app.selection, primary=True)
-        self.text("1クリックで詳細  ／  ダブルクリックで習得", 112, 614, 17, MUTED)
-        self.text("矢印キー / WASD で選ぶ  ／  Enter で習得", 112, 649, 17, MUTED)
+        self.text("1クリックで詳細  ／  ダブルクリックで習得・強化", 112, 614, 17, MUTED)
+        self.text("矢印キー / WASD で選ぶ  ／  Enter で習得・強化", 112, 649, 17, MUTED)
         self.button((1026, 590, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
 
     def adventure_status(self, app: "App") -> None:
@@ -1852,8 +1872,7 @@ class View:
                     if owned:
                         details += ("これ以上は持てません。",)
                 else:
-                    owned = adventure.charm_owned if item == "charm" else item in adventure.gear_owned
-                    equipped = adventure.charm_equipped if item == "charm" else item in adventure.gear_equipped
+                    owned, equipped = app.equipment_status(item)
                     details += ("装備中" if equipped else "所持済み" if owned else "アイテム一覧から装備できます。",)
                 if not owned and adventure.gold >= price:
                     action = "Enter 買う"
@@ -1877,7 +1896,7 @@ class View:
                           "道具屋で護符を買いましょう。")
                 details = (status,)
                 if not adventure.charm_equipped and not adventure.side_reward:
-                    details += ("アイテム一覧で護符を身につけます。",)
+                    details += ("アイテム一覧の「装備」から「アクセサリー」を選びます。",)
                 details += ("報酬  8G・薬草1個", "スキルポイント +1")
                 if adventure.charm_equipped and not adventure.side_reward:
                     action = "Enter 報酬を受け取る"
@@ -1891,12 +1910,31 @@ class View:
                 title = "戻る"
                 details = ("旅のメニューに戻ります。",)
         elif game.scene == Scene.INVENTORY:
-            title = f"アイテム一覧  {adventure.gold}G"
-            equipped = "装備中" if adventure.charm_equipped else "所持" if adventure.charm_owned else "未所持"
-            gear = tuple(f"{ITEMS[item][0]}  {'装備中' if item in adventure.gear_equipped else '所持'}"
-                         for item in GEAR if item in adventure.gear_owned)
-            details = (f"薬草  {adventure.herbs}個", f"護りの護符  {equipped}", *gear,
-                       f"薬草はHPを{game.herb_healing}回復します。")
+            selected = app.selection
+            if selected == len(app.options(Scene.INVENTORY)) - 1:
+                title = "戻る"
+                details = ("アイテム一覧に戻ります。" if app.inventory_page else "旅のメニューに戻ります。",)
+            elif app.inventory_page == "items":
+                title = "薬草"
+                details = (f"HPを{game.herb_healing}回復します。", f"所持数  {adventure.herbs}個")
+                if adventure.herbs and game.player.hp < MAX_HP:
+                    action = "Enter 使う"
+            elif app.inventory_page == "equipment":
+                slot, item = EQUIPMENT_SLOTS[selected]
+                title = ITEMS[item][0]
+                owned, equipped = app.equipment_status(item)
+                details = (f"装備する場所  {slot}", ITEM_EFFECTS[item],
+                           "装備中" if equipped else "未装備" if owned else "街の店で買えます。")
+                if owned:
+                    action = "Enter 外す" if equipped else "Enter 装備する"
+            elif selected == 0:
+                title = "アイテム"
+                details = ("薬草など、使うとなくなる道具を確認できます。",)
+                action = "Enter 開く"
+            else:
+                title = "装備"
+                details = ("胴体・アクセサリー・武器を選び、装備したり外したりできます。",)
+                action = "Enter 開く"
         else:
             title = "開発者用セーブ"
             details = ("章を移動すると、その章の開始状態で冒険を作り直します。",
@@ -1968,7 +2006,7 @@ class View:
                 self.paragraph(description, 755, 253, 20, 18, INK)
                 self.button((750, 367, 142, 34), "Esc 戻る", pygame.K_ESCAPE)
             else:
-                hint = ("1クリックで詳細  ／  ダブルクリックまたは Enter で決定" if scene in (Scene.SHOP, Scene.QUESTS)
+                hint = ("1クリックで詳細  ／  ダブルクリックまたは Enter で決定" if scene in (Scene.SHOP, Scene.QUESTS, Scene.INVENTORY)
                         else "クリックで決定    ↑ ↓ / W S 選択    Enter 決定")
                 self.text(hint, 112, footer, 18, MUTED)
             if is_settings:

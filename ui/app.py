@@ -8,7 +8,7 @@ import pygame
 from audio.music import Music, track_for
 from builder.missions import MISSIONS
 from content_revision import content_revision
-from core.adventure import GEAR, ITEMS
+from core.adventure import EQUIPMENT_SLOTS, GEAR, ITEMS
 from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
@@ -45,7 +45,7 @@ ADVENTURE_MENUS = (Scene.QUESTS, Scene.INVENTORY, Scene.SKILLS, Scene.SHOP)
 PAUSE_PRIMARY = (
     (Scene.FIELD, "旅を続ける", "メニューを閉じて、今いる場所に戻ります。"),
     (Scene.QUESTS, "クエスト", "今の目的や、終わったおつかいを確認できます。"),
-    (Scene.INVENTORY, "アイテム一覧", "薬草で体力を回復したり、護符を身につけたりできます。"),
+    (Scene.INVENTORY, "アイテム一覧", "アイテムを使ったり、胴体・アクセサリー・武器の装備を選んだりできます。"),
     (Scene.SKILLS, "スキルツリー", "集めたポイントを使って、戦闘に役立つ力を覚えます。"),
     (Scene.CODE_EDITOR, "コードを書く", "戦闘に使うコードを書きます。保存すると、戦闘中にそのコードを呼び出せます。"),
     (Scene.BUILDER, "王国の復旧", "戦いのルールや保存の仕組みをコードで作り、レイナ王国の暮らしを取り戻します。"),
@@ -57,7 +57,7 @@ PAUSE_SYSTEM = (
     (None, "セーブ", "今いる場所や、旅とレッスンの進み具合を保存します。"),
     (Scene.TITLE, "タイトルへ", "最初の画面に戻ります。残したい旅の記録は先にセーブしてください。"),
 )
-DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS)
+DETAIL_MENUS = (Scene.PAUSE, Scene.SHOP, Scene.QUESTS, Scene.SKILLS, Scene.INVENTORY)
 MENU_DOUBLE_CLICK_MS = 450
 INDEX_TABS = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
 INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR, Scene.BUILDER,
@@ -123,6 +123,7 @@ class App:
         self.clock = pygame.time.Clock()
         self.running = True
         self.selection = 0
+        self.inventory_page = ""
         self.moving_key: int | None = None
         self.repeat_ms = 0
         self.navigation_key: int | None = None
@@ -469,6 +470,8 @@ class App:
             lesson.advance(self.game)
 
     def switch(self, scene: Scene, selection: int = 0) -> None:
+        if scene == Scene.INVENTORY and self.game.scene != Scene.INVENTORY:
+            self.inventory_page = ""
         self.game.scene = scene
         self.navigation_key = None
         self.menu_click = None
@@ -637,9 +640,19 @@ class App:
     def shop_items(self) -> tuple[str, ...]:
         return ("herb", "charm", *GEAR) if self.game.world.id in TOWN_AREAS else ("herb", "charm")
 
+    def equipment_status(self, item: str) -> tuple[bool, bool]:
+        adventure = self.game.adventure
+        if item == "charm":
+            return adventure.charm_owned, adventure.charm_equipped
+        return item in adventure.gear_owned, item in adventure.gear_equipped
+
     def leave_adventure_menu(self, scene: Scene) -> None:
         if scene == Scene.SHOP:
             self.switch(Scene.FIELD)
+        elif scene == Scene.INVENTORY and self.inventory_page:
+            index = int(self.inventory_page == "equipment")
+            self.inventory_page = ""
+            self.switch(Scene.INVENTORY, index)
         else:
             self.switch(Scene.PAUSE, self.pause_index(scene))
 
@@ -668,10 +681,16 @@ class App:
             products = tuple(f"{ITEMS[item][0]}を買う（{ITEMS[item][1]}G）" for item in self.shop_items())
             return (*products, "休む（無料）", "戻る")
         if scene == Scene.INVENTORY:
-            charm = "護符を外す" if adventure.charm_equipped else "護符を装備する"
-            gear = tuple(f"{ITEMS[item][0]}を{'外す' if item in adventure.gear_equipped else '装備する'}"
-                         for item in GEAR if item in adventure.gear_owned)
-            return (f"薬草を使う（{adventure.herbs}個）", charm, *gear, "戻る")
+            if self.inventory_page == "items":
+                return (f"薬草（{adventure.herbs}個）", "戻る")
+            if self.inventory_page == "equipment":
+                rows = []
+                for slot, item in EQUIPMENT_SLOTS:
+                    owned, equipped = self.equipment_status(item)
+                    state = "装備中" if equipped else "未装備" if owned else "未所持"
+                    rows.append(f"{slot}  {ITEMS[item][0]}（{state}）")
+                return (*rows, "戻る")
+            return ("アイテム", "装備", "戻る")
         if scene == Scene.SKILLS:
             return tuple(skill.name for skill in SKILLS.values())
         if scene == Scene.QUESTS:
@@ -1144,13 +1163,14 @@ class App:
             else:
                 self.notice = game.adventure.buy(products[self.selection])
         elif scene == Scene.INVENTORY:
-            if self.selection == 0:
+            if not self.inventory_page:
+                self.inventory_page = ("items", "equipment")[self.selection]
+                self.switch(Scene.INVENTORY)
+            elif self.inventory_page == "items":
                 self.notice = game.use_herb()
-            elif self.selection == 1:
-                self.notice = game.equip_charm()
             else:
-                gear = tuple(item for item in GEAR if item in game.adventure.gear_owned)
-                self.notice = game.adventure.equip_gear(gear[self.selection - 2])
+                _, item = EQUIPMENT_SLOTS[self.selection]
+                self.notice = game.equip_charm() if item == "charm" else game.adventure.equip_gear(item)
         elif scene == Scene.QUESTS and self.selection == 1:
             claimed = game.adventure.side_reward
             self.notice = game.claim_side_quest()

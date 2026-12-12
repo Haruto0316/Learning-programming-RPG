@@ -82,6 +82,7 @@ class Battle:
     companion: Enemy | None = None
     companion_hp: int = 0
     effect_targets: tuple[int, ...] = ()
+    is_boss: bool = False
 
     @property
     def active_target(self) -> int:
@@ -344,7 +345,8 @@ class Game:
                                  retreat_position=(x, y), enemy=enemy, trials=trials,
                                  guardian_id=f"{self.world.id}:{guardian.trial}" if guardian else "",
                                  companion=self.world.companion if boss else None,
-                                 companion_hp=self.world.companion.hp if boss and self.world.companion else 0)
+                                 companion_hp=self.world.companion.hp if boss and self.world.companion else 0,
+                                 is_boss=boss)
             self.scene = Scene.BATTLE_LESSON if training else Scene.BATTLE
             if training:
                 self.met_npc = True
@@ -444,7 +446,7 @@ class Game:
 
     @property
     def herb_healing(self) -> int:
-        return 18 + 6 * int("balm" in self.adventure.skills)
+        return 18 + 6 * int("balm" in self.adventure.skills) + self.adventure.skill_rank("vigor")
 
     def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0,
             function_count: int = 1, efficient: bool = False, spell_output: str = "") -> bool:
@@ -514,7 +516,7 @@ class Game:
             damage_by_target = {1: 0, 2: 0}
             if spells:
                 self.player.mp -= cost
-                for spell in spells:
+                for index, spell in enumerate(spells):
                     target = spell.target or battle.active_target
                     effects.append(spell.element)
                     effect_targets.append(target)
@@ -522,6 +524,8 @@ class Game:
                     power = self.spell_power(spell, function_count) * factor // 2
                     if factor == 3 and "edge" in self.adventure.skills:
                         power += 2
+                    if index == 0:
+                        power += self.adventure.skill_rank("potency")
                     dealt = min(battle.target_hp(target), power)
                     damage_by_target[target] += dealt
                     if target == 1:
@@ -555,6 +559,7 @@ class Game:
             self.result_quest = ""
             self.result_unlocks = ()
             reward = battle.enemy.reward + (battle.companion.reward if battle.companion else 0) + 2 * int("bounty" in self.adventure.skills)
+            reward += self.adventure.skill_rank("fortune")
             if battle.guardian_id:
                 self.adventure.guardians_defeated.add(battle.guardian_id)
                 self.adventure.gold = min(10000, self.adventure.gold + reward)
@@ -645,7 +650,7 @@ class Game:
         if self.adventure.side_reward:
             return "報酬は受け取り済みです。"
         if not self.adventure.charm_equipped:
-            return "護りの護符を買い、アイテム一覧から装備しましょう。"
+            return "護りの護符を買い、アイテム一覧の「装備」から「アクセサリー」を選びましょう。"
         self.adventure.side_reward = True
         self.adventure.gold = min(10000, self.adventure.gold + 8)
         self.adventure.herbs = min(99, self.adventure.herbs + 1)

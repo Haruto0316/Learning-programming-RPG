@@ -8,6 +8,7 @@ from learning.side_quests import QUEST_TOWNS, QUESTS
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
 GEAR = ("armor", "staff")
+EQUIPMENT_SLOTS = (("胴体", "armor"), ("アクセサリー", "charm"), ("武器", "staff"))
 ITEM_EFFECTS = {
     "herb": "薬草を使うとHPが回復します。戦闘中にも使えます。",
     "charm": "装備すると、敵の反撃で受けるダメージが1減ります。",
@@ -29,6 +30,7 @@ class Adventure:
     gear_owned: set[str] = field(default_factory=set)
     gear_equipped: set[str] = field(default_factory=set)
     code_quests: dict[str, int] = field(default_factory=dict)
+    skill_ranks: dict[str, int] = field(default_factory=dict)
 
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
@@ -59,18 +61,27 @@ class Adventure:
         self.gear_equipped.add(item)
         return f"{name}を装備しました。"
 
+    def skill_rank(self, skill: str) -> int:
+        return self.skill_ranks.get(skill, int(skill in self.skills))
+
     def points(self, prologue_won: bool) -> int:
-        return int(prologue_won) + len(self.defeated) + int(self.side_reward) + sum(self.code_quests.values()) - len(self.skills)
+        earned = int(prologue_won) + len(self.defeated) + int(self.side_reward) + sum(self.code_quests.values())
+        return earned - sum(self.skill_rank(skill) for skill in self.skills)
 
     def learn_skill(self, skill: str, prologue_won: bool) -> str:
-        if skill in self.skills:
-            return "このスキルは習得済みです。"
-        parent = SKILLS[skill].parent
+        definition = SKILLS[skill]
+        rank = self.skill_rank(skill)
+        if rank >= definition.max_rank:
+            return "このスキルは最大ランクです。" if definition.max_rank > 1 else "このスキルは習得済みです。"
+        parent = definition.parent
         if parent is not None and parent not in self.skills:
             return f"先に「{SKILLS[parent].name}」を習得しましょう。"
         if self.points(prologue_won) <= 0:
             return "スキルポイントが足りません。クエストをクリアすると手に入ります。"
         self.skills.add(skill)
+        if definition.max_rank > 1:
+            self.skill_ranks[skill] = rank + 1
+            return f"「{definition.name}」がランク{rank + 1}になりました。"
         return "スキルを習得しました。"
 
     def to_json(self) -> dict:
@@ -80,7 +91,7 @@ class Adventure:
             "defeated": sorted(self.defeated), "skills": sorted(self.skills),
             "guardians_defeated": sorted(self.guardians_defeated),
             "gear_owned": sorted(self.gear_owned), "gear_equipped": sorted(self.gear_equipped),
-            "code_quests": dict(self.code_quests),
+            "code_quests": dict(self.code_quests), "skill_ranks": dict(self.skill_ranks),
         }
 
     @classmethod
@@ -117,6 +128,13 @@ class Adventure:
             if not (prologue_won if chapter == "prologue" else chapter in result.defeated):
                 raise ValueError("コード依頼の街がまだ開いていません。")
         result.code_quests = dict(code_quests)
+        skill_ranks = data.get("skill_ranks", {})
+        if not isinstance(skill_ranks, dict) or any(
+            skill not in result.skills or type(rank) is not int or not 1 <= rank <= SKILLS[skill].max_rank
+            or SKILLS[skill].max_rank == 1 for skill, rank in skill_ranks.items()
+        ):
+            raise ValueError("スキルのランクが不正です。")
+        result.skill_ranks = dict(skill_ranks)
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
             or not result.gear_equipped.issubset(result.gear_owned)
