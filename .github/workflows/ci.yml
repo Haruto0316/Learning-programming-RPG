@@ -26,7 +26,16 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1
       - if: runner.os == 'Windows'
+        run: python scripts/package_windows.py dist/CodeGrimoire dist/CodeGrimoire-Windows.zip
+      - if: runner.os == 'Windows'
+        run: python scripts/verify_windows.py dist/CodeGrimoire-Windows.zip
+      - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: CodeGrimoire-Windows-dev
           path: dist/CodeGrimoire
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodeGrimoire-Windows-zip
+          path: dist/CodeGrimoire-Windows.zip

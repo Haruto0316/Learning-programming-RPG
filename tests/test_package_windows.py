@@ -3,6 +3,7 @@ from zipfile import ZipFile
 import pytest
 
 from scripts.package_windows import package
+from scripts.verify_windows import inspect_package
 
 
 def test_package_includes_runtime_and_instructions_with_stable_bytes(tmp_path):
@@ -17,6 +18,7 @@ def test_package_includes_runtime_and_instructions_with_stable_bytes(tmp_path):
     package(build, second)
     assert first.read_bytes() == second.read_bytes()
     with ZipFile(first) as archive:
+        inspect_package(archive)
         assert archive.testzip() is None
         assert archive.read("CodeGrimoire/CodeGrimoire.exe") == b"test"
         assert archive.read("CodeGrimoire/_internal/sample.dll") == b"runtime"
@@ -26,3 +28,8 @@ def test_package_includes_runtime_and_instructions_with_stable_bytes(tmp_path):
 
     with pytest.raises(ValueError, match="ビルドフォルダーの外"):
         package(build, build / "invalid.zip")
+
+    with ZipFile(second, "a") as archive:
+        archive.writestr("CodeGrimoire/missing-from-inventory.txt", "extra")
+    with ZipFile(second) as archive, pytest.raises(ValueError, match="ファイル一覧"):
+        inspect_package(archive)

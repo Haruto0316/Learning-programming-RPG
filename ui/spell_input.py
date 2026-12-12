@@ -249,6 +249,7 @@ class SpellInput:
     def shortcut(self, key: int, game: Game, *, modifiers: int = 0) -> None:
         self.slot %= game.spell_slot_count
         if key == pygame.K_F7:
+            self.release_input()
             direction = -1 if modifiers & pygame.KMOD_SHIFT else 1
             self.slot = (self.slot + direction) % game.spell_slot_count
             self.preview = True
@@ -368,6 +369,9 @@ class SpellInput:
 
     def key(self, key: int, modifiers: int, game: Game) -> None:
         self.modifiers = modifiers
+        if self.preview and not self.composition and key in (pygame.K_LEFT, pygame.K_RIGHT):
+            self.shortcut(pygame.K_F7, game, modifiers=pygame.KMOD_SHIFT if key == pygame.K_LEFT else 0)
+            return
         if key == pygame.K_ESCAPE:
             self.close()
         elif key in (pygame.K_F5, pygame.K_F6, pygame.K_F7, pygame.K_F8, pygame.K_F9):

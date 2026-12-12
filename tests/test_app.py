@@ -460,10 +460,22 @@ def test_preview_browses_saved_source_before_loading(editing_app):
     previous = next(target for target in app.view.click_targets if target.key == pygame.K_F7 and target.modifiers)
     app.click(previous.rect.center)
     assert app.editor.slot == 1 and app.editor.preview_offset == 0
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))
+    app.frame(0)
+    assert app.editor.slot == 2 and app.editor.preview_offset == 0
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT))
+    app.frame(0)
+    assert app.editor.slot == 1
     for slot in (0, app.game.spell_slot_count - 1):
         app.editor_key(pygame.K_F7, pygame.KMOD_SHIFT)
         assert app.editor.slot == slot
     assert app.editor.code.text == source
+    slot = app.editor.slot
+    app.editor_key(pygame.K_ESCAPE, 0)
+    app.editor.code.seek(0)
+    app.editor_key(pygame.K_RIGHT, 0)
+    assert not app.editor.preview and app.editor.active
+    assert app.editor.slot == slot and app.editor.code.caret == 1
 
 
 def test_mouse_edits_selected_code_and_backspace_repeats_only_while_held(editing_app):

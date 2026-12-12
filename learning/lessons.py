@@ -11,6 +11,10 @@ EXAM_STEP = 3
 COMPLETED_STEP = 4
 
 
+def expected_output(value: str) -> str:
+    return "表示 " + (" → ".join(f"「{line}」" for line in value.splitlines()) if value else "なし")
+
+
 @dataclass(frozen=True)
 class Question:
     prompt: str
@@ -30,6 +34,14 @@ class Task:
     context: str = ""
     repeat_casts: int = 0
     required_features: tuple[str, ...] = ()
+
+    def expected_result(self) -> str:
+        if self.output is not None:
+            return expected_output(self.output)
+        if self.match_weakness:
+            return f"相手が水 → 風（wind）／ 火 → 水（water）　威力{self.power}"
+        repetitions = f" ×{self.repeat_casts}回" if self.repeat_casts else ""
+        return f"火（fire） 威力{self.power}{repetitions}"
 
     def accepts(self, result: Outcome) -> bool:
         return result.error is None and self.mismatch(result) is None

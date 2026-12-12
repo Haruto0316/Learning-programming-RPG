@@ -44,6 +44,9 @@ if __name__ == "__main__":
             repeat = execute('for i in range(3):\n    cast("fire", 10)', 4)
             if len(repeat.spells) != 3:
                 raise RuntimeError(repeat.error)
+            targeted = execute('for target in [1, 2]:\n    cast("fire", 10, target)', 5)
+            if tuple(spell.target for spell in targeted.spells) != (1, 2):
+                raise RuntimeError(targeted.error or targeted.spells)
             custom = execute('def power(base, bonus=5):\n    return base + bonus\ncast("fire", power(15))', 6)
             if custom.spell is None or custom.spell.damage != 20:
                 raise RuntimeError(custom.error or custom.spell)

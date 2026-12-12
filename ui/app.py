@@ -315,7 +315,10 @@ class App:
 
     def editor_key(self, key: int, modifiers: int) -> None:
         editor = self.active_editor
-        if (key == pygame.K_F7 and modifiers & pygame.KMOD_SHIFT and self.game.scene == Scene.BUILDER
+        if key == pygame.K_ESCAPE and editor.preview and self.game.scene in (Scene.BATTLE, Scene.CODE_EDITOR):
+            editor.preview = False
+            editor.release_input()
+        elif (key == pygame.K_F7 and modifiers & pygame.KMOD_SHIFT and self.game.scene == Scene.BUILDER
                 and self.builder.complete and self.game.finished and not editor.composition):
             self.open_restoration_ending()
         elif key == pygame.K_F12 and not editor.composition and self.editor_guides():
@@ -411,6 +414,7 @@ class App:
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             point = self.logical_point(event.pos)
             if bounds.collidepoint(point):
+                editor.preview = False
                 editor.dragging = True
                 position = self.view.code_position(editor.code, point, dragging=False, bounds=bounds)
                 editor.code.seek(position, selecting=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))

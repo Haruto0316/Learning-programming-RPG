@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 
 from interpreter.evaluator import Outcome
+from learning.lessons import expected_output
+from magic.spells import ELEMENT_NAMES, FIRE_NAME
 
 WRITING_STARTS = {
     "print": ('print("表示する文字")',),
@@ -55,6 +57,30 @@ class Trial:
     def guide(self) -> tuple[str, ...]:
         return self.writing_start or WRITING_STARTS[self.skill]
 
+    @property
+    def expected_elements(self) -> tuple[str, ...]:
+        return self.spell_elements or (FIRE_NAME,) * self.cast_count
+
+    def expected_result(self, enemy_element: str | None) -> str:
+        parts = []
+        if self.show_enemy_element:
+            parts.append(expected_output(enemy_element) if enemy_element else "表示 調べた敵の属性名（英語）")
+        elif self.output is not None:
+            parts.append(expected_output(self.output))
+        if self.spell_power is not None:
+            elements = self.expected_elements
+            if self.spell_targets:
+                magic = "、".join(f"敵{target}に{ELEMENT_NAMES[element]}（{element}）"
+                                 for element, target in zip(elements, self.spell_targets))
+            elif len(set(elements)) == 1:
+                magic = f"{ELEMENT_NAMES[elements[0]]}（{elements[0]}）"
+                if len(elements) > 1:
+                    magic += f" ×{len(elements)}回"
+            else:
+                magic = " → ".join(f"{ELEMENT_NAMES[element]}（{element}）" for element in elements)
+            parts.append(f"詠唱 {magic}　威力{self.spell_power}")
+        return " ／ ".join(parts)
+
     def output_matches(self, output: str, enemy_element: str) -> bool:
         expected = enemy_element if self.show_enemy_element else self.output
         if expected is None or [line.strip() for line in output.splitlines()] == expected.splitlines():
@@ -70,8 +96,7 @@ class Trial:
         if not self.output_matches(outcome.output, enemy_element):
             return False
         if self.spell_power is not None:
-            elements = self.spell_elements or ("fire",) * self.cast_count
-            return (tuple(spell.element for spell in outcome.spells) == elements
+            return (tuple(spell.element for spell in outcome.spells) == self.expected_elements
                     and (not self.spell_targets or tuple(spell.target for spell in outcome.spells) == self.spell_targets)
                     and all(spell.damage == self.spell_power for spell in outcome.spells))
         return not outcome.spells

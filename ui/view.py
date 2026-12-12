@@ -676,6 +676,8 @@ class View:
         if battle.trial:
             self.panel((112, 55, 1056, 77), "#254844")
             self.text(f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}", 130, 61, 20, GOLD)
+            expected = battle.trial.expected_result(battle.element if battle.analyzed else None)
+            self.expected_result(expected, 1144, 62)
             for index, line in enumerate(self.wrapped_lines(battle.trial.prompt, 1020, 20)):
                 self.element_text(line, 130, 88 + index * 21, 20)
         else:
@@ -842,7 +844,7 @@ class View:
         else:
             self.panel((112, 90, 326, 579))
             self.text("保存枠は戦闘と共通", 134, 117, 21, GOLD)
-            for index, detail in enumerate(("F6  選択中の枠に保存", "F7 次の枠 / Shift+F7 前の枠", "F8  保存したコードを呼び出す")):
+            for index, detail in enumerate(("F6  選択中の枠に保存", "F7 枠を開く ／ ← → 前後の枠", "F8  保存したコードを呼び出す")):
                 self.text(detail, 134, 161 + index * 38, 17)
             self.text("書きかけのコードも保存できます。", 134, 301, 17, MUTED)
             self.text("詠唱は戦闘で行います。", 134, 330, 17, MUTED)
@@ -1334,6 +1336,7 @@ class View:
 
         if journal.page == Page.CODE:
             self.text("実践試験", 478, 112, 25, GOLD)
+            self.expected_result(journal.task.expected_result(), 1144, 117)
             self.text("問題", 478, 149, 17, GOLD)
             self.paragraph(journal.task.prompt, 535, 147, 32, 18)
             hint_height = exam_hint_height(app)
@@ -1396,6 +1399,11 @@ class View:
             else:
                 self.text("この敵との戦闘を続けます。", 478, 468, 21, TEAL)
                 self.button((478, 609, 207, 41), "Enter 戦闘を続ける", pygame.K_RETURN, primary=True)
+
+    def expected_result(self, result: str, right: int, y: int) -> None:
+        if result:
+            label = self.label(f"期待する結果  {result}", 16, GOLD)
+            self.surface.blit(label, label.get_rect(topright=(right, y)))
 
     def question_context(self, source: str, top: int, height: int, title: str, *, line_height: int = 19) -> None:
         self.panel((478, top, 667, height), "#101e2b")
