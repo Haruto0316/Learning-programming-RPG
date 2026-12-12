@@ -6,6 +6,25 @@ from scripts.package_windows import package
 from scripts.verify_windows import inspect_package
 
 
+@pytest.mark.parametrize("name", ["interpreter/evaluator.py", "spells.PY", "project.json", ".git/config", ".env.local"])
+def test_excludes_sources_and_local_files(tmp_path, name):
+    build = tmp_path / "build"
+    runtime = build / "_internal"
+    runtime.mkdir(parents=True)
+    (build / "CodeGrimoire.exe").write_bytes(b"test")
+    source = runtime / name
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"private")
+    output = tmp_path / "playtest.zip"
+    with pytest.raises(ValueError, match="配布対象外"):
+        package(build, output)
+    assert not output.exists()
+    with ZipFile(output, "w") as archive:
+        archive.writestr(f"CodeGrimoire/{name}", "private")
+    with ZipFile(output) as archive, pytest.raises(ValueError, match="配布対象外"):
+        inspect_package(archive)
+
+
 def test_package_includes_runtime_and_instructions_with_stable_bytes(tmp_path):
     build = tmp_path / "build"
     runtime = build / "_internal"

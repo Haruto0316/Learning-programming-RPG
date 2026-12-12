@@ -8,6 +8,11 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+if __package__:
+    from .package_windows import check_distribution_file
+else:
+    from package_windows import check_distribution_file
+
 
 FOLDER = "CodeGrimoire"
 INVENTORY = f"{FOLDER}/BUNDLED_FILES.txt"
@@ -18,6 +23,7 @@ def inspect_package(archive: ZipFile) -> None:
     names = archive.namelist()
     for name in names:
         path = PurePosixPath(name)
+        check_distribution_file(path)
         if (path.as_posix() != name or len(path.parts) < 2 or path.parts[0] != FOLDER
                 or ".." in path.parts or "\\" in name or ":" in name
                 or any(part.endswith((" ", ".")) for part in path.parts)):
@@ -25,7 +31,8 @@ def inspect_package(archive: ZipFile) -> None:
     if len(names) != len({name.casefold() for name in names}):
         raise ValueError("配布ZIPに同じ名前のファイルがあります。")
     required = (EXECUTABLE, INVENTORY, f"{FOLDER}/PLAYTEST.md", f"{FOLDER}/THIRD_PARTY_LICENSES.md")
-    if not all(name in names for name in required) or not any(name.startswith(f"{FOLDER}/_internal/") for name in names):
+    runtime = f"{FOLDER}/python312.dll" in names or any(name.startswith(f"{FOLDER}/_internal/") for name in names)
+    if not all(name in names for name in required) or not runtime:
         raise ValueError("配布ZIPに起動ファイルか同梱資料が足りません。")
     listed = archive.read(INVENTORY).decode("utf-8").splitlines()
     bundled = sorted(name.removeprefix(f"{FOLDER}/") for name in names if name != INVENTORY)

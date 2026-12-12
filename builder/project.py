@@ -7,6 +7,7 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from builder.missions import MISSIONS, SPELL_DAMAGE_INDEX
+from content_revision import PACKAGED
 from interpreter.evaluator import Rejected, read_source
 from persistence.storage import VERSION, StorageError, _atomic_write, _encode, _read
 
@@ -149,8 +150,13 @@ class Projects:
             for mission, source in zip(MISSIONS, sources, strict=True):
                 archive.writestr(mission.filename, source)
             archive.writestr("main.py", ENTRY_POINT)
-            archive.write(Path(__file__).with_name("runtime.py"), "runtime.py")
-            archive.write(Path(__file__).with_name("kingdom_view.py"), "kingdom_view.py")
+            for name in ("runtime.py", "kingdom_view.py"):
+                if PACKAGED:
+                    from play_materials import TEMPLATES
+
+                    archive.writestr(name, TEMPLATES[name])
+                else:
+                    archive.write(Path(__file__).with_name(name), name)
             archive.writestr("test_game.py", export_tests())
             archive.writestr("README.md", "# 自作テキストRPG\n\nPython 3.12以上で動きます。\n"
                              "\n展開したフォルダーで `python main.py` を実行します。\n"

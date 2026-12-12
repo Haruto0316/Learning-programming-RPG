@@ -1,7 +1,7 @@
 """既存のWindowsビルドをローカル検証用のZIPにまとめる。"""
 
 import argparse
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -10,20 +10,33 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "CodeGrimoire"
 
 
+def check_distribution_file(path: PurePosixPath) -> None:
+    if (path.suffix.lower() in {".py", ".pyw", ".pyc", ".pyo", ".pyi", ".spec", ".pdb", ".key", ".pem"}
+            or any(part.lower() in {".git", ".venv", "__pycache__"} for part in path.parts)
+            or path.name.lower().startswith(".env")
+            or path.name.lower() in {"save.json", "save.backup.json", "autosave.json", "autosave.backup.json",
+                                     "settings.json", "spells.json", "project.json", "developer_answers.md"}):
+        raise ValueError(f"配布対象外のファイルがあります。{path}")
+
+
 def package(build: Path, output: Path) -> None:
     build = build.resolve()
     output = output.resolve()
     if output.is_relative_to(build):
         raise ValueError("ZIPの保存先はビルドフォルダーの外を指定してください。")
-    if not (build / "CodeGrimoire.exe").is_file() or not (build / "_internal").is_dir():
-        raise ValueError("CodeGrimoire.exe と _internal が入っているビルドフォルダーを指定してください。")
+    if not (build / "CodeGrimoire.exe").is_file() or not (
+        (build / "_internal").is_dir() or (build / "python312.dll").is_file()
+    ):
+        raise ValueError("CodeGrimoire.exe と実行に必要なファイルが入ったフォルダーを指定してください。")
 
     files = {}
     for source in build.rglob("*"):
         if source.is_symlink() or source.is_junction():
             raise ValueError(f"リンクはZIPに含められません。{source}")
         if source.is_file():
-            files[source.relative_to(build).as_posix()] = source
+            name = source.relative_to(build).as_posix()
+            check_distribution_file(PurePosixPath(name))
+            files[name] = source
 
     files.update({
         "PLAYTEST.md": ROOT / "docs" / "PLAYTEST.md",

@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 from textwrap import dedent
 
+from content_revision import PACKAGED
+
 
 @dataclass(frozen=True)
 class ApiSource:
@@ -16,6 +18,10 @@ class ApiSource:
 
     @lru_cache
     def lines(self) -> tuple[str, ...]:
+        if PACKAGED:
+            from play_materials import PAGES
+
+            return PAGES[self.title]
         source = (Path(__file__).resolve().parents[1] / self.file).read_text(encoding="utf-8")
         rows = source.splitlines()
         definitions = {node.name: node for node in ast.walk(ast.parse(source))
