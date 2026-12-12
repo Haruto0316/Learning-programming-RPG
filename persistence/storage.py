@@ -110,10 +110,17 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     if (
         world is None or timestamp.tzinfo is None
         or any(type(value) is not int for value in (x, y, hp, mp))
-        or not world.walkable((x, y)) or not (1 <= hp <= MAX_HP and 0 <= mp <= MAX_MP)
+        or not (1 <= hp <= MAX_HP and 0 <= mp <= MAX_MP)
         or type(met_npc) is not bool or type(won_battle) is not bool
     ):
         raise StorageError("旅の記録に不正な値があります。")
+    if not world.walkable((x, y)):
+        # 旧版で歩けた空き地に建物などが加わった場合だけ、同じ街の入口へ戻す。
+        if ("map_layout" not in data and 0 <= y < len(world.tiles) and 0 <= x < len(world.tiles[y])
+                and world.tiles[y][x] in "BCSFADWLPR"):
+            x, y = world.start
+        else:
+            raise StorageError("旅の記録に不正な値があります。")
     try:
         learning = LearningProgress.from_json(data.get("learning", {}), met_npc)
         guardians = {f"{area.id}:{guardian.trial}" for area in game.worlds.values() for guardian in area.guardians}
@@ -166,7 +173,7 @@ class Storage:
             raise StorageError("フィールドまたはメニューから保存してください。")
         x, y = game.player.position
         data = {
-            "version": VERSION, "map_id": game.world.id,
+            "version": VERSION, "map_id": game.world.id, "map_layout": 2,
             "saved_at": datetime.now(timezone.utc).isoformat(),
             "player": {"x": x, "y": y, "hp": game.player.hp, "mp": game.player.mp},
             "met_npc": game.met_npc, "won_battle": game.won_battle,

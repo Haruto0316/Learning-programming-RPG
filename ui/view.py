@@ -23,6 +23,7 @@ from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import CAST_OUTPUT_MS, active_effect, active_phase, draw_effect
 from ui.battle_lesson import Page
+from ui.field_art import Landscape
 from ui.lesson_preview import STEPS, preview_source
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
 from ui.spell_input import BUTTONS, OUTPUT_AREA, OUTPUT_LINES, PREVIEW_AREA, PREVIEW_LINES, printable_output, result_rows
@@ -412,90 +413,7 @@ class View:
             self.button((936, 625, 209, 44), "F10 見直しを終える" if app.tutorial_parent == Scene.PAUSE else "F10 旅を始める", pygame.K_F10)
 
     def build_map(self, world: World) -> pygame.Surface:
-        board = pygame.Surface((len(world.tiles[0]) * TILE, len(world.tiles) * TILE))
-        floors = {
-            "archive": ("#514636", "#574a3c"), "ice": ("#41637e", "#486d87"),
-            "grove": ("#274e3c", "#2f5a43"), "workshop": ("#523d42", "#60464a"),
-            "canal": ("#405a60", "#4c6567"), "forge": ("#624838", "#705441"), "tower": ("#424263", "#494966"),
-            "garden": ("#254944", "#28514a"),
-            "echo": ("#263b50", "#30475e"),
-            "records": ("#31294a", "#3b3156"),
-            "citadel": ("#5a593c", "#686044"), "castle": ("#382638", "#472c41"),
-            "crystal-town": ("#446266", "#4e7174"),
-            "dawn-town": ("#5c6845", "#667650"), "paper-town": ("#715d45", "#78664f"),
-            "grove-town": ("#405d3d", "#496745"), "wind-town": ("#464964", "#505674"),
-            "star-town": ("#394c50", "#425b60"), "harbor-town": ("#46566d", "#506783"),
-        }
-        barriers = {
-            "archive": ("#3e2c27", "#8e6a4d", "#d4ab76"),
-            "ice": ("#28455a", "#6f9eb3", "#b7d6e1"),
-            "grove": ("#183626", "#3d6145", "#7fa573"),
-            "workshop": ("#372931", "#a66950", "#dd9e66"),
-            "canal": ("#263e43", "#597277", "#92aaa6"),
-            "forge": ("#442e2d", "#93624b", "#dda875"), "tower": ("#282641", "#69628c", "#a6a2c8"),
-            "garden": ("#293c37", "#526b53", "#d0aa69"),
-            "echo": ("#232c41", "#52627f", "#98cbce"),
-            "records": ("#261e3c", "#63568c", "#c4aff2"),
-            "citadel": ("#373429", "#8b7952", "#dcca92"), "castle": ("#301d2c", "#80506a", "#d797a3"),
-            "crystal-town": ("#345259", "#687f82", "#a5e4df"),
-            "dawn-town": ("#3d4930", "#68794e", "#c3ce95"), "paper-town": ("#47392c", "#92795c", "#ddbd88"),
-            "grove-town": ("#2c402d", "#5a7650", "#abc393"), "wind-town": ("#313749", "#687098", "#b5c8df"),
-            "star-town": ("#293b45", "#53707c", "#9dc9d8"), "harbor-town": ("#354254", "#627b93", "#acd2e5"),
-        }
-        grass = floors.get(world.theme, ("#426548", "#4b6d4a"))
-        base, wall, ridge = barriers.get(world.theme, ("#2a3e3c", "#4b6760", "#789184"))
-        for y, row in enumerate(world.tiles):
-            for x, char in enumerate(row):
-                left, top = x * TILE, y * TILE
-                color = grass[(x + y) % 2]
-                pygame.draw.rect(board, color, (left, top, TILE, TILE))
-                if char == "T":
-                    pygame.draw.rect(board, "#5a4a3a", (left + 18, top + 29, 9, 11))
-                    pygame.draw.polygon(board, "#25463d", [(left + 22, top + 3), (left + 5, top + 34), (left + 39, top + 34)])
-                    pygame.draw.polygon(board, "#65936a", [(left + 22, top + 5), (left + 9, top + 26), (left + 34, top + 26)])
-                elif char == "#":
-                    pygame.draw.rect(board, base, (left, top, TILE, TILE))
-                    pygame.draw.rect(board, wall, (left + 2, top + 4, 40, 31), border_radius=3)
-                    pygame.draw.line(board, ridge, (left + 4, top + 7), (left + 39, top + 7), 2)
-                    if world.theme in ("archive", "echo"):
-                        for book in (8, 15, 24, 31):
-                            pygame.draw.rect(board, ridge if book % 2 else base, (left + book, top + 14, 4, 15))
-                    elif world.theme == "workshop":
-                        for rivet in (8, 35):
-                            pygame.draw.circle(board, ridge, (left + rivet, top + 25), 2)
-                elif char == "~":
-                    water = {"ice": "#5284a0", "canal": "#235970", "records": "#42487c"}.get(world.theme, "#315f74")
-                    pygame.draw.rect(board, water, (left, top, TILE, TILE))
-                    pygame.draw.line(board, "#8abac2", (left + 5, top + 14), (left + 27, top + 14), 2)
-                    pygame.draw.line(board, "#8abac2", (left + 19, top + 30), (left + 39, top + 30), 2)
-                elif char in ("H", "M"):
-                    roof = {"canal": "#588b96", "crystal-town": "#8290ba"}.get(world.theme, "#aa6652")
-                    pygame.draw.rect(board, base, (left, top, TILE, TILE))
-                    pygame.draw.rect(board, GOLD if char == "M" else roof, (left + 2, top + 1, 40, 22), border_radius=4)
-                    pygame.draw.rect(board, wall, (left + 3, top + 25, 38, 15))
-                    pygame.draw.rect(board, ridge, (left + 16, top + 27, 12, 10))
-                elif world.theme == "canal" and y == 6 and world.tiles[y - 1][x] == "~" and world.tiles[y + 1][x] == "~":
-                    pygame.draw.rect(board, "#927552", (left, top + 3, TILE, TILE - 6))
-                    for plank in (9, 20, 31):
-                        pygame.draw.line(board, "#654f42", (left, top + plank), (left + TILE, top + plank), 2)
-                elif world.theme == "garden" and (x * 3 + y) % 5 == 0:
-                    star_x, star_y = left + 21, top + 23
-                    pygame.draw.line(board, "#bdae73", (star_x - 4, star_y), (star_x + 4, star_y))
-                    pygame.draw.line(board, "#bdae73", (star_x, star_y - 4), (star_x, star_y + 4))
-                elif world.theme == "tower":
-                    pygame.draw.line(board, "#6e6b8e", (left + 5, top + 35), (left + 38, top + 6), 1)
-                elif world.theme == "records":
-                    pygame.draw.polygon(board, "#655681", [(left + 22, top + 12), (left + 31, top + 22),
-                                                            (left + 22, top + 32), (left + 13, top + 22)], width=1)
-                elif world.theme in ("archive", "echo", "workshop", "canal", "forge"):
-                    pygame.draw.line(board, base, (left, top + TILE - 1), (left + TILE - 1, top + TILE - 1))
-                    pygame.draw.line(board, base, (left + TILE - 1, top), (left + TILE - 1, top + TILE - 1))
-                elif world.theme == "ice" and (x + 2 * y) % 3 == 0:
-                    pygame.draw.circle(board, "#a5c8d5", (left + 9, top + 28), 2)
-                elif (x * 3 + y * 7) % 5 == 0:
-                    pygame.draw.rect(board, "#779668", (left + 7, top + 29, 4, 8))
-                    pygame.draw.rect(board, "#779668", (left + 13, top + 33, 4, 4))
-        return board
+        return Landscape(world).render(TILE)
 
     def field_encounter(self, position: tuple[int, int], art: pygame.Surface, label: str,
                         color: str, *, boss: bool = False, sealed: bool = False) -> None:
@@ -555,7 +473,9 @@ class View:
             self.text("↔", x + 10, y + 9, 21, GOLD)
             destination = self.label(game.worlds[link.destination].name, 15, GOLD)
             left = min(x, ORIGIN[0] + self.map_surface.get_width() - destination.get_width() - 5)
-            self.surface.blit(destination, (left, y - 18))
+            box = destination.get_rect(bottomleft=(left, y))
+            pygame.draw.rect(self.surface, BG, box.inflate(10, 3), border_radius=4)
+            self.surface.blit(destination, box)
 
         for fx, fy in game.world.campfires:
             tile = pygame.Rect(ORIGIN[0] + fx * TILE, ORIGIN[1] + fy * TILE, TILE, TILE)
@@ -568,6 +488,7 @@ class View:
             pygame.draw.polygon(self.surface, GOLD, [(x - 5, y + 8), (x + 1, y - 5), (x + 5, y + 8)])
             tag = self.label("焚火", 15, GOLD)
             tag_box = tag.get_rect(midbottom=(x, tile.top + 1))
+            pygame.draw.rect(self.surface, BG, tag_box.inflate(10, 3), border_radius=4)
             self.surface.blit(tag, tag_box)
             px, py = game.player.position
             if game.scene == Scene.FIELD and abs(px - fx) + abs(py - fy) <= 1:
@@ -576,6 +497,7 @@ class View:
         px, py = game.player.position
         self.surface.blit(self.player_sprites[game.player.facing], (ORIGIN[0] + px * TILE + 4, ORIGIN[1] + py * TILE))
         nearby = game.world.nearby_people(game.player.position)
+        nameplates = []
         for index, person in enumerate(game.world.people):
             nx, ny = person.position
             x, y = ORIGIN[0] + nx * TILE, ORIGIN[1] + ny * TILE
@@ -584,6 +506,17 @@ class View:
             prefix = "店  " if person.merchant else "依頼  " if person.quest_board else ""
             name = self.label(prefix + person.name, 16, GOLD)
             tag = name.get_rect(midbottom=(x + TILE // 2, y))
+            for other, _ in nameplates:
+                if tag.inflate(36, 0).colliderect(other):
+                    gap = (other.width + tag.width) // 2 + 20 - abs(other.centerx - tag.centerx)
+                    shift = (gap + 1) // 2 * (1 if tag.centerx > other.centerx else -1)
+                    tag.x += shift
+                    other.x -= shift
+            nameplates.append((tag, name))
+        for index, (tag, name) in enumerate(nameplates):
+            person = game.world.people[index]
+            nx, ny = person.position
+            x, y = ORIGIN[0] + nx * TILE, ORIGIN[1] + ny * TILE
             pygame.draw.rect(self.surface, "#283e45", tag.inflate(12, 4), border_radius=4)
             self.surface.blit(name, tag)
             if game.scene == Scene.FIELD and person in nearby:
