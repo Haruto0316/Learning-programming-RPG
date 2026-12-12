@@ -578,7 +578,7 @@ class Evaluator:
     def require(self, level: int, node: ast.AST) -> None:
         if self.level < level:
             lesson = LESSON_TITLES[level - 1]
-            fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "マップの「学」の印で練習できます。")
+            fail("未習得", node, f"この機能は「{lesson}」の合格後に使えます。", "マップで「練習」と書かれた場所に行くと試せます。")
 
     def analyze_enemy(self, node: ast.AST) -> None:
         if self.enemy_analyzed is None:

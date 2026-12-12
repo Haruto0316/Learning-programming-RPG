@@ -337,7 +337,9 @@ class App:
                 result = execute(editor.code.text, 2, elements=())
                 editor.show_result(result)
                 self.tutorial_elapsed = 0
-                editor.message = "画面に1行目から順に出ました。" if result.output else "print() で文字や計算の答えを出せます。"
+                if result.error is None:
+                    editor.message = ("書いた順に、下の出力結果に表示されました。" if result.output
+                                      else "print() で文字や計算の答えを出せます。")
         elif key == pygame.K_F4 and not editor.composition and self.game.scene == Scene.BATTLE_LESSON:
             self.open_lesson_preview(self.battle_lesson.lesson)
         elif key == pygame.K_F3 and not editor.composition and self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):

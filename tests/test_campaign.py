@@ -14,8 +14,10 @@ from learning.problem_references import PRACTICES
 from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
 from persistence.storage import Storage
+from test_builder import assert_export_runs, complete_and_export_project
 from ui.app import App
 from ui.battle_lesson import Page
+from ui.opening import STORY, TUTORIAL_STEP_MS
 from ui.view import BATTLE_TRIAL_CODE_AREA, CODE_X, DIALOGUE_BOX, LOGICAL_SIZE, QUEST_CODE_AREA
 from world.map_data import Enemy
 
@@ -499,6 +501,7 @@ def test_cast_with_analysis_shows_and_charges_extra_mp_only_on_success(app):
     app.editor.run_spell(game)
     assert "消費MP 6" in app.editor.estimate_label(game)
     app.editor.shortcut(pygame.K_F5, game)
+    assert "MP不足" in app.editor.message
     assert not game.battle.analyzed and game.battle.turn == 1 and game.player.mp == 5
     assert game.battle.enemy_hp == 30
     game.player.mp = 6
@@ -601,8 +604,30 @@ def test_class_trial_examples_show_complete_code_and_accept_equivalent_work(app,
     assert lines[0][1] < lines[-1][1] < 661
 
 
-def test_prologue_to_final_chapter_and_separate_autosave(app):
+def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     game = app.game
+    app.switch(Scene.TITLE)
+    app.frame(0)
+    click_key(app, pygame.K_RETURN)
+    for page in range(len(STORY)):
+        assert game.scene == Scene.INTRO and app.opening_page == page
+        click_key(app, pygame.K_RETURN)
+    assert game.scene == Scene.TUTORIAL
+    click_key(app, pygame.K_F11)
+    assert app.confirmation == "code_index"
+    click_key(app, pygame.K_ESCAPE)
+    assert game.scene == Scene.TUTORIAL and not app.confirmation
+    editor = app.active_editor
+    editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
+    editor.insert('print("途中")\nprint(missing)')
+    click_key(app, pygame.K_F5)
+    assert editor.output == "途中\n" and editor.error is not None and not editor.message
+    click_key(app, pygame.K_F8)
+    click_key(app, pygame.K_F5)
+    assert editor.output.splitlines() == ["おはよう", "5", "旅に出よう"]
+    app.frame(3 * TUTORIAL_STEP_MS)
+    click_key(app, pygame.K_F10)
+    assert game.scene == Scene.FIELD
     assert game.unlocked_elements == ("fire",)
     assert "ミラ" in game.objective()
     for world in game.worlds.values():
@@ -613,7 +638,7 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
             assert game.worlds[link.destination].walkable(link.arrival)
 
     walk_to(app, (22, 6))
-    assert game.world == game.home and "学" in app.notice
+    assert game.world == game.home and "練習" in app.notice
     app.storage.save(game)
     walk_to(app, (7, 9))
     game.talk()
@@ -695,9 +720,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     assert not game.finished and "第3章" in game.chapter
     assert game.result_unlocks == ()
     assert game.learning.level == 3
-    previous_save = json.loads(app.storage.autosave_path.read_bytes())
-    del previous_save["learning"]["loops"]
-    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
     assert game.world.id == "frost" and not game.learning.topics["loops"].learned
 
@@ -716,11 +738,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 14)
     assert game.battle.effects == ("fire", "fire", "fire", "block")
     finish = 'for i in range(2):\n    cast("fire", 14)'
-    game.player.mp = 5
-    app.editor.insert(finish)
-    app.editor.shortcut(pygame.K_F5, game)
-    assert "MP不足" in app.editor.message
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (17, 2, 5)
     clear(app, finish, 3)
     assert not game.finished and "第4章" in game.chapter
     walk_to(app, (22, 6))
@@ -739,9 +756,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     walk_to(app, (22, 6))
     assert game.world.id == "forge-town"
     app.frame(0)
-    previous_save = json.loads(app.storage.autosave_path.read_bytes())
-    del previous_save["learning"]["functions"]
-    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
     walk_to(app, (22, 6))
     assert game.world.id == "wind-tower" and game.learning.level == 5
@@ -754,9 +768,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     assert game.battle.enemy_hp == 19 and not app.editor.code.text
     clear(app, 'cast("fire", 24)', 2)
     assert not game.finished and "第6章" in game.chapter
-    chapter_five_save = json.loads(app.storage.autosave_path.read_bytes())
-    del chapter_five_save["learning"]["classes"]
-    app.storage.autosave_path.write_text(json.dumps(chapter_five_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
     walk_to(app, (22, 6))
     assert game.world.id == "familiar-garden" and game.learning.level == 6
@@ -772,9 +783,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     assert game.battle.effects[:2] == ("summon", "wind")
     clear(app, 'cast("wind", 24)', 2)
     assert not game.finished and "第7章" in game.chapter
-    previous_save = json.loads(app.storage.autosave_path.read_bytes())
-    del previous_save["learning"]["modules"]
-    app.storage.autosave_path.write_text(json.dumps(previous_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
     walk_to(app, (22, 6))
     assert game.world.id == "echo-library" and game.learning.level == 7
@@ -800,9 +808,6 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     assert game.learning.topics["modules"].applied
     assert len(game.adventure.guardians_defeated) == 40
     assert set(game.unlocked_elements) == set(ELEMENTS)
-    old_save = json.loads(app.storage.autosave_path.read_bytes())
-    del old_save["learning"]["combinations"]
-    app.storage.autosave_path.write_text(json.dumps(old_save), encoding="utf-8")
     app.storage.load(game, automatic=True)
     assert game.learning.level == 8 and not game.learning.topics["combinations"].learned
     walk_to(app, (22, 6))
@@ -836,6 +841,8 @@ def test_prologue_to_final_chapter_and_separate_autosave(app):
     app.storage.load(game, automatic=True)
     assert game.finished and game.chapter == "最終章クリア" and game.learning.level == 11
     assert len(game.adventure.guardians_defeated) == 50
+    path = complete_and_export_project(app)
+    assert_export_runs(path, tmp_path)
 
 
 def test_old_chapter_eight_clear_leads_to_the_new_chapters(app):

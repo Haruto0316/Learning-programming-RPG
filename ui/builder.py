@@ -52,7 +52,7 @@ class Builder:
         if level >= mission.level:
             self.editor.start(load_saved=False)
         else:
-            self.editor.message = "対応する章の最初の敵と戦い、チュートリアルを終えましょう。"
+            self.editor.message = "対応する章のマップで「練習」の問題に合格すると書けます。"
         return True
 
     def finish_edit(self) -> bool:
@@ -115,7 +115,7 @@ class Builder:
         except (OSError, StorageError):
             self.editor.message = "ZIPを書き出せませんでした。"
             return None
-        self.editor.message = "ZIPを書き出しました。"
+        self.editor.message = "ZIPを書き出しました。展開したフォルダーで python main.py を実行すると遊べます。"
         self.editor.output = f"projects/exports\n{path.name}"
         return path
 

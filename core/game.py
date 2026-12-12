@@ -205,7 +205,7 @@ class Game:
     def objective(self) -> str:
         if self.scene == Scene.BATTLE_LESSON:
             if self.battle is None:
-                return "朝市の街や封印書庫へ進む" if self.won_battle else "「学」の印の問題を解く"
+                return "朝市の街や封印書庫へ進む" if self.won_battle else "本のアイコンでコードの問題を解く"
             return "最初の敵との戦闘で、新しいコードを練習する"
         if self.battle is not None:
             if self.scene == Scene.RESULT:
@@ -216,9 +216,9 @@ class Game:
         if not self.met_npc:
             return "村で記録係ミラに話しかける"
         if self.study_position is not None:
-            return "「学」の印へ行き、コードの問題に合格する"
+            return "「練習」と書かれた本の場所に行き、コードの問題に合格する"
         if self.training_guardian is not None:
-            return "「学」の印へ行き、最初の敵との練習を始める"
+            return "「練習」と書かれたモンスターの場所に行き、コードを試す"
         if self.remaining_guardians and self.learning.level >= self.remaining_guardians[0].enemy.lesson:
             if self.area_cleared:
                 return f"{self.world.name}で追加されたコード問題に挑戦できる"
@@ -311,11 +311,11 @@ class Game:
         if portal is not None and portal.destination in self.worlds:
             if ((portal.guard == "prologue" and not self.won_battle)
                 or (portal.guard not in ("", "prologue") and portal.guard not in self.adventure.defeated)):
-                self.field_message = ("「学」の印の問題に合格すると、この出口が開きます。"
+                self.field_message = ("マップの「練習」でコードの問題に合格すると、この出口が開きます。"
                                       if portal.guard == "prologue" else "番人を倒すと、この出口が開きます。")
                 return
             if self.learning.level < portal.lesson:
-                self.field_message = f"「学」の印で「{LESSON_TITLES[portal.lesson - 1]}」に合格すると、先へ進めます。"
+                self.field_message = f"マップの「練習」で「{LESSON_TITLES[portal.lesson - 1]}」に合格すると、先へ進めます。"
                 return
             self.world = self.worlds[portal.destination]
             self.player.position = portal.arrival
@@ -336,7 +336,7 @@ class Game:
             training = guardian is not None and guardian == self.training_guardian
             if self.learning.level < enemy.lesson and not training:
                 lesson = LESSON_TITLES[enemy.lesson - 1]
-                self.field_message = f"「学」の印の敵と「{lesson}」を練習してから挑戦しましょう。"
+                self.field_message = f"「練習」と書かれたモンスターと「{lesson}」を練習してから挑戦しましょう。"
                 return
             trials = (TRIALS[guardian.trial],) if guardian is not None else (
                 BOSS_TRIALS[self.world.id] if self.world.guardians else ())

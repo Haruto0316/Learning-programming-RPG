@@ -221,6 +221,12 @@ class View:
         self.small_slime = pygame.transform.scale_by(self.slime, 0.36)
         self.small_battle_sprites = {theme: pygame.transform.scale_by(art, 0.36)
                                      for theme, art in self.battle_sprites.items()}
+        self.field_monsters = {theme: pygame.transform.scale(art, (28, 24))
+                               for theme, art in self.battle_sprites.items()}
+        self.field_slime = pygame.transform.scale_by(slime, 2)
+        self.field_book = pygame.Surface((28, 20), pygame.SRCALPHA)
+        pygame.draw.polygon(self.field_book, GOLD, [(0, 0), (13, 3), (27, 0), (27, 16), (13, 19), (0, 16)])
+        pygame.draw.line(self.field_book, LINE, (13, 3), (13, 18), 2)
         self.map_surface = self.build_map(world)
         self.map_world_id = world.id
 
@@ -481,6 +487,30 @@ class View:
                     pygame.draw.rect(board, "#779668", (left + 13, top + 33, 4, 4))
         return board
 
+    def field_encounter(self, position: tuple[int, int], art: pygame.Surface, label: str,
+                        color: str, *, boss: bool = False, sealed: bool = False) -> None:
+        x, y = (ORIGIN[0] + position[0] * TILE + TILE // 2, ORIGIN[1] + position[1] * TILE + TILE // 2)
+        if boss:
+            shield = [(x - 20, y - 20), (x + 20, y - 20), (x + 20, y + 10), (x, y + 21), (x - 20, y + 10)]
+            pygame.draw.polygon(self.surface, BG, shield)
+            pygame.draw.polygon(self.surface, color, shield, 2)
+            art = pygame.transform.scale(art, (34, 27))
+        else:
+            pygame.draw.circle(self.surface, BG, (x, y), 19)
+            pygame.draw.circle(self.surface, color, (x, y), 18, 2)
+        self.surface.blit(art, art.get_rect(midbottom=(x, y + 10)))
+        if boss and sealed:
+            pygame.draw.rect(self.surface, color, (x + 10, y - 18, 9, 10), 2, border_radius=3)
+            pygame.draw.rect(self.surface, color, (x + 8, y - 13, 13, 9), border_radius=2)
+        elif boss:
+            pygame.draw.polygon(self.surface, color, [(x - 9, y - 18), (x - 4, y - 15), (x, y - 20),
+                                                      (x + 4, y - 15), (x + 9, y - 18), (x + 7, y - 12), (x - 7, y - 12)])
+        if label:
+            tag = self.label(label, 13, color)
+            box = tag.get_rect(midbottom=(x, y + 20))
+            pygame.draw.rect(self.surface, BG, box.inflate(6, 0), border_radius=3)
+            self.surface.blit(tag, box)
+
     def field(self, app: "App") -> None:
         game = app.game
         if self.map_world_id != game.world.id:
@@ -493,25 +523,19 @@ class View:
 
         guardians = game.remaining_guardians
         training = game.training_guardian
-        marks = [(guardian.position, "学" if guardian == training else "守") for guardian in guardians]
+        monster = self.field_monsters.get(game.world.theme, self.field_slime)
+        for guardian in guardians:
+            practice = guardian == training
+            self.field_encounter(guardian.position, monster, "練習" if practice else "", TEAL if practice else GOLD)
         study = game.study_position
         if study is not None:
-            marks.append((study, "学"))
-        for (gx, gy), mark in marks:
-            center = (ORIGIN[0] + gx * TILE + TILE // 2, ORIGIN[1] + gy * TILE + TILE // 2)
-            pygame.draw.circle(self.surface, "#283e45", center, 18)
-            pygame.draw.circle(self.surface, GOLD, center, 16, 2)
-            label = self.label(mark, 17, GOLD)
-            self.surface.blit(label, label.get_rect(center=center))
+            self.field_encounter(study, self.field_book, "練習", TEAL)
 
         if game.world.encounter is not None:
-            tx, ty = game.world.encounter
-            cx, cy = ORIGIN[0] + tx * TILE + TILE // 2, ORIGIN[1] + ty * TILE + TILE // 2
-            pygame.draw.circle(self.surface, "#283e45", (cx, cy), 20)
-            color = TEAL if game.area_cleared else (MUTED if guardians else GOLD)
-            pygame.draw.circle(self.surface, color, (cx, cy), 17, 2)
-            mark = "✓" if game.area_cleared else ("×" if guardians else "!")
-            self.surface.blit(self.label(mark, 22, color), self.label(mark, 22, color).get_rect(center=(cx, cy)))
+            sealed = bool(guardians) and not game.area_cleared
+            color = TEAL if game.area_cleared else (MUTED if sealed else ELEMENT_COLORS["fire"])
+            self.field_encounter(game.world.encounter, monster, "撃破" if game.area_cleared else "ボス", color,
+                                 boss=True, sealed=sealed)
         for link in game.world.exits:
             if link.destination not in game.worlds:
                 continue
@@ -1057,7 +1081,7 @@ class View:
             self.code_area(app)
         else:
             self.panel(CODE_AREA, "#101e2b")
-            self.text(f"戦闘で「{mission.lesson}」を習うと書けます。", 501, 209, 19, MUTED)
+            self.text(f"マップの「練習」で「{mission.lesson}」に合格すると書けます。", 501, 209, 19, MUTED)
 
         self.spell_status(app)
         controls = ((pygame.K_F1, "F1 ヒント", 105), (pygame.K_F5, "F5 テスト", 100),
@@ -1644,7 +1668,7 @@ class View:
             entries = [("最初のプログラム", "コードを上から順に動かし、図鑑の使い方を練習します。", EXAMPLE)]
             lessons = app.review_lessons()
             entries.extend((lesson.title, lesson.goal, lesson.sample) for lesson in lessons)
-            self.text("「学」の印をクリアすると追加", 128, 548, 17, MUTED)
+            self.text("マップの「練習」をクリアすると追加", 128, 548, 17, MUTED)
         selected = app.review_index
         start = selected // 9 * 9
         for index, (title, _, _) in enumerate(entries[start:start + 9], start):

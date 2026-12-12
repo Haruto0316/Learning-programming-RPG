@@ -10,8 +10,7 @@ import pygame
 from builder.engine import verify
 from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
 from builder.project import Projects
-from core.game import CHAPTER_AREAS, Scene
-from learning.lessons import COMPLETED_STEP
+from core.game import Scene
 from magic.spells import SPARK
 from persistence.storage import Storage
 from ui.app import App
@@ -140,7 +139,7 @@ def test_builder_validates_full_tree_and_integration():
     assert locked.error.kind == "未習得" and "相手に合わせて選ぶ" in locked.error.hint
 
 
-def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, tmp_path):
+def test_builder_preview_and_export_before_learning(monkeypatch, tmp_path):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     app = App(Storage(tmp_path))
@@ -173,57 +172,63 @@ def test_builder_ui_retains_drafts_and_exports_a_playable_project(monkeypatch, t
         assert app.builder.index == len(MISSIONS) - 1 and not app.active_editor.active
         app.key(pygame.K_F8)
         assert not app.builder.store.exports.exists()
-        app.key(pygame.K_ESCAPE)
-        for topic in app.game.learning.topics.values():
-            topic.step = COMPLETED_STEP
-        app.game.adventure.defeated.update(CHAPTER_AREAS)
-        app.key(pygame.K_RETURN)
-        assert app.active_editor.active
-
-        def edit(source):
-            editor = app.active_editor
-            editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
-            editor.insert(source)
-
-        sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC,
-                   QUEST, SPELL_DAMAGE, PACK_SAVE, ENCODE_SAVE, LOAD_SAVED, WORLD_MOTION, WORLD_SCENE, ENDING)
-        for index, source in enumerate(sources):
-            app.frame(0)
-            target = next(target for target in app.view.click_targets if target.index == index)
-            app.click(target.rect.center)
-            edit(source)
-            if index == 1:
-                app.frame(0)
-                guide = next(target for target in app.view.click_targets if target.key == pygame.K_F4)
-                app.click(guide.rect.center)
-                assert app.confirmation == "builder_guide"
-                assert app.active_editor.code.text == source
-                app.frame(0)
-                app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_ESCAPE))
-                assert not app.confirmation and app.active_editor.active
-            app.editor_key(pygame.K_F5, 0)
-            assert app.builder.project.modules[index].accepted == source
-        assert app.confirmation == "restoration_ending"
-        app.frame(0)
-        app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_RETURN))
-        assert not app.confirmation
-        app.builder.select(2, app.game.learning.level)
-        edit('def battle_result(hero_hp, enemy_hp):\n    print("ここまで動きました")\n    return missing')
-        app.editor_key(pygame.K_F5, 0)
-        assert app.active_editor.error.kind == "NameError"
-        assert app.active_editor.output == "ここまで動きました\n"
-        store = Projects(tmp_path)
-        restored = store.load()
-        assert restored.modules[2].accepted == RESULT
-        assert restored.modules[2].draft.endswith("return missing")
-        assert restored.modules[2].history[0] == RESULT
-        app.editor_key(pygame.K_F10, 0)
-        assert app.active_editor.code.text == RESULT
-        app.editor_key(pygame.K_F8, 0)
-        path, = store.exports.glob("*.zip")
     finally:
         pygame.quit()
 
+
+def complete_and_export_project(app):
+    app.key(pygame.K_ESCAPE)
+    assert app.game.scene == Scene.PAUSE
+    app.selection = app.pause_index(Scene.BUILDER)
+    app.key(pygame.K_RETURN)
+    assert app.game.scene == Scene.BUILDER and app.active_editor.active
+
+    def edit(source):
+        editor = app.active_editor
+        editor.code.anchor, editor.code.caret = 0, len(editor.code.text)
+        editor.insert(source)
+
+    sources = (TITLE, DAMAGE_WITH_IF, RESULT, EXPERIENCE, INVENTORY, RECOVERY, GROWTH, ENEMY, PLAYER, ITEM, SPELL, NPC,
+               QUEST, SPELL_DAMAGE, PACK_SAVE, ENCODE_SAVE, LOAD_SAVED, WORLD_MOTION, WORLD_SCENE, ENDING)
+    for index, source in enumerate(sources):
+        app.frame(0)
+        target = next(target for target in app.view.click_targets if target.index == index)
+        app.click(target.rect.center)
+        edit(source)
+        if index == 1:
+            app.frame(0)
+            guide = next(target for target in app.view.click_targets if target.key == pygame.K_F4)
+            app.click(guide.rect.center)
+            assert app.confirmation == "builder_guide"
+            assert app.active_editor.code.text == source
+            app.frame(0)
+            app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_ESCAPE))
+            assert not app.confirmation and app.active_editor.active
+        app.editor_key(pygame.K_F5, 0)
+        assert app.builder.project.modules[index].accepted == source
+    assert app.confirmation == "restoration_ending"
+    app.frame(0)
+    app.click(next(target.rect.center for target in app.view.click_targets if target.key == pygame.K_RETURN))
+    assert not app.confirmation
+    app.builder.select(2, app.game.learning.level)
+    edit('def battle_result(hero_hp, enemy_hp):\n    print("ここまで動きました")\n    return missing')
+    app.editor_key(pygame.K_F5, 0)
+    assert app.active_editor.error.kind == "NameError"
+    assert app.active_editor.output == "ここまで動きました\n"
+    store = app.builder.store
+    restored = store.load()
+    assert restored.modules[2].accepted == RESULT
+    assert restored.modules[2].draft.endswith("return missing")
+    assert restored.modules[2].history[0] == RESULT
+    app.editor_key(pygame.K_F10, 0)
+    assert app.active_editor.code.text == RESULT
+    app.editor_key(pygame.K_F8, 0)
+    path, = store.exports.glob("*.zip")
+    assert "python main.py" in app.active_editor.message
+    return path
+
+
+def assert_export_runs(path, tmp_path):
     extracted = tmp_path / "standalone"
     with ZipFile(path) as archive:
         assert archive.read("presentation.py").decode("utf-8") == TITLE

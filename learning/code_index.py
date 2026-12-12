@@ -24,7 +24,7 @@ class Entry:
         if self.element is not None and (level < self.level or self.element not in elements):
             return element_unlock_hint(self.element)
         if level < self.level:
-            return f"「学」の印で「{LESSON_TITLES[self.level - 1]}」に合格すると使えます。"
+            return f"マップの「練習」で「{LESSON_TITLES[self.level - 1]}」に合格すると使えます。"
         return ""
 
 
