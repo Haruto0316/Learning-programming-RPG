@@ -54,17 +54,28 @@ def test_round_trip_at_game_start(saved):
     assert restored.scene == game.scene
 
 
-def test_uses_previous_save_after_corruption(saved):
+@pytest.mark.parametrize("automatic", [False, True])
+@pytest.mark.parametrize("missing", [False, True])
+def test_recovers_previous_save_and_preserves_backup(saved, automatic, missing):
     game, storage = saved
     start = game.player.position
+    primary, backup = storage.save_files(automatic)
+    storage.save(game, automatic=automatic)
     game.move(1, 0)
-    storage.save(game)
-    storage.save_path.write_bytes(b"{")
-    assert storage.load(game) is True
+    storage.save(game, automatic=automatic)
+    previous = backup.read_bytes()
+    if missing:
+        primary.unlink()
+    else:
+        primary.write_bytes(b"{")
+    assert storage.has_save(automatic=automatic)
+    assert storage.load(game, automatic=automatic) is True
     assert game.player.position == start
     game.move(1, 0)
-    storage.save(game)
-    assert storage.backup_path.exists()
+    assert game.player.position != start
+    storage.save(game, automatic=automatic)
+    assert backup.read_bytes() == previous
+    assert storage.load(game, automatic=automatic) is False
 
 
 @pytest.mark.parametrize("invalid", [True, -1, 37, None])
@@ -96,6 +107,29 @@ def test_incompatible_version_is_protected(saved):
     with pytest.raises(NewerVersion):
         storage.save(game)
     assert storage.save_path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_incompatible_backup_is_protected(saved, automatic):
+    game, storage = saved
+    primary, backup = storage.save_files(automatic)
+    storage.save(game, automatic=automatic)
+    original = primary.read_bytes()
+    raw = b'{"version": 2}'
+    backup.write_bytes(raw)
+    assert storage.load(game, automatic=automatic) is False
+    with pytest.raises(NewerVersion):
+        storage.save(game, automatic=automatic)
+    assert primary.read_bytes() == original
+
+    primary.unlink()
+    assert storage.has_save(automatic=automatic)
+    with pytest.raises(NewerVersion):
+        storage.load(game, automatic=automatic)
+    with pytest.raises(NewerVersion):
+        storage.save(game, automatic=automatic)
+    assert not primary.exists()
+    assert backup.read_bytes() == raw
 
 
 def test_settings_round_trip_and_rejects_invalid_value(tmp_path):

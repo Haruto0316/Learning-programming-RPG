@@ -176,6 +176,12 @@ class Storage:
         _validate_save(data, game)
         primary, backup = self.save_files(automatic)
         try:
+            _read(backup, CAMPAIGN_BYTES)
+        except NewerVersion:
+            raise
+        except (FileNotFoundError, StorageError):
+            pass
+        try:
             previous, raw = _read(primary, CAMPAIGN_BYTES)
             _validate_save(previous, game)
         except NewerVersion:
@@ -199,6 +205,8 @@ class Storage:
             try:
                 data, _ = _read(backup, CAMPAIGN_BYTES)
                 state = _validate_save(data, game)
+            except NewerVersion:
+                raise
             except (OSError, StorageError) as error:
                 raise StorageError("復元できる旅の記録がありません。") from error
             game.resume(*state)
