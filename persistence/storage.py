@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from core.adventure import Adventure
-from core.game import CHAPTER_AREAS, LEGACY_PROLOGUE_TRIALS, MAX_HP, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
+from core.game import CHAPTER_AREAS, LEGACY_PROLOGUE_TRIALS, MAX_MP, STARTING_SPELL_SLOTS, Game, Player, Scene
 from learning.side_quests import QUEST_TOWNS
 from interpreter.evaluator import Rejected, read_source
 from learning.progress import LearningProgress
@@ -110,7 +110,6 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
     if (
         world is None or timestamp.tzinfo is None
         or any(type(value) is not int for value in (x, y, hp, mp))
-        or not (1 <= hp <= MAX_HP and 0 <= mp <= MAX_MP)
         or type(met_npc) is not bool or type(won_battle) is not bool
     ):
         raise StorageError("旅の記録に不正な値があります。")
@@ -130,6 +129,8 @@ def _validate_save(data: dict, game: Game) -> tuple[Player, bool, bool, Learning
         adventure = Adventure.from_json(data.get("adventure", {}), battle_areas, won_battle, guardians)
     except ValueError as error:
         raise StorageError(str(error)) from error
+    if not (1 <= hp <= adventure.max_hp and 0 <= mp <= adventure.max_mp):
+        raise StorageError("旅の記録のHPまたはMPが不正です。")
     cleared = won_battle if world_id == game.home.id else world_id in adventure.defeated
     town_gate = QUEST_TOWNS.get(world_id)
     if town_gate:

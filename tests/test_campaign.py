@@ -13,7 +13,7 @@ from learning.lessons import COMPLETED_STEP, EXAM_STEP
 from learning.problem_references import PRACTICES
 from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import COUNTER, ELEMENTS, damage_factor, fire
-from persistence.storage import Storage
+from persistence.storage import Storage, StorageError
 from test_builder import assert_export_runs, complete_and_export_project
 from ui.app import App
 from ui.battle_lesson import Page
@@ -512,7 +512,32 @@ def test_unlimited_clear_unlocks_one_equipment_rematch_after_load(app):
     assert game.scene == Scene.FIELD and game.battle is None
 
 
-def test_boss_staff_stops_at_gate_and_lethal_strike_allows_retry(app):
+def test_each_chapter_has_distinct_boss_art_and_magic_only_attacks(app):
+    game = app.game
+    portraits = set()
+    for area in CHAPTER_AREAS:
+        reach_boss(app, area)
+        theme = game.world.theme
+        art = app.view.boss_sprites[theme]
+        portraits.add(pygame.image.tobytes(art, "RGBA"))
+        assert theme in app.view.field_bosses and theme in app.view.small_boss_sprites
+        app.key(pygame.K_RETURN)
+        assert app.battle_actions() == (None, Action.GUARD, Action.FLEE)
+        assert not game.act(Action.ATTACK) and game.battle.turn == 1
+        if game.battle.companion:
+            game.battle.enemy_hp = 0
+            assert not game.act(Action.ATTACK)
+        game.player.mp = 0
+        app.view.draw(app)
+        app.click(next(item.rect.center for item in app.view.click_targets if item.index == 1))
+        assert game.player.mp == game.guard_mp
+        app.key(pygame.K_DOWN)
+        app.key(pygame.K_RETURN)
+        assert game.scene == Scene.FIELD
+    assert len(portraits) == len(CHAPTER_AREAS)
+
+
+def test_boss_rejects_staff_and_lethal_strike_allows_retry(app):
     game = app.game
     reach_boss(app)
     app.key(pygame.K_DOWN)
@@ -520,7 +545,10 @@ def test_boss_staff_stops_at_gate_and_lethal_strike_allows_retry(app):
     battle = game.battle
     game.player.hp = 1
     battle.enemy_hp = battle.gate_hp + 1
-    assert game.act(Action.ATTACK) and battle.at_gate and battle.enemy_hp == 36
+    assert len(app.options(Scene.BATTLE)) == 3 and app.options(Scene.BATTLE)[0].startswith("コード")
+    assert not game.act(Action.ATTACK) and battle.staff_attacks == 0
+    assert battle.enemy_hp == 37 and battle.turn == 1 and game.player.hp == 1
+    assert game.act(fire(14)) and battle.at_gate and battle.enemy_hp == 36
     for _ in range(3):
         assert not game.answer_trial(evaluate("print(", 2))
     assert game.scene == Scene.RESULT and game.player.hp == 0 and not game.result_won
@@ -1379,6 +1407,31 @@ def test_skill_branches_change_staff_spells_guard_healing_and_gold(app):
     assert game.adventure.gold == 19 and game.result_won
 
 
+def test_maximum_stats_increase_on_rank_up_and_limit_recovery(app):
+    game = app.game
+    game.prepare_developer_stage("demon-castle")
+    game.player.hp, game.player.mp = 12, 9
+    for key in ("focus", "guard", "brace", "balm", "vigor", "flow", "chain", "edge", "potency"):
+        game.learn_skill(key)
+    assert (game.player.hp, game.player.mp) == (15, 11)
+    assert (game.adventure.max_hp, game.adventure.max_mp) == (39, 27)
+    game.player.position = game.world.campfires[0]
+    assert game.rest_at_campfire()
+    assert (game.player.hp, game.player.mp) == (39, 27)
+    game.player.hp += 1
+    with pytest.raises(StorageError):
+        app.storage.save(game)
+    game.player.hp -= 2
+    assert "1回復" in game.use_herb() and game.player.hp == 39
+    game.player.mp -= 1
+    game.battle = Battle()
+    game.scene = Scene.BATTLE
+    assert game.act(Action.GUARD) and game.player.mp == 27
+    game.take_damage(100)
+    game.leave_result()
+    assert (game.player.hp, game.player.mp) == (39, 27)
+
+
 def test_all_quest_points_can_buy_skills_and_ranks(app):
     game = app.game
     game.won_battle = True
@@ -1394,7 +1447,8 @@ def test_all_quest_points_can_buy_skills_and_ranks(app):
         for _ in range(skill.max_rank):
             app.key(pygame.K_RETURN)
         assert adventure.skill_rank(key) == skill.max_rank
-    assert adventure.points(True) == 0 and game.herb_healing == 34
+    assert adventure.points(True) == 0 and game.herb_healing == 24
+    assert (game.player.hp, game.player.mp) == (adventure.max_hp, adventure.max_mp) == (76, 55)
     app.frame(0)
     app.key(pygame.K_RETURN)
     assert "最大ランク" in app.notice
@@ -1404,6 +1458,7 @@ def test_all_quest_points_can_buy_skills_and_ranks(app):
     app.storage.load(game)
     assert game.adventure.skill_ranks == {"vigor": 10, "potency": 10, "fortune": 10}
     assert game.adventure.points(True) == 0
+    assert (game.player.hp, game.player.mp) == (76, 55)
 
     data = game.adventure.to_json()
     data["skill_ranks"]["potency"] = 11
@@ -1413,10 +1468,10 @@ def test_all_quest_points_can_buy_skills_and_ranks(app):
     game.battle = Battle(enemy_hp=100, enemy=Enemy(hp=100, element="fire", reward=5), guardian_id="test")
     game.scene = Scene.BATTLE
     assert game.act((fire(14), fire(14)))
-    assert game.battle.last_spell_damage == 38
+    assert game.battle.last_spell_damage == 28
     game.battle.enemy_hp = 1
     assert game.act(fire(14)) and game.result_won
-    assert game.adventure.gold == 29
+    assert game.adventure.gold == 19
 
 
 def test_retreat_saves_tutorial_step_and_reentering_resumes_the_same_stage(app):

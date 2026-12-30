@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
-from core.adventure import Adventure
+from core.adventure import MAX_HP, MAX_MP, Adventure
 from interpreter.evaluator import LESSON_TITLES, Outcome
 from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial, boss_answer_key
 from learning.lessons import COMPLETED_STEP
@@ -12,8 +12,6 @@ from learning.side_quests import QUEST_TOWNS, QUESTS
 from magic.spells import CHAPTER_REWARDS, ELEMENTS, FIRE_NAME, Spell, damage_factor, element_unlock_hint
 from world.map_data import Enemy, Guardian, NPC, Position, World
 
-MAX_HP = 36
-MAX_MP = 25
 ENEMY_MAX_HP = Enemy().hp
 STAFF_DAMAGE = 5
 MAX_STAFF_ATTACKS = 3
@@ -181,6 +179,16 @@ class Game:
         self.debug_infinite_mp = False
         self.practice_stats: tuple[int, int] | None = None
         self.study_retreat: Position | None = None
+
+    def restore_health_and_mana(self) -> None:
+        self.player.hp, self.player.mp = self.adventure.max_hp, self.adventure.max_mp
+
+    def learn_skill(self, key: str) -> str:
+        hp, mp = self.adventure.max_hp, self.adventure.max_mp
+        message = self.adventure.learn_skill(key, self.won_battle)
+        self.player.hp += self.adventure.max_hp - hp
+        self.player.mp += self.adventure.max_mp - mp
+        return message
 
     def new_game(self) -> None:
         self.resume(Player(self.home.start), False, False, world_id=self.home.id)
@@ -387,7 +395,7 @@ class Game:
                                  guardian_id=f"{self.world.id}:{guardian.trial}" if guardian else "",
                                  companion=self.world.companion if boss else None,
                                  companion_hp=self.world.companion.hp if boss and self.world.companion else 0,
-                                 is_boss=boss)
+                                 is_boss=boss and self.world != self.home)
             self.scene = Scene.BATTLE_LESSON if training else Scene.BATTLE
             if boss and trials:
                 self.scene = Scene.BOSS_OFFER
@@ -405,7 +413,7 @@ class Game:
         if self.scene != Scene.FIELD or self.world != self.home or not self.won_battle or self.learning.level < 1:
             return False
         self.practice_stats = (self.player.hp, self.player.mp)
-        self.player.hp, self.player.mp = MAX_HP, MAX_MP
+        self.restore_health_and_mana()
         self.battle = Battle(messages=["詠唱の練習を始めよう。"])
         self.scene = Scene.BATTLE
         return True
@@ -439,7 +447,7 @@ class Game:
     def rest_at_campfire(self) -> bool:
         if self.scene != Scene.FIELD or not self.world.near_campfire(self.player.position):
             return False
-        self.player.hp, self.player.mp = MAX_HP, MAX_MP
+        self.restore_health_and_mana()
         return True
 
     def advance_dialogue(self) -> None:
@@ -513,7 +521,7 @@ class Game:
 
     @property
     def herb_healing(self) -> int:
-        return 18 + 6 * int("balm" in self.adventure.skills) + self.adventure.skill_rank("vigor")
+        return 18 + 6 * int("balm" in self.adventure.skills)
 
     def act(self, action: Action | Spell | tuple[Spell, ...], *, summoned: bool = False, analysis_cost: int = 0,
             function_count: int = 1, efficient: bool = False, spell_output: str = "") -> bool:
@@ -554,6 +562,9 @@ class Game:
         target = battle.active_target
         effect_targets = [target] if summoned and spells else []
         if action == Action.ATTACK:
+            if battle.is_boss:
+                battle.messages = ["BOSS戦では杖で攻撃できません。cast() で魔法を使おう。"]
+                return False
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
                 return False
@@ -580,7 +591,7 @@ class Game:
             if self.player.hp == hp_before:
                 return False
         elif action == Action.GUARD:
-            self.player.mp = min(MAX_MP, self.player.mp + self.guard_mp)
+            self.player.mp = min(self.adventure.max_mp, self.player.mp + self.guard_mp)
             battle.messages.append("身を守り、魔力を整えた。")
         else:
             damage_by_target = {1: 0, 2: 0}
@@ -595,7 +606,7 @@ class Game:
                     if factor == 3 and "edge" in self.adventure.skills:
                         power += 2
                     if index == 0:
-                        power += self.adventure.skill_rank("potency") + self.adventure.magic_bonus
+                        power += self.adventure.magic_bonus
                     dealt = battle.damage_target(target, power)
                     damage_by_target[target] += dealt
                     if battle.companion is not None and dealt and not battle.target_hp(target):
@@ -630,7 +641,6 @@ class Game:
             self.result_quest = ""
             self.result_unlocks = ()
             reward = battle.enemy.reward + (battle.companion.reward if battle.companion else 0) + 2 * int("bounty" in self.adventure.skills)
-            reward += self.adventure.skill_rank("fortune")
             rematch = battle.is_boss and self.can_rematch
             if battle.guardian_id:
                 self.adventure.guardians_defeated.add(battle.guardian_id)
@@ -711,11 +721,11 @@ class Game:
     def use_herb(self) -> str:
         if not self.adventure.herbs:
             return "薬草を持っていません。"
-        if self.player.hp == MAX_HP:
+        if self.player.hp == self.adventure.max_hp:
             return "HPはすでに満タンです。"
         hp_before = self.player.hp
         self.adventure.herbs -= 1
-        self.player.hp = min(MAX_HP, self.player.hp + self.herb_healing)
+        self.player.hp = min(self.adventure.max_hp, self.player.hp + self.herb_healing)
         return f"薬草でHPが{self.player.hp - hp_before}回復しました。"
 
     def equip_charm(self) -> str:
@@ -748,7 +758,7 @@ class Game:
             self.player.hp, self.player.mp = self.practice_stats
             self.practice_stats = None
         elif self.player.hp == 0:
-            self.player = Player(self.world.start)
+            self.player = Player(self.world.start, self.adventure.max_hp, self.adventure.max_mp)
         elif (self.scene == Scene.RESULT and self.battle and self.battle.is_boss
               and self.can_rematch and self.battle.retreat_position):
             # 無制限で勝った後は再挑戦の印がプレイヤーに隠れない位置へ戻す。

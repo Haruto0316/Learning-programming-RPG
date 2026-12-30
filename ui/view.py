@@ -12,7 +12,7 @@ import pygame
 
 from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
 from core.adventure import BOSS_GEAR, EQUIPMENT_SLOTS, ITEMS, ITEM_EFFECTS
-from core.game import MAX_HP, MAX_MP, Battle, Scene
+from core.game import Battle, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from learning.api_source import API_SOURCES
@@ -23,6 +23,7 @@ from learning.side_quests import QUEST_STAGES, QUEST_TOWNS, QUESTS
 from magic.spells import ADVANTAGE, CHAPTER_REWARDS, COUNTER, ELEMENT_NAMES
 from ui.battle_effects import CAST_OUTPUT_MS, active_effect, active_phase, draw_effect
 from ui.battle_lesson import Page
+from ui.boss_art import CHAPTER_BOSSES
 from ui.field_art import Landscape
 from ui.lesson_preview import STEPS, preview_source
 from ui.opening import EXAMPLE, STORY, TUTORIAL_STEP_MS, illustration
@@ -260,8 +261,9 @@ class View:
         }
         self.battle_sprites = {theme: pygame.transform.scale_by(sprite(form, shade), 11)
                                for theme, (form, shade) in forms.items()}
-        self.boss_sprites = {theme: pygame.transform.scale_by(sprite(DEMON_KNIGHT, shade), 13)
-                             for theme, (_, shade) in forms.items() if theme != "castle"}
+        self.boss_sprites = {theme: pygame.transform.scale_by(sprite(pattern, colors), 7)
+                             for theme, (pattern, colors) in CHAPTER_BOSSES.items()}
+        self.boss_sprites["village"] = pygame.transform.scale_by(sprite(DEMON_KNIGHT, forms["village"][1]), 13)
         self.boss_sprites["castle"] = pygame.transform.scale_by(sprite(DEMON_LORD, DEMON_PALETTE), 6)
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_battle_sprites = {theme: pygame.transform.scale_by(art, 0.36)
@@ -481,8 +483,8 @@ class View:
         if self.map_world_id != game.world.id:
             self.map_surface = self.build_map(game.world)
             self.map_world_id = game.world.id
-        mp = "∞" if game.debug_infinite_mp else f"{game.player.mp}/{MAX_MP}"
-        self.heading(game.world.name, f"HP {game.player.hp}/{MAX_HP}    MP {mp}")
+        mp = "∞" if game.debug_infinite_mp else f"{game.player.mp}/{game.adventure.max_mp}"
+        self.heading(game.world.name, f"HP {game.player.hp}/{game.adventure.max_hp}    MP {mp}")
         self.objective(app)
         self.surface.blit(self.map_surface, ORIGIN)
 
@@ -736,14 +738,14 @@ class View:
             return
         self.panel((112, 90 + offset, 1056, 344 - offset), "#19343c")
         self.text("見習い魔法使い", 156, 118 + offset, 25)
-        final_boss = battle.is_boss and game.world.theme == "castle"
-        enemy_x = 910 if final_boss else 890 if battle.trial else 872
-        self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
+        enemy_x = 910 if battle.is_boss else 890 if battle.trial else 872
+        self.bar("HP", game.player.hp, game.adventure.max_hp, 156, 164 + offset, "#9dc581")
+        self.bar("MP", game.player.mp, game.adventure.max_mp, 156, 222 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
         if battle.companion is not None:
-            self.group_enemy_status(battle, ((674, 120 + offset), (928, 120 + offset)))
+            status_y = 148 if battle.trial else 120
+            self.group_enemy_status(battle, ((674, status_y), (928, status_y)))
             if not battle.analyzed:
-                self.code_text("print(enemy) で2体を調べる", 674, 166 + offset, 17, TEAL)
+                self.code_text("print(enemy) で2体を調べる", 674, status_y + 22, 17, TEAL)
         elif battle.analyzed:
             self.text(battle.enemy.name, enemy_x, 118 + offset, 25)
             self.bar("HP", battle.enemy_hp, battle.enemy.hp, enemy_x, 164 + offset, "#d5b477")
@@ -753,7 +755,7 @@ class View:
         if battle.ward:
             self.text("反撃を1回防げます", enemy_x, 250 + offset, 18, TEAL)
         hero_center, enemy_center = ((465, 737) if battle.companion is not None else
-                                     (482, 748) if final_boss else
+                                     (482, 748) if battle.is_boss else
                                      (478, 792) if battle.trial else (402, 864))
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
@@ -762,7 +764,7 @@ class View:
         self.combat_art(app, hero_center, enemy_center, 388)
         effect = active_effect(battle.effects, battle.effect_ms)
         if battle.spell_output and (effect or game.scene == Scene.BATTLE and battle.effect_ms < CAST_OUTPUT_MS):
-            if final_boss:
+            if battle.is_boss:
                 self.attack_output(battle.spell_output, 139, 271 + offset, 259)
             else:
                 self.attack_output(battle.spell_output, 450, 145 + offset, 376)
@@ -772,6 +774,7 @@ class View:
         for index, message in enumerate(battle.messages):
             self.element_text(message, 495, 475 + index * 39, 22)
         hint = ("「コード問題を解く」で答えを書き、F5で実行します。" if battle.trial else
+                "BOSS戦では杖で攻撃できません。cast() で魔法を使おう。" if battle.is_boss else
                 "杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。")
         if battle.at_gate:
             hint = "「試練に答える」でコードを書こう。試練中は敵も動きません。"
@@ -817,8 +820,8 @@ class View:
         assert battle is not None
         self.panel((112, 90 + offset, 326, 579 - offset))
         if battle.trial:
-            self.bar("HP", game.player.hp, MAX_HP, 133, 148, "#9dc581")
-            self.bar("MP", game.player.mp, MAX_MP, 133, 193, "#83bbb6", unlimited=game.debug_infinite_mp)
+            self.bar("HP", game.player.hp, game.adventure.max_hp, 133, 148, "#9dc581")
+            self.bar("MP", game.player.mp, game.adventure.max_mp, 133, 193, "#83bbb6", unlimited=game.debug_infinite_mp)
             if battle.companion is not None:
                 self.group_enemy_status(battle, ((133, 237), (133, 277)))
                 if not battle.analyzed:
@@ -883,8 +886,8 @@ class View:
         battle = game.battle
         assert battle is not None
         self.text("見習い魔法使い", 133, 111 + offset, 22, GOLD)
-        self.bar("HP", game.player.hp, MAX_HP, 133, 147 + offset, "#9dc581")
-        self.bar("MP", game.player.mp, MAX_MP, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
+        self.bar("HP", game.player.hp, game.adventure.max_hp, 133, 147 + offset, "#9dc581")
+        self.bar("MP", game.player.mp, game.adventure.max_mp, 133, 195 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
         if battle.companion is not None:
             self.group_enemy_status(battle, ((133, 250), (133, 291)))
             if not battle.analyzed:
@@ -1820,7 +1823,7 @@ class View:
         adventure = app.game.adventure
         points = adventure.points(app.game.won_battle)
         colors = {"守り": "#63c6ad", "魔法": "#efca70", "旅": "#e58c98"}
-        symbols = dict(zip(SKILLS, ("集", "盾", "踏", "薬", "息", "連", "相", "杖", "金", "＋", "＋", "＋"), strict=True))
+        symbols = dict(zip(SKILLS, ("集", "盾", "踏", "薬", "息", "連", "相", "杖", "金", "HP", "MP", "＋"), strict=True))
         self.panel((112, 113, 594, 492), "#101e2c")
         self.text("守り", 209, 131, 20, colors["守り"])
         self.text("魔法", 386, 131, 20, colors["魔法"])
@@ -1869,6 +1872,11 @@ class View:
         y = self.paragraph(skill.effect, 773, 288, 20, 18) + 22
         if skill.max_rank > 1:
             self.text(f"ランク  {rank} / {skill.max_rank}", 773, y, 20, TEAL)
+            y += 30
+            hp, mp = adventure.max_hp, adventure.max_mp
+            limits = f"最大HP {hp}　最大MP {mp}" if complete else (
+                f"HP {hp} → {hp + skill.hp}　 MP {mp} → {mp + skill.mp}")
+            self.text(limits, 773, y, 19)
             y += 30
         self.text(state, 773, y, 20, TEAL if complete else GOLD)
         if locked:
@@ -1947,7 +1955,7 @@ class View:
             elif app.inventory_page == "items":
                 title = "薬草"
                 details = (f"HPを{game.herb_healing}回復します。", f"所持数  {adventure.herbs}個")
-                if adventure.herbs and game.player.hp < MAX_HP:
+                if adventure.herbs and game.player.hp < game.adventure.max_hp:
                     action = "Enter 使う"
             elif app.inventory_page == "equipment":
                 slot, item = EQUIPMENT_SLOTS[selected]

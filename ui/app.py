@@ -9,7 +9,7 @@ from audio.music import Music, track_for
 from builder.missions import MISSIONS
 from content_revision import content_revision
 from core.adventure import EQUIPMENT_SLOTS, GEAR, ITEMS
-from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_HP, MAX_MP, MAX_STAFF_ATTACKS, Action, Game, Scene
+from core.game import CHAPTER_AREAS, TOWN_AREAS, MAX_STAFF_ATTACKS, Action, Game, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
 from interpreter.evaluator import evaluate
@@ -402,7 +402,7 @@ class App:
             before = battle.mistakes if battle else 0
             editor.key(key, modifiers, self.game)
             if was_trial and not battle.at_gate:
-                self.selection = 1
+                self.selection = 0
             if battle and battle.at_gate and key == pygame.K_F5:
                 self.selection = 0
                 if before < 2 and battle.mistakes == 2:
@@ -685,6 +685,14 @@ class App:
             self.last_checkpoint = None
         self.notice = "焚火で休憩しました。HPとMPが全回復しました。"
 
+    def battle_actions(self) -> tuple[Action | None, ...]:
+        battle = self.game.battle
+        if battle.at_gate:
+            return (None, Action.FLEE)
+        if battle.is_boss:
+            return (None, Action.GUARD, Action.FLEE)
+        return BATTLE_ACTIONS
+
     def options(self, scene: Scene) -> tuple[str, ...]:
         if scene == Scene.BOSS_OFFER:
             if self.game.can_rematch:
@@ -733,7 +741,9 @@ class App:
             cost = (self.editor.cast_cost(self.game, outcome, spells)
                     if outcome is not None and outcome.error is None else "—")
             command = "コード問題を解く" if battle.trial else f"コードで詠唱（MP {cost}）"
-            return (f"杖で攻撃（残り{remaining}回）", command, f"防御（MP +{self.game.guard_mp}）", BATTLE_OPTIONS[3])
+            labels = {None: command, Action.ATTACK: f"杖で攻撃（残り{remaining}回）",
+                      Action.GUARD: f"防御（MP +{self.game.guard_mp}）", Action.FLEE: Action.FLEE.value}
+            return tuple(labels[action] for action in self.battle_actions())
         return BATTLE_OPTIONS
 
     def click(self, point: tuple[int, int]) -> None:
@@ -789,8 +799,7 @@ class App:
             self.key(target.key)
 
     def battle_action(self) -> None:
-        actions = (None, Action.FLEE) if self.game.battle.at_gate else BATTLE_ACTIONS
-        action = actions[self.selection]
+        action = self.battle_actions()[self.selection]
         if action is None:
             self.editor.slot %= self.game.spell_slot_count
             self.editor.start()
@@ -917,7 +926,7 @@ class App:
                     self.switch(Scene.FIELD)
                 else:
                     self.game.choose_boss_mode(limited=self.selection == 1 or self.game.can_rematch)
-                    self.selection = 1
+                    self.selection = 0
             elif scene == Scene.BATTLE:
                 self.battle_action()
             elif scene == Scene.DEVELOPER and self.dev_mode:
@@ -1175,7 +1184,7 @@ class App:
                 game.debug_elements = True
                 self.notice = "開発者モードで全属性と構文を解放しました。"
             case 5:
-                game.player.hp, game.player.mp = MAX_HP, MAX_MP
+                game.restore_health_and_mana()
                 self.notice = "HPとMPが全回復しました。"
             case 6:
                 game.adventure.gold = min(10000, game.adventure.gold + 100)
@@ -1192,13 +1201,13 @@ class App:
     def adventure_action(self, scene: Scene) -> None:
         game = self.game
         if scene == Scene.SKILLS:
-            self.notice = game.adventure.learn_skill(tuple(SKILLS)[self.selection], game.won_battle)
+            self.notice = game.learn_skill(tuple(SKILLS)[self.selection])
         elif self.selection == len(self.options(scene)) - 1:
             self.leave_adventure_menu(scene)
         elif scene == Scene.SHOP:
             products = self.shop_items()
             if self.selection == len(products):
-                game.player.hp, game.player.mp = MAX_HP, MAX_MP
+                game.restore_health_and_mana()
                 self.last_checkpoint = None
                 self.notice = "休んでHPとMPが回復しました。"
             else:

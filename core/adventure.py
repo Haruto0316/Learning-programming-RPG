@@ -5,6 +5,9 @@ from dataclasses import dataclass, field
 from core.skills import SKILLS
 from learning.side_quests import QUEST_TOWNS, QUESTS
 
+MAX_HP = 36
+MAX_MP = 25
+
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
 GEAR = ("armor", "staff")
@@ -140,6 +143,14 @@ class Adventure:
 
     def skill_rank(self, skill: str) -> int:
         return self.skill_ranks.get(skill, int(skill in self.skills))
+
+    @property
+    def max_hp(self) -> int:
+        return MAX_HP + sum(SKILLS[key].hp * self.skill_rank(key) for key in self.skills)
+
+    @property
+    def max_mp(self) -> int:
+        return MAX_MP + sum(SKILLS[key].mp * self.skill_rank(key) for key in self.skills)
 
     def points(self, prologue_won: bool) -> int:
         earned = int(prologue_won) + len(self.defeated) + int(self.side_reward) + sum(self.code_quests.values())
