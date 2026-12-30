@@ -214,7 +214,7 @@ BOSS_FINALS = {
     "loop-grove": Trial("for", "1から4まで数え、2の回だけcontinueで飛ばそう。他の3回は威力12の火の魔法を使おう。",
                         spell_power=12, also=("continue",), cast_count=3,
                         writing_start=("for i in range(□, □):", "    if i == □:", "        continue", '    cast("fire", □)')),
-    "spell-vault": Trial("list", "リストから火、水を順に取り出そう。敵1に火、敵2に水を威力10で1回ずつ使おう。cast() の3つ目に敵の番号を書こう。",
+    "spell-vault": Trial("list", "試練の中の敵は2体。リストから火、水を順に取り出し、敵1に火、敵2に水を威力10で使おう。cast() の3つ目は敵の番号。",
                         spell_power=10, also=("index", "for"), spell_elements=("fire", "water"), spell_targets=(1, 2),
                         writing_start=('spells = ["□", "□"]', "for i in range(□):", "    cast(spells[i], □, i + 1)")),
     "wind-tower": Trial("function", "初期値5を足して返す関数を作り、15を渡そう。その答えを火の魔法の威力に使おう。",
@@ -270,4 +270,35 @@ BOSS_TRIALS = {
                            writing_start=("import spell_math", "for i in range(□):", "    if i % 2 != 0:",
                                           "        print(spell_math.double(i))")),),
 }
-BOSS_TRIALS = {area: (*trials, BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()}
+BOSS_MIDDLES = {
+    "archive": Trial("int", '文字の "17" を int() で整数にして3を足し、封印の番号「20」を表示しよう。', "20"),
+    "frost": Trial("if", '気温がマイナス2度のとき、if で0度より低いか調べ、低ければ「凍る」と表示しよう。', "凍る"),
+    "loop-grove": Trial("range", "for と range で3から6まで数え、各数を2倍して1行ずつ表示しよう。",
+                        "6\n8\n10\n12", also=("for", "multiply"),
+                        writing_start=("for n in range(□, □):", "    print(n * □)")),
+    "spell-vault": Trial("list", 'リスト [4, 7, 9] の2番目の数を取り出し、3倍した答えを表示しよう。',
+                         "21", also=("index", "multiply"), writing_start=("parts = [4, 7, 9]", "print(parts[□] * □)")),
+    "wind-tower": Trial("return", "受け取った数に6を足して返す関数を作ろう。9を渡して答えを表示しよう。",
+                        "15", also=("argument",), writing_start=("def wind(n):", "    return n + □", "print(wind(□))")),
+    "familiar-garden": Trial("method", "Bird に数の8を返す call(self) を作り、返った数を2倍して表示しよう。",
+                             "16", also=("return", "multiply"), writing_start=("class Bird:", "    def call(self):",
+                             "        return □", "print(Bird().call() * □)")),
+    "echo-library": Trial("math.isqrt", "math.isqrt() で64の平方根を求め、それを spell_math.double() で2倍して表示しよう。",
+                          "16", also=("spell_math.double",), writing_start=("import math", "import spell_math",
+                          "root = math.isqrt(□)", "print(spell_math.double(root))")),
+    "memory-vault": Trial("int", '文字の "6" を整数にし、spell_math.double() で2倍した答えを表示しよう。',
+                          "12", also=("spell_math.double",), writing_start=("import spell_math", 'n = int("□")',
+                          "print(spell_math.double(n))")),
+    "citadel-road": Trial("for", "石材の数 [2, 5, 8] を for で順に調べ、5以上だけを1行ずつ表示しよう。",
+                          "5\n8", also=("if", "list"), writing_start=("for n in [2, 5, 8]:", "    if n >= □:", "        print(n)")),
+    "demon-castle": Trial("function", '文字の数を整数にして3倍した値を返す関数を作ろう。"7" を渡して答えを表示しよう。',
+                          "21", also=("return", "multiply", "int"), writing_start=("def seal(text):", "    return int(text) * □",
+                          'print(seal("□"))')),
+}
+BOSS_TRIALS = {area: (*trials, BOSS_MIDDLES[area], BOSS_FINALS[area]) for area, trials in BOSS_TRIALS.items()
+               if area in BOSS_MIDDLES}
+
+
+def boss_answer_key(area: str, index: int) -> str:
+    # 旧版の最後の問題（1）の解答を引き続き参照できるようにする。
+    return f"{area}:boss:{('0', 'middle', '1')[index]}"

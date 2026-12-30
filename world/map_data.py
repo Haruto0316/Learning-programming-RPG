@@ -33,6 +33,7 @@ class Enemy:
     alternate: str = ""
     reward: int = 10
     lesson: int = 0
+    greeting: str = ""
 
 
 @dataclass(frozen=True)

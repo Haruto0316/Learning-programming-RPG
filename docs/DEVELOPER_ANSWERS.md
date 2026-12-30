@@ -131,7 +131,7 @@ print(power(8))
 | デフォルト引数 | `def bell(n=6):` の中で `print(n)` を実行し、外で `bell()` を呼ぶ |
 | 再利用 | `def show(n):` の中で `print(n)` を実行し、外で `show(2)` と `show(5)` を呼ぶ |
 
-ボス戦の最初は、`add(base, bonus=4)` の中で `return base + bonus` と書き、`print(add(8))` と `print(add(8, 1))` を順に実行すると `12` と `9` が出ます。次の問題では、作った関数の答えを魔法の威力に使います。
+ボス戦の最初は、`add(base, bonus=4)` の中で `return base + bonus` と書き、`print(add(8))` と `print(add(8, 1))` を順に実行すると `12` と `9` が出ます。最後の問題では、作った関数の答えを魔法の威力に使います。
 
 ```python
 def power(base, bonus=5):
@@ -418,4 +418,83 @@ def spell_damage(hp, power):
 ```python
 def pack_save(hero, enemy, herbs, mp, hints):
     return {"hero": hero, "enemy": enemy, "herbs": herbs, "mp": mp, "hints": hints}
+```
+
+## 残りHPが50%になったときのボスの試練
+
+各章の最初の問題は残り75%、最後の問題は残り25%で出題する。以下は2問目の解答例。
+
+### 封印書庫
+
+```python
+print(int("17") + 3)
+```
+
+### 氷の回廊
+
+```python
+if -2 < 0:
+    print("凍る")
+```
+
+### こだまの森
+
+```python
+for n in range(3, 7):
+    print(n * 2)
+```
+
+### 魔法の工房
+
+```python
+parts = [4, 7, 9]
+print(parts[1] * 3)
+```
+
+### 風鳴りの塔
+
+```python
+def wind(n):
+    return n + 6
+print(wind(9))
+```
+
+### 星灯りの庭
+
+```python
+class Bird:
+    def call(self):
+        return 8
+print(Bird().call() * 2)
+```
+
+### 反響の書院
+
+```python
+import math
+import spell_math
+print(spell_math.double(math.isqrt(64)))
+```
+
+### 記憶の水晶庫
+
+```python
+import spell_math
+print(spell_math.double(int("6")))
+```
+
+### 王都への街道
+
+```python
+for n in [2, 5, 8]:
+    if n >= 5:
+        print(n)
+```
+
+### 魔王の城
+
+```python
+def seal(text):
+    return int(text) * 3
+print(seal("7"))
 ```

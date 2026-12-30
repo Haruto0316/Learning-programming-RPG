@@ -8,6 +8,10 @@ from learning.side_quests import QUEST_TOWNS, QUESTS
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
 GEAR = ("armor", "staff")
+BOSS_GEAR = {
+    "armor": ("星守の外套", "敵から受けるダメージを3減らします。護符と一緒に使えます。"),
+    "staff": ("竜刻の杖", "杖の攻撃で与えるダメージが5増えます。"),
+}
 EQUIPMENT_SLOTS = (("胴体", "armor"), ("アクセサリー", "charm"), ("武器", "staff"))
 ITEM_EFFECTS = {
     "herb": "薬草を使うとHPが回復します。戦闘中にも使えます。",
@@ -32,6 +36,40 @@ class Adventure:
     code_quests: dict[str, int] = field(default_factory=dict)
     skill_ranks: dict[str, int] = field(default_factory=dict)
 
+    boss_gear: set[str] = field(default_factory=set)
+
+    def gear_name(self, item: str) -> str:
+        return BOSS_GEAR[item][0] if item in self.boss_gear else ITEMS[item][0]
+
+    @property
+    def protection(self) -> int:
+        armor = 3 if "armor" in self.boss_gear else 1
+        return int(self.charm_equipped) + (armor if "armor" in self.gear_equipped else 0)
+
+    @property
+    def staff_bonus(self) -> int:
+        return (5 if "staff" in self.boss_gear else 2) if "staff" in self.gear_equipped else 0
+
+    @property
+    def boss_bonus(self) -> str:
+        gear = next((item for item in GEAR if item not in self.boss_gear), None)
+        if gear:
+            return BOSS_GEAR[gear][0]
+        return "薬草3個（持てない分は1個6G）"
+
+    def grant_boss_bonus(self) -> str:
+        for item in GEAR:
+            if item not in self.boss_gear:
+                self.boss_gear.add(item)
+                self.gear_owned.add(item)
+                state = "装備中" if item in self.gear_equipped else "アイテム一覧で装備"
+                return f"{self.gear_name(item)}（{state}）"
+        count = min(3, 99 - self.herbs)
+        self.herbs += count
+        gold = self.gold
+        self.gold = min(10000, gold + (3 - count) * 6)
+        return f"薬草 {count}個" + (f" ＋ {self.gold - gold}G" if count < 3 else "")
+
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
         if item == "charm" and self.charm_owned:
@@ -52,7 +90,7 @@ class Adventure:
         return f"{name}を買いました。"
 
     def equip_gear(self, item: str) -> str:
-        name = ITEMS[item][0]
+        name = self.gear_name(item)
         if item not in self.gear_owned:
             return f"街の店で{name}を買えます。"
         if item in self.gear_equipped:
@@ -90,6 +128,7 @@ class Adventure:
             "charm_equipped": self.charm_equipped, "side_reward": self.side_reward,
             "defeated": sorted(self.defeated), "skills": sorted(self.skills),
             "guardians_defeated": sorted(self.guardians_defeated),
+            "boss_gear": sorted(self.boss_gear),
             "gear_owned": sorted(self.gear_owned), "gear_equipped": sorted(self.gear_equipped),
             "code_quests": dict(self.code_quests), "skill_ranks": dict(self.skill_ranks),
         }
@@ -111,7 +150,7 @@ class Adventure:
                 raise ValueError("装備の記録が不正です。")
             setattr(result, field_name, value)
         for field_name, known in (("defeated", worlds), ("skills", set(SKILLS)), ("guardians_defeated", guardians),
-                                  ("gear_owned", GEAR), ("gear_equipped", GEAR)):
+                                  ("boss_gear", GEAR), ("gear_owned", GEAR), ("gear_equipped", GEAR)):
             values = data.get(field_name, [])
             if not isinstance(values, list) or any(type(value) is not str or value not in known for value in values):
                 raise ValueError("討伐またはスキルの記録が不正です。")
@@ -137,6 +176,7 @@ class Adventure:
         result.skill_ranks = dict(skill_ranks)
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
+            or not result.boss_gear.issubset(result.gear_owned) or len(result.boss_gear) > len(result.defeated)
             or not result.gear_equipped.issubset(result.gear_owned)
             or not prologue_won and result.defeated
             or "frost" in result.defeated and "archive" not in result.defeated

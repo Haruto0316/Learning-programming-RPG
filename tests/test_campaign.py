@@ -82,6 +82,18 @@ BOSS_OPENERS = {
     "citadel-road": 'status = {"guards": "3"}\nprint(int(status["guards"]) * 4)',
     "demon-castle": "import spell_math\nfor i in range(4):\n    if i % 2 != 0:\n        print(spell_math.double(i))",
 }
+MIDDLES = {
+    "archive": 'print(int("17") + 3)',
+    "frost": 'if -2 < 0:\n    print("凍る")',
+    "loop-grove": "for n in range(3, 7):\n    print(n * 2)",
+    "spell-vault": "parts = [4, 7, 9]\nprint(parts[1] * 3)",
+    "wind-tower": "def wind(n):\n    return n + 6\nprint(wind(9))",
+    "familiar-garden": "class Bird:\n    def call(self):\n        return 8\nprint(Bird().call() * 2)",
+    "echo-library": "import math\nimport spell_math\nprint(spell_math.double(math.isqrt(64)))",
+    "memory-vault": 'import spell_math\nprint(spell_math.double(int("6")))',
+    "citadel-road": "for n in [2, 5, 8]:\n    if n >= 5:\n        print(n)",
+    "demon-castle": 'def seal(text):\n    return int(text) * 3\nprint(seal("7"))',
+}
 FINALS = {
     "ward-village": 'print("火")\ncast("fire", 14)',
     "archive": 'power = int("9") * 2\nprint(power)\ncast("fire", power)',
@@ -159,8 +171,10 @@ def cast(app, source):
 
 
 def clear(app, source, attempts):
-    solve_trials(app)
+    if app.game.scene == Scene.BOSS_OFFER:
+        app.key(pygame.K_RETURN)
     for _ in range(attempts):
+        solve_trials(app)
         cast(app, source)
         if app.game.scene == Scene.RESULT:
             break
@@ -171,13 +185,25 @@ def clear(app, source, attempts):
     app.frame(0)
 
 
-def solve_trials(app, *, leave_final=False):
+def solve_trials(app):
     game = app.game
     battle = game.battle
+    if battle.at_gate:
+        index = battle.trial_index
+        source = (BOSS_OPENERS, MIDDLES, FINALS)[index][game.world.id]
+        if battle.trial.skill == "enemy.element":
+            source = "print(enemy)\n" + source
+        hp, mp, turn = game.player.hp, game.player.mp, battle.turn
+        app.editor.start()
+        app.editor.code.seek(0)
+        app.editor.code.seek(len(app.editor.code.text), selecting=True)
+        app.editor.insert(source)
+        app.editor.shortcut(pygame.K_F5, game)
+        app.editor.close()
+        assert battle.trial_index == index + 1, (app.editor.error, app.editor.message, source)
+        assert not battle.trial and (game.player.hp, game.player.mp, battle.turn) == (hp, mp, turn)
+        return
     while battle.trial:
-        final = not battle.guardian_id and battle.trial_index == len(battle.trials) - 1
-        if final and leave_final:
-            return
         guardian_trial = battle.guardian_id.partition(":")[2]
         if guardian_trial in COMBINATION_ANSWERS:
             source = COMBINATION_ANSWERS[guardian_trial]
@@ -187,8 +213,7 @@ def solve_trials(app, *, leave_final=False):
             assert result.output == "10\n7\n" and not battle.trial.accepts(result, battle.element)
             source = broken.replace("base - 3", "base + 3")
         else:
-            source = ANSWERS[battle.trial.skill] if guardian_trial else (
-                FINALS[game.world.id] if final else BOSS_OPENERS[game.world.id])
+            source = ANSWERS[battle.trial.skill]
         if battle.trial.skill == "enemy.element" and not battle.analyzed:
             index = battle.trial_index
             app.editor.start()
@@ -237,9 +262,8 @@ def clear_guardians(app):
             assert game.scene == Scene.BATTLE
         assert game.battle.guardian_id == f"{game.world.id}:{guardian.trial}"
         element = COUNTER[guardian.enemy.element]
-        if element not in game.unlocked_elements:
-            element = "fire"
-        clear(app, f'cast("{element}", 24)', 1)
+        assert element in game.unlocked_elements
+        clear(app, f'cast("{element}", 14)', 1)
         assert game.result_unlocks == ()
     assert not game.remaining_guardians and "結界が破れた" in game.result
     walk_to(app, game.world.campfires[0])
@@ -322,7 +346,7 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.output == "fire\n" and game.battle.trial_index == 0
     assert app.editor.code.text == 'print("fire")'
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (14, 1, MAX_MP)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (15, 1, MAX_MP)
     app.view.draw(app)
     app.editor.code.anchor = 0
     app.editor.insert(ANSWERS["variable"])
@@ -340,20 +364,130 @@ def test_guardian_and_boss_use_the_battle_editor_and_keep_guardian_progress(app)
     assert game.scene == Scene.FIELD and f"残り{len(others)}体" in app.notice
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    app.editor.start()
-    for index, source in enumerate((BOSS_OPENERS["archive"], FINALS["archive"])):
-        assert not app.editor.code.text
+    assert game.scene == Scene.BOSS_OFFER and game.battle.trial is None
+    app.key(pygame.K_RETURN)
+    app.key(pygame.K_RETURN)
+    attack = 'cast("wind", 14)'
+    app.editor.insert(attack)
+    for index, source in enumerate((BOSS_OPENERS["archive"], MIDDLES["archive"], FINALS["archive"])):
+        app.editor_key(pygame.K_F5, 0)
+        assert game.battle.enemy_hp == 36 - index * 12
+        assert game.battle.at_gate and not app.editor.code.text
         app.editor.insert(source)
-        app.editor.shortcut(pygame.K_F5, game)
-        assert game.battle.trial_index == index + 1
-        assert not app.editor.code.text
-        if index == 0:
-            assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (42, 1, MAX_MP)
-    assert 0 < game.battle.enemy_hp < 42 and game.battle.turn == 2 and game.player.mp < MAX_MP
+        app.editor_key(pygame.K_F5, 0)
+        assert game.battle.trial_index == index + 1 and not game.battle.trial
+        assert app.editor.code.text == attack
     assert game.player.hp == MAX_HP
-    app.editor.insert(ANSWERS["cast"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert app.editor.code.text == ANSWERS["cast"]
+    app.editor_key(pygame.K_F5, 0)
+    assert game.scene == Scene.RESULT and not game.battle.bonus
+
+
+def reach_boss(app, area="archive"):
+    game = app.game
+    game.prepare_developer_stage(area)
+    for i, topic in enumerate(game.learning.topics.values()):
+        if i < game.world.enemy.lesson:
+            topic.step = COMPLETED_STEP
+    game.adventure.guardians_defeated.update(f"{area}:{g.trial}" for g in game.world.guardians)
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.BOSS_OFFER and game.battle.enemy.greeting
+    assert not game.battle.trial and not game.act(fire(30))
+    app.frame(0)
+
+
+def test_limited_trial_hint_pause_penalty_and_equipment(app):
+    game = app.game
+    reach_boss(app)
+    app.key(pygame.K_ESCAPE)
+    assert game.scene == Scene.FIELD and game.player.position != game.world.encounter
+    walk_to(app, game.world.encounter)
+    app.frame(0)
+    app.click(next(entry.rect.center for entry in app.view.click_targets if entry.index == 1))
+    battle = game.battle
+    assert battle.limited and game.scene == Scene.BATTLE
+    app.key(pygame.K_RETURN)
+    app.editor.insert('cast("wind", 14)')
+    app.editor_key(pygame.K_F5, 0)
+    assert battle.at_gate and battle.enemy_hp == 36
+    app.editor_key(pygame.K_F1, 0)
+    assert not battle.show_hint
+    app.editor.insert("print(enemy)")
+    app.editor_key(pygame.K_F5, 0)
+    assert battle.analyzed and battle.mistakes == 0
+    app.editor.code.anchor = 0
+    app.editor.insert("print(1)")
+    mp = game.player.mp
+    for attempt in (1, 2):
+        app.editor_key(pygame.K_F5, 0)
+        assert battle.mistakes == attempt and not battle.show_hint
+        assert not any(game.act(action) for action in (Action.GUARD, Action.HERB, Action.ANALYZE, fire(30)))
+        assert (game.player.hp, game.player.mp, battle.turn) == (MAX_HP, mp, 2)
+    assert app.confirmation == "trial_hint"
+    app.key(pygame.K_ESCAPE)
+    assert not battle.show_hint and not app.confirmation
+    app.editor_key(pygame.K_F1, 0)
+    assert battle.show_hint
+    app.editor_key(pygame.K_F5, 0)
+    assert not battle.at_gate and not battle.show_hint and battle.mistakes == 0
+    assert game.player.hp == MAX_HP - battle.enemy.hit * 2
+    assert battle.enemy_hp == 36 and "強攻撃" in app.editor.message
+    assert app.editor.code.text == 'cast("wind", 14)'
+    app.editor_key(pygame.K_F5, 0)
+    assert battle.enemy_hp == 24 and battle.trial_index == 1 and not battle.hint_available
+    solve_trials(app)
+    clear(app, 'cast("wind", 14)', 2)
+    assert game.adventure.boss_gear == {"armor"} and "星守の外套" in battle.bonus
+    assert "星守の外套" in game.adventure.equip_gear("armor")
+    assert game.adventure.protection == 3
+    app.storage.save(game)
+    app.storage.load(game)
+    assert game.adventure.protection == 3
+    assert game.adventure.grant_boss_bonus().startswith("竜刻の杖")
+    game.adventure.equip_gear("staff")
+    assert game.adventure.staff_bonus == 5
+    herbs = game.adventure.herbs
+    game.adventure.grant_boss_bonus()
+    assert game.adventure.herbs == herbs + 3
+
+
+def test_unlimited_trial_chain_thresholds_and_escape(app):
+    game = app.game
+    reach_boss(app, "spell-vault")
+    app.key(pygame.K_RETURN)
+    battle = game.battle
+    assert not battle.limited
+    assert game.act((fire(30), fire(30), fire(30)))
+    assert battle.last_spell_damage == 17 and battle.enemy_hp == 51
+    start = game.player.hp, game.player.mp, battle.turn
+    for _ in range(8):
+        assert not game.answer_trial(evaluate("print(1)", 5))
+        assert battle.at_gate and (game.player.hp, game.player.mp, battle.turn) == start
+    solve_trials(app)
+    game.debug_infinite_mp = True
+    for hp in (34, 17):
+        assert game.act((fire(30), fire(30)))
+        assert battle.enemy_hp == hp and battle.last_spell_damage == 17
+        solve_trials(app)
+    assert game.act((fire(30), fire(30), fire(30)))
+    assert game.scene == Scene.RESULT and game.result_won and not battle.bonus
+
+
+def test_boss_staff_stops_at_gate_and_lethal_strike_allows_retry(app):
+    game = app.game
+    reach_boss(app)
+    app.key(pygame.K_DOWN)
+    app.key(pygame.K_RETURN)
+    battle = game.battle
+    game.player.hp = 1
+    battle.enemy_hp = battle.gate_hp + 1
+    assert game.act(Action.ATTACK) and battle.at_gate and battle.enemy_hp == 36
+    for _ in range(3):
+        assert not game.answer_trial(evaluate("print(", 2))
+    assert game.scene == Scene.RESULT and game.player.hp == 0 and not game.result_won
+    assert not game.adventure.boss_gear
+    app.key(pygame.K_RETURN)
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.BOSS_OFFER and game.battle.enemy_hp == game.world.enemy.hp
 
 
 def test_enemy_analysis_reveals_status_only_on_successful_f5_for_this_battle(app, monkeypatch):
@@ -711,7 +845,7 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     walk_to(app, game.world.encounter)
     assert game.battle.enemy.name == "書庫の石番"
     assert game.battle.is_boss
-    clear(app, 'cast("wind", 30)', 2)
+    clear(app, 'cast("wind", 24)', 4)
     assert game.result_unlocks == ("water",)
     walk_to(app, (22, 6))
     assert game.world.id == "frost"
@@ -722,6 +856,8 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     assert game.world.id == "frost" and "番人" in app.notice
     walk_to(app, game.world.encounter)
     assert game.battle.element == "water"
+    app.key(pygame.K_RETURN)
+    assert game.act(Action.ANALYZE)
     clear(app, BRANCH_SOURCE, 15)
     assert not game.finished and "第3章" in game.chapter
     assert game.result_unlocks == ()
@@ -735,29 +871,13 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     assert game.world.id == "loop-grove"
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    assert "continue" in game.battle.trial.prompt
-    app.editor.start()
-    app.editor.insert(FINALS["loop-grove"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert not app.editor.code.text and game.battle.trial is None
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.hp, game.player.mp) == (17, 2, MAX_HP, 14)
-    assert game.battle.effects == ("fire", "fire", "fire", "block")
-    finish = 'for i in range(2):\n    cast("fire", 14)'
-    clear(app, finish, 3)
+    clear(app, 'cast("water", 24)', 10)
     assert not game.finished and "第4章" in game.chapter
     walk_to(app, (22, 6))
     assert game.world.id == "spell-vault"
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    app.editor.start()
-    app.editor.insert(FINALS["spell-vault"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert (game.battle.enemy_hp, game.battle.companion_hp) == (31, 5)
-    assert game.battle.effects[:2] == ("fire", "water")
-    assert game.battle.effect_targets[:2] == (1, 2)
-    clear(app, 'cast("fire", 24)', 2)
+    clear(app, 'cast("fire", 24)', 10)
     assert not game.finished and "第5章" in game.chapter
     walk_to(app, (22, 6))
     assert game.world.id == "forge-town"
@@ -767,12 +887,7 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     assert game.world.id == "wind-tower" and game.learning.level == 5
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    app.editor.start()
-    app.editor.insert(FINALS["wind-tower"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 19 and not app.editor.code.text
-    clear(app, 'cast("fire", 24)', 2)
+    clear(app, 'cast("fire", 24)', 10)
     assert not game.finished and "第6章" in game.chapter
     app.storage.load(game, automatic=True)
     walk_to(app, (22, 6))
@@ -781,25 +896,14 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     assert game.scene == Scene.FIELD and "残り5体" in app.notice
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    app.editor.start()
-    app.editor.insert(FINALS["familiar-garden"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 9 and not app.editor.code.text
-    assert game.battle.effects[:2] == ("summon", "wind")
-    clear(app, 'cast("wind", 24)', 2)
+    clear(app, 'cast("wind", 24)', 10)
     assert not game.finished and "第7章" in game.chapter
     app.storage.load(game, automatic=True)
     walk_to(app, (22, 6))
     assert game.world.id == "echo-library" and game.learning.level == 7
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    app.editor.start()
-    app.editor.insert(FINALS["echo-library"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 17
-    clear(app, 'cast("water", 24)', 2)
+    clear(app, 'cast("water", 24)', 10)
     assert not game.finished and game.chapter == "第8章・記憶の水晶庫"
 
     app.storage.load(game)
@@ -823,12 +927,7 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     clear_guardians(app)
     assert not game.remaining_guardians and game.learning.level == 9
     walk_to(app, game.world.encounter)
-    solve_trials(app, leave_final=True)
-    app.editor.start()
-    app.editor.insert(FINALS["memory-vault"])
-    app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.trial is None and game.battle.enemy_hp < game.battle.enemy.hp
-    clear(app, 'cast("water", 24)', 2)
+    clear(app, 'cast("water", 24)', 10)
     assert not game.finished and game.chapter == "第9章・王都への街道"
     app.storage.load(game, automatic=True)
     assert game.world.id == "memory-vault" and len(game.adventure.guardians_defeated) == 44
@@ -838,12 +937,12 @@ def test_new_game_to_final_chapter_and_rpg_export(app, tmp_path):
     assert game.world.id == "citadel-road"
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    clear(app, 'cast("wind", 30)', 4)
+    clear(app, 'cast("wind", 24)', 4)
     walk_to(app, (22, 6))
     assert game.world.id == "demon-castle"
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    clear(app, 'cast("fire", 30)', 4)
+    clear(app, 'cast("fire", 30)', 20)
     app.storage.load(game, automatic=True)
     assert game.finished and game.chapter == "最終章クリア" and game.learning.level == 11
     assert len(game.adventure.guardians_defeated) == 50
@@ -962,7 +1061,7 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
     point = next(target.rect.center for target in app.view.click_targets
                  if target.key == pygame.K_e and target.index == game.world.people.index(giver))
     app.click(point)
-    assert game.scene == Scene.DIALOGUE and game.dialogue == giver.dialogue
+    assert game.scene == Scene.DIALOGUE and game.dialogue == giver.dialogue[:1]
     while game.scene == Scene.DIALOGUE:
         app.frame(0)
         click_key(app, pygame.K_RETURN)
@@ -991,8 +1090,10 @@ def test_town_code_quests_require_order_and_persist_each_reward(app):
         app.editor_key(pygame.K_F5, 0)
         assert "依頼達成" in board.editor.message and board.cleared(game) == index + 1
         if index < len(board.tasks) - 1:
-            assert game.scene == Scene.CODE_QUEST
-            app.editor_key(pygame.K_F3, 0)
+            assert game.scene == Scene.FIELD and not board.editor.active
+            app.interact_npc(giver)
+            assert game.dialogue == (giver.dialogue[index + 1],)
+            app.key(pygame.K_RETURN)
     assert game.scene == Scene.FIELD and not board.editor.active
     assert "すべて達成" in app.notice
     assert game.player.position == (giver.position[0], giver.position[1] + 1)
@@ -1042,7 +1143,10 @@ def test_dawn_town_quests_run_before_learning_combat_power(app):
         app.editor_key(pygame.K_F5, 0)
         assert board.cleared(game) == index + 1
         if index < len(board.tasks) - 1:
-            app.editor_key(pygame.K_F3, 0)
+            assert game.scene == Scene.FIELD
+            app.interact_npc(giver)
+            assert game.dialogue == (giver.dialogue[index + 1],)
+            app.key(pygame.K_RETURN)
     assert game.scene == Scene.FIELD
     app.frame(0)
     app.storage.load(game, automatic=True)
@@ -1303,23 +1407,22 @@ def test_wind_attack_via_worker_affects_hp_and_names_its_element(app):
     game.player.position = game.world.start
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app)
+    app.key(pygame.K_RETURN)
     assert not game.rest_at_campfire()
-    assert game.battle.element == "fire"
-    assert game.act(Action.GUARD)
     assert game.battle.element == "water"
     app.editor.start()
     app.editor.insert('cast("wind", 16)')
     app.editor.shortcut(pygame.K_F6, game)
     assert app.storage.load_spells()[0][0].element == "wind"
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 32
-    assert "風の魔法" in app.editor.message
-    assert "風の魔法で 24 ダメージ" in " ".join(game.battle.messages)
+    assert game.battle.enemy_hp == 42 and game.battle.at_gate
+    assert "風の魔法で 14 ダメージ" in " ".join(game.battle.messages)
+    solve_trials(app)
+    app.editor.start()
     app.editor.code.anchor = 0
     app.editor.insert('cast("wind", 14)')
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 25
+    assert game.battle.enemy_hp == 35
     assert game.learning.topics["branch"].applied
 
 
@@ -1336,28 +1439,29 @@ def test_chapter_lock_and_disadvantage_in_combat(app):
     game.prepare_developer_stage("archive")
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app)
+    app.key(pygame.K_RETURN)
     app.editor.start()
     app.editor.insert('cast("water", 15)')
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.error.kind == "未解放の属性" and "第1章" in app.editor.error.message
-    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (42, 1, MAX_MP)
+    assert (game.battle.enemy_hp, game.battle.turn, game.player.mp) == (48, 1, MAX_MP)
     app.editor.code.anchor = 0
     app.editor.insert('print("lightning")')
     app.editor.shortcut(pygame.K_F5, game)
     assert app.editor.output == "lightning\n"
-    assert game.battle.turn == 1 and game.battle.enemy_hp == 42 and game.player.mp == MAX_MP
+    assert game.battle.turn == 1 and game.battle.enemy_hp == 48 and game.player.mp == MAX_MP
     app.editor.code.anchor = 0
     app.editor.insert('cast("wind", 14)')
     app.editor.shortcut(pygame.K_F5, game)
-    assert game.battle.enemy_hp == 21
+    assert game.battle.enemy_hp == 36 and game.battle.at_gate
 
     game.prepare_developer_stage("frost")
     clear_guardians(app)
     walk_to(app, game.world.encounter)
-    solve_trials(app)
-    assert game.battle.element == "fire"
+    app.key(pygame.K_RETURN)
+    assert game.act(Action.ANALYZE)
     assert game.act(Action.GUARD)
+    assert game.battle.element == "water"
     app.editor.start()
     app.editor.insert('cast("fire", 15)')
     app.editor.shortcut(pygame.K_F5, game)

@@ -37,13 +37,8 @@
       6,
       5
     ],
-    "dialogue": [
-      "「練習」と書かれたモンスターと、魔法の名前や数を入れ物に整理する練習をしよう。",
-      "六つの棚を守る魔物を倒そう。奥には敵が2体いて、cast() の3つ目に攻撃先の番号を入れられるよ。"
-    ],
-    "after": [
-      "散らばっていた魔法を整理できたね。東の灯火の街では、道具や装備を買えるよ。"
-    ]
+    "dialogue": ["棚から魔石がごっそり落ちちまった。「練習」の魔物と、リストに並べてくれないか。", "奥の人形は二体だ。cast() の三つ目に、狙う相手の番号を入れるんだぞ。"],
+    "after": ["歯車が回り始めたぞ！　東の灯火の街へ、また道具を届けられるな。"]
   },
   "encounter": [
     19,
@@ -51,13 +46,14 @@
   ],
   "enemy": {
     "name": "工房の魔法人形",
-    "hp": 50,
+    "greeting": "工房、封鎖中。小人形、起動。二つの標的を見分けられぬ者、通行を禁ず。",
+    "hp": 68,
     "hit": 7,
     "element": "wind",
     "reward": 35,
     "lesson": 5
   },
-  "companion": {"name": "水晶の小人形", "hp": 24, "hit": 4, "element": "fire", "reward": 5},
+  "companion": {"name": "水晶の小人形", "hp": 21, "hit": 4, "element": "fire", "reward": 5},
   "guardians": [
     {
       "trial": "list",
@@ -67,7 +63,7 @@
       ],
       "enemy": {
         "name": "並べ棚",
-        "hp": 21,
+        "hp": 18,
         "hit": 5,
         "element": "wind",
         "reward": 4,
@@ -82,7 +78,7 @@
       ],
       "enemy": {
         "name": "辞書の番人",
-        "hp": 21,
+        "hp": 19,
         "hit": 5,
         "element": "wind",
         "reward": 4,
@@ -97,7 +93,7 @@
       ],
       "enemy": {
         "name": "双子の巻物",
-        "hp": 21,
+        "hp": 20,
         "hit": 5,
         "element": "wind",
         "reward": 4,
@@ -112,7 +108,7 @@
       ],
       "enemy": {
         "name": "集め箱",
-        "hp": 21,
+        "hp": 18,
         "hit": 5,
         "element": "wind",
         "reward": 4,
@@ -127,7 +123,7 @@
       ],
       "enemy": {
         "name": "追加の木箱",
-        "hp": 21,
+        "hp": 19,
         "hit": 5,
         "element": "wind",
         "reward": 4,
@@ -142,7 +138,7 @@
       ],
       "enemy": {
         "name": "見つけ屋",
-        "hp": 21,
+        "hp": 20,
         "hit": 5,
         "element": "wind",
         "reward": 4,

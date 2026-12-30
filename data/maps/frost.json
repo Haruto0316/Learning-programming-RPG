@@ -28,13 +28,8 @@
       6,
       5
     ],
-    "dialogue": [
-      "魔物と出会ったら、print(enemy) で調べてみて。相手の属性が分かるわ。",
-      "「練習」と書かれたモンスターと、相手に合わせて魔法を選ぶ練習をしよう。守護モンスターを全部倒せば番人に挑めるよ。"
-    ],
-    "after": [
-      "番人が静まったね。東の道から水路の街へ行けるよ。街の向こうは、こだまの森だよ。"
-    ]
+    "dialogue": ["氷の下で赤い火が揺れているでしょう？　この回廊の番人は姿を変えるの。", "「練習」の魔物に print(enemy) を唱えてみて。属性を見てから魔法を選ぶのよ。"],
+    "after": ["氷の鐘が鳴ったわ。東の水路へ、春の水が流れ出したのね。街を抜ければ、こだまの森よ。"]
   },
   "encounter": [
     19,
@@ -42,6 +37,7 @@
   ],
   "enemy": {
     "name": "氷環の守護者",
+    "greeting": "一歩ごとに炎は水に、水は炎に。次の一手を読み違えれば、ここがおまえの氷の墓だ。",
     "hp": 56,
     "hit": 8,
     "element": "water",
@@ -50,12 +46,12 @@
     "lesson": 3
   },
   "guardians": [
-    {"trial": "if", "position": [5, 8], "enemy": {"name": "もしもの雪玉", "hp": 15, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
-    {"trial": "elif", "position": [8, 6], "enemy": {"name": "次の雪玉", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "if", "position": [5, 8], "enemy": {"name": "もしもの雪玉", "hp": 16, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "elif", "position": [8, 6], "enemy": {"name": "次の雪玉", "hp": 17, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
     {"trial": "else", "position": [12, 4], "enemy": {"name": "残りの雪玉", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
-    {"trial": "compare", "position": [16, 9], "enemy": {"name": "くらべ雪", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
-    {"trial": "logic", "position": [20, 5], "enemy": {"name": "両方の雪", "hp": 20, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
-    {"trial": "element", "position": [13, 7], "enemy": {"name": "属性を映す雪", "hp": 20, "hit": 5, "element": "water", "reward": 3, "lesson": 3}}
+    {"trial": "compare", "position": [16, 9], "enemy": {"name": "くらべ雪", "hp": 16, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "logic", "position": [20, 5], "enemy": {"name": "両方の雪", "hp": 17, "hit": 5, "element": "water", "reward": 3, "lesson": 3}},
+    {"trial": "element", "position": [13, 7], "enemy": {"name": "属性を映す雪", "hp": 18, "hit": 5, "element": "water", "reward": 3, "lesson": 3}}
   ],
   "exits": [
     {

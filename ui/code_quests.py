@@ -86,5 +86,5 @@ class CodeQuestBoard:
         if self.index == self.cleared(game):
             game.adventure.code_quests[self.town] = self.index + 1
             self.editor.message += "\n依頼達成！ スキルポイント +1"
-            return self.index + 1 == len(self.tasks)
+            return True
         return False

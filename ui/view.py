@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from builder.missions import FALLBACKS, MISSIONS, SPELL_DAMAGE_INDEX
-from core.adventure import EQUIPMENT_SLOTS, ITEMS, ITEM_EFFECTS
+from core.adventure import BOSS_GEAR, EQUIPMENT_SLOTS, ITEMS, ITEM_EFFECTS
 from core.game import MAX_HP, MAX_MP, Battle, Scene
 from core.skills import SKILLS
 from editor.buffer import CodeBuffer
@@ -636,6 +636,34 @@ class View:
         for index, row in enumerate(rows):
             self.text(row, x + 13, y + 27 + index * 21, 17)
 
+    def boss_offer(self, app: "App") -> None:
+        game = app.game
+        enemy = game.battle.enemy
+        self.heading(game.world.name, "ボス戦の前に")
+        self.panel((112, 96, 1056, 192), "#19343c")
+        art = self.boss_sprites.get(game.world.theme, self.boss_sprites["village"])
+        art = pygame.transform.scale_by(art, 0.8)
+        self.surface.blit(art, art.get_rect(center=(246, 190)))
+        self.text(enemy.name, 395, 127, 26, GOLD)
+        for i, line in enumerate(self.wrapped_lines(enemy.greeting, 630, 23)):
+            self.text(line, 395, 177 + 33 * i, 23)
+        self.text("試練の解答回数を選ぼう", 114, 313, 26, GOLD)
+        self.text("ボスの残りHPが 75%・50%・25% になると、攻撃が止まって問題が1問ずつ出ます。", 114, 361, 21)
+        self.text("試練中はMPを使いません。2回間違えるとヒントを見るか選べます。", 114, 396, 20, TEAL)
+        self.menu(app.options(Scene.BOSS_OFFER), app.selection, 112, 460, 412, step=64)
+        self.panel((548, 450, 620, 151))
+        if app.selection == 0:
+            self.text("自分のペースで考えたい人へ", 571, 468, 21, GOLD)
+            self.text("何度間違えても、正解するまで攻撃されません。", 571, 505, 18)
+            self.text("勝利すると、いつものクリア報酬をもらえます。", 571, 548, 19, TEAL)
+        else:
+            self.text("1問ごとに3回。3回失敗すると強攻撃！", 571, 468, 21, GOLD)
+            self.text("通常の2倍の攻撃を受け、戦闘に戻ります。", 571, 505, 18)
+            self.text(f"勝利で追加獲得　{game.adventure.boss_bonus}", 571, 548, 19, TEAL)
+        self.text("3回制では、1問につき3回間違えると通常の2倍の攻撃を受けます。", 112, 609, 19, MUTED)
+        self.text("↑ ↓ / W S 選択　 Enter / クリックで戦闘開始", 112, 668, 18, MUTED)
+        self.button((994, 656, 174, 39), "Esc 引き返す", pygame.K_ESCAPE)
+
     def battle(self, app: "App") -> None:
         game = app.game
         battle = game.battle
@@ -644,7 +672,8 @@ class View:
         offset = BATTLE_TRIAL_CODE_AREA.top - CODE_AREA.top if battle.trial else 0
         if battle.trial:
             self.panel((112, 55, 1056, 77), "#254844")
-            self.text(f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}", 130, 61, 20, GOLD)
+            title = battle.gate_status if battle.at_gate else f"盾を外すコード問題  {battle.trial_index + 1}/{len(battle.trials)}"
+            self.text(title, 130, 61, 20, GOLD)
             expected = battle.trial.expected_result(battle.element if battle.analyzed else None)
             self.expected_result(expected, 1144, 62)
             for index, line in enumerate(self.wrapped_lines(battle.trial.prompt, 1020, 20)):
@@ -688,9 +717,12 @@ class View:
             self.element_text(message, 495, 475 + index * 39, 22)
         hint = ("「コード問題を解く」で答えを書き、F5で実行します。" if battle.trial else
                 "杖は1戦3回。敵HPを半分まで削れます。残りは魔法で削りましょう。")
+        if battle.at_gate:
+            hint = "「試練に答える」でコードを書こう。試練中は敵も動きません。"
         self.text(hint, 495, 618, 17, MUTED)
         self.text("↑ ↓ / W S 選択    Enter 決定", 112, 679, 18, MUTED)
-        self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
+        if not battle.at_gate:
+            self.button((469, 672, 224, 34), f"H 薬草で回復（{game.adventure.herbs}個）", pygame.K_h)
         self.button((704, 672, 161, 34), "F4 属性相性表", pygame.K_F4)
         self.button((876, 672, 142, 34), "F11 コード図鑑", pygame.K_F11)
         self.button((1026, 672, 142, 34), "F3 過去の解答", pygame.K_F3)
@@ -699,6 +731,10 @@ class View:
                 self.click_targets.clear()
                 return
             details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
+            if battle.bonus:
+                details.append(f"3回制の特別報酬　{battle.bonus}")
+            if not game.result_won and battle.messages and "強攻撃" in battle.messages[0]:
+                details.append(battle.messages[0])
             if battle.last_spell_damage is not None:
                 details.insert(0, f"最終ダメージ  {battle.last_spell_damage}")
             if game.result_quest and game.world != game.home:
@@ -751,8 +787,10 @@ class View:
                 while size > 10 and self.code_width(example, size) > 256:
                     size -= 1
                 self.code_text(example, 158, 435 + index * 14, size, TEAL)
-        elif battle.trial:
+        elif battle.trial and battle.hint_available:
             self.button((128, 447 + offset, 174, 34), "F1 ヒント", pygame.K_F1)
+        elif battle.at_gate:
+            self.text("2回間違えるとヒントを選べます", 133, 504, 16, MUTED)
 
         top = 551 if battle.trial else 447
         self.panel((127, top, 295, 103), "#102b37")
@@ -778,8 +816,9 @@ class View:
         else:
             self.code_text('cast("fire", 14)', 133, 577, 16, TEAL)
             self.text("火の魔法の例", 298, 577, 15, MUTED)
-        for index, message in enumerate(battle.messages):
-            self.text(message, 133, 603 + index * 19, 15)
+        lines = [line for message in battle.messages for line in self.wrapped_lines(message, 288, 15)]
+        for index, line in enumerate(lines[:3]):
+            self.text(line, 133, 599 + index * 18, 15)
 
     def battle_spell_status(self, app: "App", offset: int) -> None:
         game = app.game
@@ -1854,9 +1893,10 @@ class View:
                     action = "Enter 使う"
             elif app.inventory_page == "equipment":
                 slot, item = EQUIPMENT_SLOTS[selected]
-                title = ITEMS[item][0]
+                title = adventure.gear_name(item)
                 owned, equipped = app.equipment_status(item)
-                details = (f"装備する場所  {slot}", ITEM_EFFECTS[item],
+                effect = BOSS_GEAR[item][1] if item in adventure.boss_gear else ITEM_EFFECTS[item]
+                details = (f"装備する場所  {slot}", effect,
                            "装備中" if equipped else "未装備" if owned else "街の店で買えます。")
                 if owned:
                     action = "Enter 外す" if equipped else "Enter 装備する"
@@ -1902,6 +1942,8 @@ class View:
             self.field(app)
             if scene == Scene.DIALOGUE:
                 self.dialogue(app)
+        elif scene == Scene.BOSS_OFFER:
+            self.boss_offer(app)
         elif scene in (Scene.BATTLE, Scene.RESULT):
             self.battle(app)
         elif scene == Scene.BATTLE_LESSON:
@@ -1924,7 +1966,10 @@ class View:
                      Scene.INVENTORY: "アイテム一覧", Scene.SHOP: "装備と道具の店",
                      Scene.DEVELOPER: "開発者モード"}[scene]
             self.heading(title, app.game.chapter if scene != Scene.SETTINGS else "Code Grimoire")
-            if not is_settings:
+            if scene == Scene.SHOP and app.game.speaker and app.game.speaker.dialogue:
+                seller = app.game.speaker
+                self.text(f"{seller.name}「{seller.dialogue[0]}」", 112, 83, 20, GOLD)
+            elif not is_settings:
                 self.objective(app)
             top = 104 if scene == Scene.PAUSE else 134
             step = 30 if scene == Scene.DEVELOPER else 44 if scene == Scene.PAUSE else 55
@@ -1963,7 +2008,11 @@ class View:
             else:
                 self.panel((100, 604 if scene == Scene.FIELD else 634, 1080, 56), "#162b36")
                 self.text(app.notice, 118, 616 if scene == Scene.FIELD else 646, 22, GOLD)
-        if app.confirmation == "editor_guide":
+        if app.confirmation == "trial_hint":
+            detail = "次の失敗で強攻撃を受けます。" if app.game.battle.limited else "何度でも解き直せます。"
+            self.modal("書き始めのヒントを見ますか？", "見る", cancel=True,
+                       details=(detail, "今は見ない場合も、F1で開けます。"))
+        elif app.confirmation == "editor_guide":
             self.editor_guide(app)
         elif app.confirmation == "explanations":
             self.explanations(app)

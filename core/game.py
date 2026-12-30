@@ -5,7 +5,7 @@ from enum import Enum, auto
 
 from core.adventure import Adventure
 from interpreter.evaluator import LESSON_TITLES, Outcome
-from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial
+from learning.battle_trials import BOSS_TRIALS, TRIALS, Trial, boss_answer_key
 from learning.lessons import COMPLETED_STEP
 from learning.progress import LESSON_IDS, LearningProgress
 from learning.side_quests import QUEST_TOWNS, QUESTS
@@ -28,6 +28,7 @@ class Scene(Enum):
     TITLE = auto()
     FIELD = auto()
     DIALOGUE = auto()
+    BOSS_OFFER = auto()
     BATTLE = auto()
     RESULT = auto()
     PAUSE = auto()
@@ -83,6 +84,37 @@ class Battle:
     companion_hp: int = 0
     effect_targets: tuple[int, ...] = ()
     is_boss: bool = False
+    limited: bool = False
+    mistakes: int = 0
+    bonus: str = ""
+
+    @property
+    def gate_hp(self) -> int:
+        if self.is_boss and self.trial_index < len(self.trials):
+            return self.enemy.hp * (3 - self.trial_index) // 4
+        return 0
+
+    @property
+    def at_gate(self) -> bool:
+        return self.gate_hp > 0 and self.enemy_hp == self.gate_hp
+
+    @property
+    def hint_available(self) -> bool:
+        return not self.is_boss or self.mistakes >= 2
+
+    @property
+    def gate_status(self) -> str:
+        attempts = f"あと{3 - self.mistakes}回" if self.limited else "回数無制限"
+        return f"残りHP {75 - 25 * self.trial_index}% の試練  {self.trial_index + 1}/3　{attempts}"
+
+    def damage_target(self, target: int, amount: int) -> int:
+        if target == 1:
+            dealt = min(amount, self.enemy_hp - self.gate_hp)
+            self.enemy_hp -= dealt
+        else:
+            dealt = min(amount, self.companion_hp)
+            self.companion_hp -= dealt
+        return dealt
 
     @property
     def active_target(self) -> int:
@@ -112,6 +144,8 @@ class Battle:
 
     @property
     def trial(self) -> Trial | None:
+        if self.is_boss and not self.at_gate:
+            return None
         return self.trials[self.trial_index] if self.trial_index < len(self.trials) else None
 
     @property
@@ -211,6 +245,8 @@ class Game:
         if self.battle is not None:
             if self.scene == Scene.RESULT:
                 return "戦闘結果を確認する"
+            if self.battle.at_gate:
+                return self.battle.gate_status
             if self.battle.trial:
                 return f"コード問題を解いて{self.battle.visible_name}の盾を外す"
             return f"{self.battle.visible_name}を倒す" if self.practice_stats is None else "詠唱を練習する"
@@ -348,9 +384,17 @@ class Game:
                                  companion_hp=self.world.companion.hp if boss and self.world.companion else 0,
                                  is_boss=boss)
             self.scene = Scene.BATTLE_LESSON if training else Scene.BATTLE
+            if boss and trials:
+                self.scene = Scene.BOSS_OFFER
             if training:
                 self.met_npc = True
         self.player.position = target
+
+    def choose_boss_mode(self, *, limited: bool) -> None:
+        if self.scene == Scene.BOSS_OFFER and self.battle:
+            self.battle.limited = limited
+            self.battle.messages = ["HP 75%・50%・25% で試練開始！"]
+            self.scene = Scene.BATTLE
 
     def begin_practice(self) -> bool:
         if self.scene != Scene.FIELD or self.world != self.home or not self.won_battle or self.learning.level < 1:
@@ -378,8 +422,7 @@ class Game:
             if cleared == len(QUESTS[self.world.id]):
                 self.dialogue = self.speaker.after
             else:
-                thanks = ("さっきの依頼を手伝ってくれてありがとう。",) if cleared else ()
-                self.dialogue = (*thanks, *self.speaker.dialogue[cleared:])
+                self.dialogue = (self.speaker.dialogue[cleared],)
             self.dialogue_index = 0
             self.scene = Scene.DIALOGUE
             return
@@ -429,16 +472,35 @@ class Game:
         if self.scene != Scene.BATTLE or battle is None or battle.trial is None:
             return False
         if not battle.trial.accepts(outcome, battle.element):
+            if battle.at_gate:
+                battle.mistakes += 1
+                if battle.limited and battle.mistakes >= 3:
+                    self.fail_boss_trial(battle)
             return False
         if source:
-            key = battle.guardian_id or f"{self.world.id}:boss:{battle.trial_index}"
+            key = battle.guardian_id or boss_answer_key(self.world.id, battle.trial_index)
             self.learning.answers[key] = source
         battle.trial_index += 1
+        battle.mistakes = 0
         battle.show_hint = False
         battle.ward = True
+        if battle.is_boss:
+            battle.messages = ["正解！ 次の反撃を1回防げます。"]
+            return True
         battle.messages = ["正解！ 次の反撃を1回防げます。",
                            "敵の盾が外れました！" if battle.trial is None else "次のコード問題に進みます。"]
         return True
+
+    def fail_boss_trial(self, battle: Battle) -> None:
+        battle.trial_index += 1
+        battle.mistakes = 0
+        battle.show_hint = battle.ward = False
+        damage = max(1, battle.enemy.hit * 2 - self.adventure.protection)
+        battle.effects, battle.effect_targets, battle.effect_ms = ("counter",), (1,), 0
+        battle.last_spell_damage = None
+        battle.spell_output = ""
+        battle.messages = [f"3回失敗！ ボスの強攻撃で {damage} ダメージ！"]
+        self.take_damage(damage)
 
     @property
     def guard_mp(self) -> int:
@@ -461,6 +523,9 @@ class Game:
                 self.player.facing = (previous_x - x, previous_y - y)
             self.leave_result()
             return True
+        if battle.at_gate:
+            battle.messages = ["試練の間は敵も動きません。コード問題に答えましょう。"]
+            return False
         spells = action if isinstance(action, tuple) else (action,) if isinstance(action, Spell) else ()
         if isinstance(action, tuple) and not spells:
             return False
@@ -487,7 +552,7 @@ class Game:
             if battle.staff_attacks >= MAX_STAFF_ATTACKS:
                 battle.messages = ["杖攻撃は1戦で3回まで。魔法で攻撃しよう。"]
                 return False
-            power = STAFF_DAMAGE + 2 * int("staff" in self.adventure.gear_equipped) + int("staff" in self.adventure.skills)
+            power = STAFF_DAMAGE + self.adventure.staff_bonus + int("staff" in self.adventure.skills)
             damage = min(power, battle.target_hp(target) - (battle.active_enemy.hp + 1) // 2)
             if damage <= 0:
                 message = "杖で削れるのは敵HPの半分まで。" if battle.analyzed else "杖ではこれ以上削れない。"
@@ -526,28 +591,29 @@ class Game:
                         power += 2
                     if index == 0:
                         power += self.adventure.skill_rank("potency")
-                    dealt = min(battle.target_hp(target), power)
+                    dealt = battle.damage_target(target, power)
                     damage_by_target[target] += dealt
-                    if target == 1:
-                        battle.enemy_hp -= dealt
-                    else:
-                        battle.companion_hp -= dealt
                     if battle.companion is not None and dealt and not battle.target_hp(target):
                         effects.append("defeat")
                         effect_targets.append(target)
                 damage = sum(damage_by_target.values())
                 if battle.analyzed and len(spells) == 1 and factor != 2:
                     battle.messages.append("有利な属性（1.5倍）" if factor == 3 else "不利な属性（0.5倍）")
-            elif target == 1:
-                battle.enemy_hp -= damage
             else:
-                battle.companion_hp -= damage
+                damage = battle.damage_target(target, damage)
             attack = "連続魔法" if len(spells) > 1 else spells[0].name if spells else "杖"
             if spells:
                 battle.last_spell_damage = damage
             battle.messages.append(f"{attack}で {damage} ダメージ！" if spells or battle.analyzed else f"{attack}が当たった！")
             if battle.companion is not None and len(spells) > 1 and damage:
                 battle.messages.append(" ／ ".join(f"敵{index}に {dealt}" for index, dealt in damage_by_target.items() if dealt))
+
+        if battle.at_gate:
+            battle.turn += 1
+            battle.ward = False
+            battle.effects, battle.effect_targets, battle.effect_ms = tuple(effects), tuple(effect_targets), 0
+            battle.messages.append("試練が始まった！ 答えている間は攻撃されません。")
+            return True
 
         if battle.enemy_hp == 0 and battle.companion_hp == 0:
             if battle.companion is None:
@@ -569,6 +635,8 @@ class Game:
                     self.won_battle = True
                 else:
                     self.adventure.defeated.add(self.world.id)
+                    if battle.is_boss and battle.limited:
+                        battle.bonus = self.adventure.grant_boss_bonus()
                 self.adventure.gold = min(10000, self.adventure.gold + reward)
                 self.result_quest = f"メインクエ達成  {battle.visible_name}の討伐"
                 self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
@@ -592,23 +660,25 @@ class Game:
         heavy = battle.active_enemy.alternate and battle.turn % 3 == 0
         hit = battle.active_enemy.hit + (2 - int("brace" in self.adventure.skills) if heavy else 0)
         damage = 2 - int("guard" in self.adventure.skills) if action == Action.GUARD else hit
-        protection = int(self.adventure.charm_equipped) + int("armor" in self.adventure.gear_equipped)
-        damage = 0 if battle.ward else max(1, damage - protection)
+        damage = 0 if battle.ward else max(1, damage - self.adventure.protection)
         battle.ward = False
-        self.player.hp = max(0, self.player.hp - damage)
         battle.effects = (*effects, "counter" if damage else "block")
         battle.effect_targets = (*effect_targets, battle.active_target)
         battle.effect_ms = 0
         battle.messages.append(f"{battle.visible_name}の反撃。{damage} ダメージを受けた。" if damage else "コード問題の力で反撃を防ぎました！")
+        self.take_damage(damage)
+        return True
+
+    def take_damage(self, damage: int) -> None:
+        self.player.hp = max(0, self.player.hp - damage)
         if self.player.hp == 0:
             self.result_won = False
             self.result_quest = ""
             self.result_unlocks = ()
-            self.result = "詠唱の練習を終えた。" if self.practice_stats else "力尽きた。村の入口で手当てを受けた。"
+            self.result = "詠唱の練習を終えた。" if self.practice_stats else "力尽きた。入口で手当てを受けた。"
             self.scene = Scene.RESULT
-        else:
-            battle.turn += 1
-        return True
+        elif self.battle:
+            self.battle.turn += 1
 
     @staticmethod
     def spell_power(spell: Spell, function_count: int = 1) -> int:

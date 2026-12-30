@@ -28,14 +28,8 @@
       6,
       5
     ],
-    "dialogue": [
-      "「練習」と書かれたモンスターと、魔法の威力を変える書き方を練習しよう。",
-      "守護モンスターを全部倒すと、鍵の印が消えてボスに挑めるよ。薬草はアイテム一覧から使えるよ。"
-    ],
-    "after": [
-      "番人が残した記録によると、結界の異変は北の回廊から来ている。",
-      "東の出口が開いた。火と水が入れ替わる回廊では、条件分岐が役に立つ。"
-    ]
+    "dialogue": ["しっ、石番が目を覚ます。あの「練習」の小石に、数を覚えさせてごらん。", "五つの封印を解けば、石番の前に立てる。薬草は忘れずにな。"],
+    "after": ["石板の文字が戻ったぞ。北から、冷たい風が吹き込んでくる。", "東の氷の回廊では、炎と水が交互に現れる。相手をよく見て呪文を選ぶんだ。"]
   },
   "encounter": [
     18,
@@ -43,17 +37,18 @@
   ],
   "enemy": {
     "name": "書庫の石番",
-    "hp": 42,
+    "greeting": "この書庫の封印は王の命で刻まれた。先へ進みたくば、石に眠る数を読み解け。",
+    "hp": 48,
     "hit": 7,
     "element": "water",
     "reward": 18
   },
   "guardians": [
-    {"trial": "variable", "position": [5, 8], "enemy": {"name": "記憶の小石", "hp": 14, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
-    {"trial": "arithmetic", "position": [8, 6], "enemy": {"name": "計算の小石", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
-    {"trial": "int", "position": [12, 4], "enemy": {"name": "整数の司書", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
-    {"trial": "float", "position": [16, 9], "enemy": {"name": "小数の司書", "hp": 16, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}},
-    {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 18, "hit": 4, "element": "fire", "reward": 3, "lesson": 2}}
+    {"trial": "variable", "position": [5, 8], "enemy": {"name": "記憶の小石", "hp": 15, "hit": 4, "element": "wind", "reward": 3, "lesson": 2}},
+    {"trial": "arithmetic", "position": [8, 6], "enemy": {"name": "計算の小石", "hp": 16, "hit": 4, "element": "water", "reward": 3, "lesson": 2}},
+    {"trial": "int", "position": [12, 4], "enemy": {"name": "整数の司書", "hp": 17, "hit": 4, "element": "wind", "reward": 3, "lesson": 2}},
+    {"trial": "float", "position": [16, 9], "enemy": {"name": "小数の司書", "hp": 15, "hit": 4, "element": "water", "reward": 3, "lesson": 2}},
+    {"trial": "str", "position": [20, 5], "enemy": {"name": "文字の司書", "hp": 16, "hit": 4, "element": "wind", "reward": 3, "lesson": 2}}
   ],
   "exits": [
     {"position": [22, 3], "destination": "paper-town", "arrival": [2, 6], "guard": "archive", "lesson": 2},

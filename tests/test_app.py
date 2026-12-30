@@ -196,11 +196,13 @@ def test_battle_effects_play_in_arena_and_editor_before_victory(editing_app, mon
     app.editor.start()
     app.frame(0)
     assert previews and not effects
+    battle.is_boss = False
     battle.trials = (TRIALS["module_test"],)
     app.editor_key(pygame.K_F1, 0)
     app.frame(0)
     assert battle.show_hint and len(previews) == 2 and not effects
     battle.trials = ()
+    battle.is_boss = True
     battle.show_hint = False
     app.editor.close()
 

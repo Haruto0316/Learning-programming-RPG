@@ -15,7 +15,7 @@ from editor.buffer import CodeBuffer
 from interpreter.evaluator import evaluate
 from interpreter.worker import execute
 from learning.api_source import API_SOURCES, ApiSource
-from learning.battle_trials import BOSS_TRIALS, TRIALS
+from learning.battle_trials import BOSS_TRIALS, TRIALS, boss_answer_key
 from learning.code_index import ATTACK_EXAMPLES, ENTRIES, PAGE_SIZE
 from learning.lessons import COMPLETED_STEP, Lesson, load_lessons
 from learning.progress import LEGACY_RECORD_ANSWERS
@@ -65,7 +65,7 @@ INDEX_SCENES = (Scene.TUTORIAL, Scene.FIELD, Scene.PAUSE, Scene.BATTLE, Scene.BA
 VERTICAL_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_w, pygame.K_s)
 INDEX_SCANCODES = {pygame.KSCAN_W: pygame.K_w, pygame.KSCAN_S: pygame.K_s}
 SLOT_ACTIONS = {"slot_save": pygame.K_F6, "slot_load": pygame.K_F8}
-NAVIGATION_SCENES = (Scene.TITLE, Scene.PAUSE, Scene.SETTINGS, Scene.BATTLE, Scene.DEVELOPER, *ADVENTURE_MENUS)
+NAVIGATION_SCENES = (Scene.BOSS_OFFER, Scene.TITLE, Scene.PAUSE, Scene.SETTINGS, Scene.BATTLE, Scene.DEVELOPER, *ADVENTURE_MENUS)
 NAVIGATION_DELAY = 300
 NAVIGATION_INTERVAL = 90
 
@@ -247,7 +247,7 @@ class App:
         if self.game.scene == Scene.BATTLE_LESSON and not self.confirmation:
             self.battle_lesson.update_time(self.game, elapsed_ms)
         self.autosave()
-        audio_scene = Scene.BATTLE if self.game.scene == Scene.BATTLE_LESSON else self.game.scene
+        audio_scene = Scene.BATTLE if self.game.scene in (Scene.BATTLE_LESSON, Scene.BOSS_OFFER) else self.game.scene
         won = self.game.result_won if audio_scene == Scene.RESULT else self.game.won_battle
         self.music.update(track_for(audio_scene, self.settings_parent, won, self.game.world.theme), elapsed_ms)
         logical = self.view.draw(self)
@@ -346,7 +346,8 @@ class App:
         elif key == pygame.K_F3 and not editor.composition and self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.CODE_EDITOR):
             self.open_review("answers")
         elif key == pygame.K_F1 and not editor.composition and self.game.scene == Scene.BATTLE and self.game.battle.trial:
-            self.game.battle.show_hint = not self.game.battle.show_hint
+            if self.game.battle.hint_available:
+                self.game.battle.show_hint = not self.game.battle.show_hint
         elif key == pygame.K_F11 and not editor.composition and self.game.scene in INDEX_SCENES:
             self.open_code_index()
         elif self.game.scene == Scene.CODE_QUEST and key in (
@@ -363,7 +364,9 @@ class App:
                     if board.submit(self.game):
                         editor.close()
                         self.switch(Scene.FIELD)
-                        self.notice = "街の依頼をすべて達成！ スキルポイント +1"
+                        done = board.cleared(self.game)
+                        self.notice = ("街の依頼をすべて達成！ スキルポイント +1" if done == len(board.tasks) else
+                                       f"依頼 {done} 達成！ スキルポイント +1　次の依頼はもう一度話しかけよう。")
                 elif key in (pygame.K_F2, pygame.K_F3):
                     board.select(self.game, board.index + (-1 if key == pygame.K_F2 else 1))
         elif self.game.scene == Scene.BUILDER and key in (
@@ -394,7 +397,18 @@ class App:
             elif not editor.composition:
                 self.editor_shortcut(key)
         else:
+            battle = self.game.battle
+            was_trial = battle and battle.at_gate
+            before = battle.mistakes if battle else 0
             editor.key(key, modifiers, self.game)
+            if was_trial and not battle.at_gate:
+                self.selection = 1
+            if battle and battle.at_gate and key == pygame.K_F5:
+                self.selection = 0
+                if before < 2 and battle.mistakes == 2:
+                    editor.release_input()
+                    pygame.key.stop_text_input()
+                    self.confirmation = "trial_hint"
 
     def logical_point(self, position: tuple[int, int]) -> tuple[int, int]:
         viewport = self.viewport()
@@ -484,7 +498,7 @@ class App:
         self.game.move(*DIRECTION[key])
         if self.game.field_message:
             self.notice = self.game.field_message
-        if self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON):
+        if self.game.scene in (Scene.BATTLE, Scene.BATTLE_LESSON, Scene.BOSS_OFFER):
             self.selection = 0
             self.moving_key = None
             self.editor.reset()
@@ -516,6 +530,11 @@ class App:
             self.notice = str(error) if isinstance(error, StorageError) else "旅の記録を保存できませんでした。"
 
     def key(self, key: int) -> None:
+        if self.confirmation == "trial_hint":
+            if key in (*CONFIRM_KEYS, pygame.K_ESCAPE):
+                self.game.battle.show_hint = key != pygame.K_ESCAPE
+                self.dismiss_editor_overlay()
+            return
         if self.confirmation == "restoration_ending":
             if key in (*CONFIRM_KEYS, pygame.K_ESCAPE, pygame.K_F7):
                 self.dismiss_editor_overlay()
@@ -595,7 +614,7 @@ class App:
                 self.code_quests.answer_practice(self.game, key - pygame.K_1)
         elif scene == Scene.BATTLE and key == pygame.K_F4:
             self.open_matchups()
-        elif scene == Scene.BATTLE and key == pygame.K_h:
+        elif scene == Scene.BATTLE and key == pygame.K_h and not self.game.battle.at_gate:
             self.game.act(Action.HERB)
         elif scene == Scene.FIELD:
             if key in DIRECTION:
@@ -667,6 +686,8 @@ class App:
         self.notice = "焚火で休憩しました。HPとMPが全回復しました。"
 
     def options(self, scene: Scene) -> tuple[str, ...]:
+        if scene == Scene.BOSS_OFFER:
+            return ("無制限　何度でも解き直す", "3回まで　勝利で特別報酬")
         if scene == Scene.TITLE:
             return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
         if scene == Scene.PAUSE:
@@ -688,7 +709,7 @@ class App:
                 for slot, item in EQUIPMENT_SLOTS:
                     owned, equipped = self.equipment_status(item)
                     state = "装備中" if equipped else "未装備" if owned else "未所持"
-                    rows.append(f"{slot}  {ITEMS[item][0]}（{state}）")
+                    rows.append(f"{slot}  {adventure.gear_name(item)}（{state}）")
                 return (*rows, "戻る")
             return ("アイテム", "装備", "戻る")
         if scene == Scene.SKILLS:
@@ -702,6 +723,8 @@ class App:
             return (f"画面モード   {mode}", f"ウィンドウサイズ   {width} × {height}", f"BGM音量   {volume}", "戻る")
         battle = self.game.battle
         if battle is not None:
+            if battle.at_gate:
+                return ("試練に答える", "逃げる")
             remaining = MAX_STAFF_ATTACKS - battle.staff_attacks
             outcome = self.editor.estimated(self.game)
             spells = self.editor.castable_spells(self.game, outcome) if outcome is not None else ()
@@ -764,13 +787,18 @@ class App:
             self.key(target.key)
 
     def battle_action(self) -> None:
-        action = BATTLE_ACTIONS[self.selection]
+        actions = (None, Action.FLEE) if self.game.battle.at_gate else BATTLE_ACTIONS
+        action = actions[self.selection]
         if action is None:
             self.editor.slot %= self.game.spell_slot_count
             self.editor.start()
-        elif self.game.act(action) and action == Action.FLEE:
-            self.switch(Scene.FIELD)
-            self.notice = "戦闘から逃げました。"
+        elif self.game.act(action):
+            if action == Action.FLEE:
+                self.switch(Scene.FIELD)
+                self.notice = "戦闘から逃げました。"
+            elif self.game.battle.at_gate:
+                self.selection = 0
+                self.editor.begin_trial()
 
     def open_matchups(self) -> None:
         self.editor.release_input()
@@ -861,6 +889,10 @@ class App:
         if key == pygame.K_ESCAPE:
             if scene == Scene.SETTINGS:
                 self.close_settings()
+            elif scene == Scene.BOSS_OFFER:
+                self.game.player.position = self.game.battle.retreat_position
+                self.game.leave_result()
+                self.switch(Scene.FIELD)
             elif scene == Scene.PAUSE:
                 self.switch(Scene.FIELD)
             elif scene == Scene.DEVELOPER:
@@ -877,6 +909,9 @@ class App:
                 self.title_action()
             elif scene == Scene.PAUSE:
                 self.pause_action()
+            elif scene == Scene.BOSS_OFFER:
+                self.game.choose_boss_mode(limited=self.selection == 1)
+                self.selection = 1
             elif scene == Scene.BATTLE:
                 self.battle_action()
             elif scene == Scene.DEVELOPER and self.dev_mode:
@@ -945,7 +980,7 @@ class App:
                 if key in records:
                     entries.append((guardian.enemy.name, TRIALS[guardian.trial].prompt, records[key]))
             for index, trial in enumerate(BOSS_TRIALS.get(world.id, ())):
-                key = f"{world.id}:boss:{index}"
+                key = boss_answer_key(world.id, index)
                 if key in records:
                     entries.append((f"{world.name}のボス {index + 1}", trial.prompt, records[key]))
             for index, task in enumerate(QUESTS.get(world.id, ())):

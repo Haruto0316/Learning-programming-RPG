@@ -60,6 +60,7 @@ class SpellInput:
     def __init__(self, storage: Storage) -> None:
         self.storage = storage
         self.code = CodeBuffer()
+        self.attack_code: CodeBuffer | None = None
         self.active = False
         self.slot = 0
         self.slots: list[list[SavedSpell]] = [[] for _ in range(SPELL_SLOTS)]
@@ -129,6 +130,7 @@ class SpellInput:
 
     def reset(self) -> None:
         self.close()
+        self.attack_code = None
         self.code = CodeBuffer()
         self.clear_result()
 
@@ -189,11 +191,13 @@ class SpellInput:
     def castable_spells(self, game: Game, outcome: Outcome) -> tuple[Spell, ...]:
         battle = game.battle
         if battle is not None and battle.trial is not None:
-            if battle.trial_index != len(battle.trials) - 1 or not battle.trial.accepts(outcome, battle.element):
+            if battle.at_gate or battle.trial_index != len(battle.trials) - 1 or not battle.trial.accepts(outcome, battle.element):
                 return ()
         return outcome.spells
 
     def cast_cost(self, game: Game, outcome: Outcome, spells: tuple[Spell, ...]) -> int:
+        if game.battle and game.battle.at_gate:
+            return 0
         return game.payable_mp(game.spell_cost(spells, outcome.function_count, efficient=outcome.efficient_cast)
                                + outcome.analysis_cost)
 
@@ -209,6 +213,8 @@ class SpellInput:
         return "同じ計算や変換を繰り返していないので MP −1。"
 
     def estimate_label(self, game: Game) -> str:
+        if game.battle and game.battle.at_gate:
+            return '消費MP 0  ／  試練の解答のみ'
         outcome = self.estimated(game)
         spells = self.castable_spells(game, outcome) if outcome is not None else ()
         if spells:
@@ -246,6 +252,37 @@ class SpellInput:
             self.message = 'print() は表示します。魔法は cast("fire", 14) で使えます。'
         return outcome
 
+    def begin_trial(self) -> None:
+        self.release_input()
+        self.attack_code, self.code = self.code, CodeBuffer()
+        self.preview = False
+        self.clear_result()
+
+    def submit_boss_trial(self, game: Game, outcome: Outcome) -> None:
+        battle = game.battle
+        assert battle and battle.at_gate
+        if not self.code.text.strip() or (outcome.error and outcome.error.kind == "実行環境エラー"):
+            return
+        if not outcome.error and outcome.analyzes_enemy:
+            battle.analyzed = True
+            if not outcome.output and not outcome.spells and not outcome.features:
+                self.message = "敵を調べました。解答の回数は減りません。"
+                return
+        correct = game.answer_trial(outcome, self.code.text)
+        if battle.at_gate:
+            self.message = "もう一度、問題の書き方と期待する結果を確認しよう。"
+            return
+        if correct and outcome.spells:
+            game.learning.apply_spell(outcome.spell_level)
+        self.release_input()
+        self.code = self.attack_code or CodeBuffer()
+        self.attack_code = None
+        self.message = battle.messages[0]
+        if not correct:
+            self.error = None
+        if game.scene == Scene.RESULT:
+            self.close()
+
     def shortcut(self, key: int, game: Game, *, modifiers: int = 0) -> None:
         self.slot %= game.spell_slot_count
         if key == pygame.K_F7:
@@ -275,6 +312,9 @@ class SpellInput:
         elif key == pygame.K_F5 and game.scene == Scene.BATTLE:
             self.preview = False
             outcome = self.evaluate(game)
+            if game.battle and game.battle.at_gate:
+                self.submit_boss_trial(game, outcome)
+                return
             if outcome.error:
                 return
             battle = game.battle
@@ -334,6 +374,10 @@ class SpellInput:
                         function_count=outcome.function_count, efficient=outcome.efficient_cast, spell_output=outcome.output):
                 game.learning.apply_spell(outcome.spell_level)
                 name = outcome.spells[0].name if len(outcome.spells) == 1 else f"連続魔法 {len(outcome.spells)}回"
+                if battle.at_gate:
+                    self.begin_trial()
+                    self.message = f"{battle.last_spell_damage} ダメージ！ 試練中は攻撃されません。"
+                    return
                 prefix = "召喚獣が援護！\n" if summoned else ""
                 self.message = f"{prefix}{name}が発動。\n最終ダメージ {battle.last_spell_damage} / 消費MP {cost}"
             else:
