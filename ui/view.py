@@ -657,9 +657,11 @@ class View:
             self.text("何度間違えても、正解するまで攻撃されません。", 571, 505, 18)
             self.text("勝利すると、いつものクリア報酬をもらえます。", 571, 548, 19, TEAL)
         else:
-            self.text("1問ごとに3回。3回失敗すると強攻撃！", 571, 468, 21, GOLD)
-            self.text("通常の2倍の攻撃を受け、戦闘に戻ります。", 571, 505, 18)
-            self.text(f"勝利で追加獲得　{game.adventure.boss_bonus}", 571, 548, 19, TEAL)
+            reward = BOSS_GEAR[game.world.id]
+            slot = "胴体" if reward.slot == "armor" else "武器"
+            self.text(f"特別報酬　{reward.name}（{slot}）", 571, 468, 23, GOLD)
+            self.text(reward.effect, 571, 510, 20, TEAL)
+            self.text("同じ部位を装備中なら、勝利後に上位品へ切り替わります。", 571, 553, 17, MUTED)
         self.text("3回制では、1問につき3回間違えると通常の2倍の攻撃を受けます。", 112, 609, 19, MUTED)
         self.text("↑ ↓ / W S 選択　 Enter / クリックで戦闘開始", 112, 668, 18, MUTED)
         self.button((994, 656, 174, 39), "Esc 引き返す", pygame.K_ESCAPE)
@@ -1895,9 +1897,12 @@ class View:
                 slot, item = EQUIPMENT_SLOTS[selected]
                 title = adventure.gear_name(item)
                 owned, equipped = app.equipment_status(item)
-                effect = BOSS_GEAR[item][1] if item in adventure.boss_gear else ITEM_EFFECTS[item]
+                rewards = adventure.rewards_for(item)
+                effect = rewards[0].effect if rewards else ITEM_EFFECTS[item]
                 details = (f"装備する場所  {slot}", effect,
                            "装備中" if equipped else "未装備" if owned else "街の店で買えます。")
+                if len(rewards) > 1:
+                    details += ("ほかの獲得品　" + "、".join(gear.name for gear in rewards[1:]),)
                 if owned:
                     action = "Enter 外す" if equipped else "Enter 装備する"
             elif selected == 0:

@@ -8,10 +8,43 @@ from learning.side_quests import QUEST_TOWNS, QUESTS
 ITEMS = {"herb": ("薬草", 6), "charm": ("護りの護符", 12),
          "armor": ("旅人の外套", 18), "staff": ("職人の杖", 20)}
 GEAR = ("armor", "staff")
+
+
+@dataclass(frozen=True)
+class BossGear:
+    slot: str
+    name: str
+    bonus: int
+    magic: int = 0
+
+    @property
+    def effect(self) -> str:
+        if self.slot == "armor":
+            return f"受けるダメージ −{self.bonus}（護符と併用可）"
+        text = f"杖の攻撃 ＋{self.bonus}"
+        if self.magic:
+            text += f"　毎ターン最初の魔法 ＋{self.magic}"
+        return text
+
+
 BOSS_GEAR = {
-    "armor": ("星守の外套", "敵から受けるダメージを3減らします。護符と一緒に使えます。"),
-    "staff": ("竜刻の杖", "杖の攻撃で与えるダメージが5増えます。"),
+    "archive": BossGear("armor", "封印の外套", 2),
+    "frost": BossGear("staff", "氷環の杖", 3, 1),
+    "loop-grove": BossGear("armor", "こだまの樹鎧", 3),
+    "spell-vault": BossGear("staff", "歯車の魔杖", 4, 2),
+    "wind-tower": BossGear("armor", "鳥王の羽衣", 4),
+    "familiar-garden": BossGear("staff", "星樹の杖", 5, 3),
+    "echo-library": BossGear("armor", "反響の法衣", 5),
+    "memory-vault": BossGear("staff", "結晶竜の杖", 6, 4),
+    "citadel-road": BossGear("armor", "王都の聖鎧", 6),
+    "demon-castle": BossGear("staff", "魔王の杖", 7, 5),
 }
+# 旧セーブには討伐したボスの代わりに装備の種類が記録されている。
+LEGACY_GEAR = {
+    "armor": BossGear("armor", "星守の外套", 3),
+    "staff": BossGear("staff", "竜刻の杖", 5),
+}
+ALL_BOSS_GEAR = {**BOSS_GEAR, **LEGACY_GEAR}
 EQUIPMENT_SLOTS = (("胴体", "armor"), ("アクセサリー", "charm"), ("武器", "staff"))
 ITEM_EFFECTS = {
     "herb": "薬草を使うとHPが回復します。戦闘中にも使えます。",
@@ -35,40 +68,46 @@ class Adventure:
     gear_equipped: set[str] = field(default_factory=set)
     code_quests: dict[str, int] = field(default_factory=dict)
     skill_ranks: dict[str, int] = field(default_factory=dict)
-
     boss_gear: set[str] = field(default_factory=set)
 
+    def rewards_for(self, slot: str) -> list[BossGear]:
+        # 旧装備も残し、同じ部位の効果は重ねない。同じ強さなら新しい品を優先。
+        rewards = [gear for key, gear in ALL_BOSS_GEAR.items() if key in self.boss_gear and gear.slot == slot]
+        return sorted(rewards, key=lambda gear: (gear.bonus, gear.magic), reverse=True)
+
+    def best_gear(self, slot: str) -> BossGear | None:
+        rewards = self.rewards_for(slot)
+        return rewards[0] if rewards else None
+
     def gear_name(self, item: str) -> str:
-        return BOSS_GEAR[item][0] if item in self.boss_gear else ITEMS[item][0]
+        best = self.best_gear(item)
+        return best.name if best else ITEMS[item][0]
 
     @property
     def protection(self) -> int:
-        armor = 3 if "armor" in self.boss_gear else 1
-        return int(self.charm_equipped) + (armor if "armor" in self.gear_equipped else 0)
+        armor = self.best_gear("armor")
+        reduction = armor.bonus if armor else 1
+        return int(self.charm_equipped) + (reduction if "armor" in self.gear_equipped else 0)
 
     @property
     def staff_bonus(self) -> int:
-        return (5 if "staff" in self.boss_gear else 2) if "staff" in self.gear_equipped else 0
+        staff = self.best_gear("staff")
+        return (staff.bonus if staff else 2) if "staff" in self.gear_equipped else 0
 
     @property
-    def boss_bonus(self) -> str:
-        gear = next((item for item in GEAR if item not in self.boss_gear), None)
-        if gear:
-            return BOSS_GEAR[gear][0]
-        return "薬草3個（持てない分は1個6G）"
+    def magic_bonus(self) -> int:
+        staff = self.best_gear("staff")
+        return staff.magic if staff and "staff" in self.gear_equipped else 0
 
-    def grant_boss_bonus(self) -> str:
-        for item in GEAR:
-            if item not in self.boss_gear:
-                self.boss_gear.add(item)
-                self.gear_owned.add(item)
-                state = "装備中" if item in self.gear_equipped else "アイテム一覧で装備"
-                return f"{self.gear_name(item)}（{state}）"
-        count = min(3, 99 - self.herbs)
-        self.herbs += count
-        gold = self.gold
-        self.gold = min(10000, gold + (3 - count) * 6)
-        return f"薬草 {count}個" + (f" ＋ {self.gold - gold}G" if count < 3 else "")
+    def grant_boss_bonus(self, area: str) -> str:
+        gear = BOSS_GEAR[area]
+        self.boss_gear.add(area)
+        self.gear_owned.add(gear.slot)
+        if self.best_gear(gear.slot) != gear:
+            state = "上位品を所持済み"
+        else:
+            state = "装備中" if gear.slot in self.gear_equipped else "アイテム一覧で装備"
+        return f"{gear.name}（{state}）"
 
     def buy(self, item: str) -> str:
         name, price = ITEMS[item]
@@ -150,7 +189,7 @@ class Adventure:
                 raise ValueError("装備の記録が不正です。")
             setattr(result, field_name, value)
         for field_name, known in (("defeated", worlds), ("skills", set(SKILLS)), ("guardians_defeated", guardians),
-                                  ("boss_gear", GEAR), ("gear_owned", GEAR), ("gear_equipped", GEAR)):
+                                  ("boss_gear", ALL_BOSS_GEAR), ("gear_owned", GEAR), ("gear_equipped", GEAR)):
             values = data.get(field_name, [])
             if not isinstance(values, list) or any(type(value) is not str or value not in known for value in values):
                 raise ValueError("討伐またはスキルの記録が不正です。")
@@ -176,7 +215,9 @@ class Adventure:
         result.skill_ranks = dict(skill_ranks)
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
-            or not result.boss_gear.issubset(result.gear_owned) or len(result.boss_gear) > len(result.defeated)
+            or len(result.boss_gear) > len(result.defeated)
+            or not (result.boss_gear - LEGACY_GEAR.keys()).issubset(result.defeated)
+            or any(ALL_BOSS_GEAR[key].slot not in result.gear_owned for key in result.boss_gear)
             or not result.gear_equipped.issubset(result.gear_owned)
             or not prologue_won and result.defeated
             or "frost" in result.defeated and "archive" not in result.defeated

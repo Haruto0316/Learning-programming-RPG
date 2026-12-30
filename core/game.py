@@ -590,7 +590,7 @@ class Game:
                     if factor == 3 and "edge" in self.adventure.skills:
                         power += 2
                     if index == 0:
-                        power += self.adventure.skill_rank("potency")
+                        power += self.adventure.skill_rank("potency") + self.adventure.magic_bonus
                     dealt = battle.damage_target(target, power)
                     damage_by_target[target] += dealt
                     if battle.companion is not None and dealt and not battle.target_hp(target):
@@ -636,7 +636,7 @@ class Game:
                 else:
                     self.adventure.defeated.add(self.world.id)
                     if battle.is_boss and battle.limited:
-                        battle.bonus = self.adventure.grant_boss_bonus()
+                        battle.bonus = self.adventure.grant_boss_bonus(self.world.id)
                 self.adventure.gold = min(10000, self.adventure.gold + reward)
                 self.result_quest = f"メインクエ達成  {battle.visible_name}の討伐"
                 self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)

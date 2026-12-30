@@ -436,18 +436,12 @@ def test_limited_trial_hint_pause_penalty_and_equipment(app):
     assert battle.enemy_hp == 24 and battle.trial_index == 1 and not battle.hint_available
     solve_trials(app)
     clear(app, 'cast("wind", 14)', 2)
-    assert game.adventure.boss_gear == {"armor"} and "星守の外套" in battle.bonus
-    assert "星守の外套" in game.adventure.equip_gear("armor")
-    assert game.adventure.protection == 3
+    assert game.adventure.boss_gear == {"archive"} and "封印の外套" in battle.bonus
+    assert "封印の外套" in game.adventure.equip_gear("armor")
+    assert game.adventure.protection == 2
     app.storage.save(game)
     app.storage.load(game)
-    assert game.adventure.protection == 3
-    assert game.adventure.grant_boss_bonus().startswith("竜刻の杖")
-    game.adventure.equip_gear("staff")
-    assert game.adventure.staff_bonus == 5
-    herbs = game.adventure.herbs
-    game.adventure.grant_boss_bonus()
-    assert game.adventure.herbs == herbs + 3
+    assert game.adventure.protection == 2
 
 
 def test_unlimited_trial_chain_thresholds_and_escape(app):
