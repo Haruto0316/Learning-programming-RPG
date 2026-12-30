@@ -205,6 +205,11 @@ class Game:
         return self.won_battle if self.world == self.home else self.world.id in self.adventure.defeated
 
     @property
+    def can_rematch(self) -> bool:
+        area = self.world.id
+        return area in CHAPTER_AREAS and area in self.adventure.defeated and area not in self.adventure.boss_gear
+
+    @property
     def remaining_guardians(self) -> tuple[Guardian, ...]:
         cleared = self.area_cleared
         return tuple(guardian for guardian in self.world.guardians
@@ -261,7 +266,7 @@ class Game:
                 return f"{self.world.name}で追加されたコード問題に挑戦できる"
             return f"{self.world.name}の結界を守る魔物を倒す（残り{len(self.remaining_guardians)}体）"
         if not self.won_battle:
-            return "東の結界でボスを倒す"
+            return "東の結界でBOSSを倒す"
         if self.finished:
             return "魔王を倒した。王国の復旧で、王国の暮らしを取り戻そう"
         if "citadel-road" in self.adventure.defeated:
@@ -274,39 +279,39 @@ class Game:
             return "水晶庫の東から記録の港町へ進む"
         if "echo-library" in self.adventure.defeated:
             if self.world.id == "memory-vault":
-                return "記憶の水晶庫のボスを倒す"
+                return "記憶の水晶庫のBOSSを倒す"
             if self.world.id == "crystal-town":
                 return "街で旅支度をして、東から記憶の水晶庫へ進む"
             return "反響の書院の東から水晶の街へ進む"
         if "familiar-garden" in self.adventure.defeated:
-            return ("反響の書院のボスを倒す" if self.world.id == "echo-library" else
+            return ("反響の書院のBOSSを倒す" if self.world.id == "echo-library" else
                     "星灯りの庭の東から反響の書院へ進む")
         if "wind-tower" in self.adventure.defeated:
-            return ("星灯りの庭のボスを倒す" if self.world.id == "familiar-garden" else
+            return ("星灯りの庭のBOSSを倒す" if self.world.id == "familiar-garden" else
                     "風鳴りの塔の東から星灯りの庭へ進む")
         if "spell-vault" in self.adventure.defeated:
             if self.world.id == "wind-tower":
-                return "風鳴りの塔のボスを倒す"
+                return "風鳴りの塔のBOSSを倒す"
             if self.world.id == "forge-town":
                 return "街で旅支度をして、東から風鳴りの塔へ進む"
             return "工房の東にある灯火の街から風鳴りの塔へ進む"
         if "loop-grove" in self.adventure.defeated:
-            return ("魔法の工房のボスを倒す" if self.world.id == "spell-vault" else
+            return ("魔法の工房のBOSSを倒す" if self.world.id == "spell-vault" else
                     "こだまの森の東から魔法の工房へ進む")
         if "frost" in self.adventure.defeated:
             if self.world.id == "canal-town":
                 return "街で旅支度をして、東からこだまの森へ進む"
             if self.world.id != "loop-grove":
                 return "氷の回廊の東から水路の街へ進む"
-            return "こだまの森のボスを倒す"
+            return "こだまの森のBOSSを倒す"
         if "archive" not in self.adventure.defeated:
             if self.world.id == "archive":
-                return "封印書庫のボスを倒す"
+                return "封印書庫のBOSSを倒す"
             if self.world.id == "dawn-town":
                 return "朝市の街で依頼を受ける。次の章へは村経由で封印書庫へ"
             return "東の出口から朝市の街か封印書庫へ進む"
         if self.world.id == "frost":
-            return "氷の回廊のボスを倒す"
+            return "氷の回廊のBOSSを倒す"
         if self.world == self.home:
             return "村の東の出口から封印書庫へ進む"
         return "封印書庫の東の出口から氷の回廊へ進む"
@@ -364,9 +369,9 @@ class Game:
             self.met_npc = True
             return
         guardian = next((entry for entry in self.remaining_guardians if entry.position == target), None)
-        boss = target == self.world.encounter and not self.area_cleared
-        if boss and self.remaining_guardians:
-            self.field_message = f"ボスの結界が閉じている。守護モンスターは残り{len(self.remaining_guardians)}体です。"
+        boss = target == self.world.encounter and (not self.area_cleared or self.can_rematch)
+        if boss and not self.area_cleared and self.remaining_guardians:
+            self.field_message = f"BOSSの結界が閉じている。守護モンスターは残り{len(self.remaining_guardians)}体です。"
             return
         if guardian is not None or boss:
             enemy = guardian.enemy if guardian is not None else self.world.enemy
@@ -392,7 +397,7 @@ class Game:
 
     def choose_boss_mode(self, *, limited: bool) -> None:
         if self.scene == Scene.BOSS_OFFER and self.battle:
-            self.battle.limited = limited
+            self.battle.limited = limited or self.can_rematch
             self.battle.messages = ["HP 75%・50%・25% で試練開始！"]
             self.scene = Scene.BATTLE
 
@@ -499,7 +504,7 @@ class Game:
         battle.effects, battle.effect_targets, battle.effect_ms = ("counter",), (1,), 0
         battle.last_spell_damage = None
         battle.spell_output = ""
-        battle.messages = [f"3回失敗！ ボスの強攻撃で {damage} ダメージ！"]
+        battle.messages = [f"3回失敗！ BOSSの強攻撃で {damage} ダメージ！"]
         self.take_damage(damage)
 
     @property
@@ -626,6 +631,7 @@ class Game:
             self.result_unlocks = ()
             reward = battle.enemy.reward + (battle.companion.reward if battle.companion else 0) + 2 * int("bounty" in self.adventure.skills)
             reward += self.adventure.skill_rank("fortune")
+            rematch = battle.is_boss and self.can_rematch
             if battle.guardian_id:
                 self.adventure.guardians_defeated.add(battle.guardian_id)
                 self.adventure.gold = min(10000, self.adventure.gold + reward)
@@ -635,12 +641,14 @@ class Game:
                     self.won_battle = True
                 else:
                     self.adventure.defeated.add(self.world.id)
-                    if battle.is_boss and battle.limited:
-                        battle.bonus = self.adventure.grant_boss_bonus(self.world.id)
                 self.adventure.gold = min(10000, self.adventure.gold + reward)
                 self.result_quest = f"メインクエ達成  {battle.visible_name}の討伐"
                 self.result_unlocks = tuple(element for element in self.unlocked_elements if element not in before)
-            if self.practice_stats is not None:
+            if battle.is_boss and battle.limited and self.can_rematch:
+                battle.bonus = self.adventure.grant_boss_bonus(self.world.id)
+            if rematch:
+                self.result = "3回制の再挑戦に勝利！"
+            elif self.practice_stats is not None:
                 self.result = "詠唱の練習に勝利！"
             elif battle.guardian_id:
                 remaining = len(self.remaining_guardians)
@@ -648,7 +656,7 @@ class Game:
                     self.result = "追加の守護モンスターを倒した！"
                 else:
                     self.result = (f"守護モンスターを倒した！ 残り{remaining}体" if remaining
-                                   else "結界が破れた！ ボスに挑戦できます。")
+                                   else "結界が破れた！ BOSSに挑戦できます。")
             else:
                 chapter = ("序章" if self.world == self.home else "最終章" if self.world.id == CHAPTER_AREAS[-1]
                            else f"第{CHAPTER_AREAS.index(self.world.id) + 1}章")
@@ -741,5 +749,9 @@ class Game:
             self.practice_stats = None
         elif self.player.hp == 0:
             self.player = Player(self.world.start)
+        elif (self.scene == Scene.RESULT and self.battle and self.battle.is_boss
+              and self.can_rematch and self.battle.retreat_position):
+            # 無制限で勝った後は再挑戦の印がプレイヤーに隠れない位置へ戻す。
+            self.player.position = self.battle.retreat_position
         self.battle = None
         self.scene = Scene.FIELD

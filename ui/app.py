@@ -687,6 +687,8 @@ class App:
 
     def options(self, scene: Scene) -> tuple[str, ...]:
         if scene == Scene.BOSS_OFFER:
+            if self.game.can_rematch:
+                return ("3回制で再挑戦", "今は通り過ぎる")
             return ("無制限　何度でも解き直す", "3回まで　勝利で特別報酬")
         if scene == Scene.TITLE:
             return ("ニューゲーム", "コンティニュー", "設定", "終了", "オートセーブから再開")
@@ -910,8 +912,12 @@ class App:
             elif scene == Scene.PAUSE:
                 self.pause_action()
             elif scene == Scene.BOSS_OFFER:
-                self.game.choose_boss_mode(limited=self.selection == 1)
-                self.selection = 1
+                if self.game.can_rematch and self.selection == 1:
+                    self.game.leave_result()
+                    self.switch(Scene.FIELD)
+                else:
+                    self.game.choose_boss_mode(limited=self.selection == 1 or self.game.can_rematch)
+                    self.selection = 1
             elif scene == Scene.BATTLE:
                 self.battle_action()
             elif scene == Scene.DEVELOPER and self.dev_mode:
@@ -982,7 +988,7 @@ class App:
             for index, trial in enumerate(BOSS_TRIALS.get(world.id, ())):
                 key = boss_answer_key(world.id, index)
                 if key in records:
-                    entries.append((f"{world.name}のボス {index + 1}", trial.prompt, records[key]))
+                    entries.append((f"{world.name}のBOSS {index + 1}", trial.prompt, records[key]))
             for index, task in enumerate(QUESTS.get(world.id, ())):
                 key = f"side:{world.id}:{index}"
                 if key in records:

@@ -57,6 +57,10 @@ def test_legacy_rewards_keep_their_stats_and_accept_upgrades():
     assert adventure.gear_name("armor") == "星守の外套"
     assert adventure.gear_name("staff") == "竜刻の杖"
     assert (adventure.protection, adventure.staff_bonus, adventure.magic_bonus) == (3, 5, 0)
+    # 旧装備が2つあっても、クリア済みの2章で新しい装備を回収できる。
+    for area in CHAPTER_AREAS[:2]:
+        adventure.grant_boss_bonus(area)
+    assert Adventure.from_json(adventure.to_json(), set(CHAPTER_AREAS), True) == adventure
     adventure.defeated.update(CHAPTER_AREAS[2:6])
     adventure.grant_boss_bonus("spell-vault")
     assert adventure.staff_bonus == 5

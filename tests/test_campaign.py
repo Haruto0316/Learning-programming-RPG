@@ -466,6 +466,52 @@ def test_unlimited_trial_chain_thresholds_and_escape(app):
     assert game.scene == Scene.RESULT and game.result_won and not battle.bonus
 
 
+def test_unlimited_clear_unlocks_one_equipment_rematch_after_load(app):
+    game = app.game
+    reach_boss(app)
+    clear(app, 'cast("wind", 24)', 4)
+    assert game.can_rematch and game.player.position != game.world.encounter
+    app.autosave()
+    app.storage.load(game, automatic=True)
+    before = game.adventure.gold, game.adventure.points(True), game.spell_slot_count
+    origin = game.player.position
+
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.BOSS_OFFER and "再挑戦" in app.options(game.scene)[0]
+    app.key(pygame.K_ESCAPE)
+    assert game.scene == Scene.FIELD and game.player.position == origin
+    walk_to(app, game.world.encounter)
+    app.key(pygame.K_DOWN)
+    app.key(pygame.K_RETURN)
+    assert game.scene == Scene.FIELD and game.player.position == game.world.encounter
+    walk_to(app, origin)
+    walk_to(app, game.world.encounter)
+    app.key(pygame.K_RETURN)
+    assert game.battle.limited and game.act(Action.FLEE)
+    assert game.can_rematch and game.player.position == origin
+    walk_to(app, game.world.encounter)
+    app.view.draw(app)
+    app.click((220, 480))
+    assert game.scene == Scene.BATTLE and game.battle.limited
+    game.take_damage(MAX_HP)
+    app.key(pygame.K_RETURN)
+    assert game.can_rematch and game.area_cleared and not game.adventure.boss_gear
+
+    walk_to(app, game.world.encounter)
+    app.key(pygame.K_RETURN)
+    battle = game.battle
+    clear(app, 'cast("wind", 24)', 4)
+    assert battle.trial_index == 3 and "封印の外套" in battle.bonus
+    assert not game.result_quest and not game.result_unlocks and "再挑戦" in game.result
+    app.autosave()
+    app.storage.load(game, automatic=True)
+    assert before == (game.adventure.gold, game.adventure.points(True), game.spell_slot_count)
+    assert game.adventure.boss_gear == {"archive"} and not game.can_rematch
+    walk_to(app, origin)
+    walk_to(app, game.world.encounter)
+    assert game.scene == Scene.FIELD and game.battle is None
+
+
 def test_boss_staff_stops_at_gate_and_lethal_strike_allows_retry(app):
     game = app.game
     reach_boss(app)

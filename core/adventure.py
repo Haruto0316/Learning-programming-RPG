@@ -215,7 +215,7 @@ class Adventure:
         result.skill_ranks = dict(skill_ranks)
         if (
             not result.charm_owned and (result.charm_equipped or result.side_reward)
-            or len(result.boss_gear) > len(result.defeated)
+            or len(result.boss_gear & LEGACY_GEAR.keys()) > len(result.defeated)
             or not (result.boss_gear - LEGACY_GEAR.keys()).issubset(result.defeated)
             or any(ALL_BOSS_GEAR[key].slot not in result.gear_owned for key in result.boss_gear)
             or not result.gear_equipped.issubset(result.gear_owned)

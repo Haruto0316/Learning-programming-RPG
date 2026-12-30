@@ -152,12 +152,49 @@ DEMON_KNIGHT = (
     "oddoodgwwgdooodo", "odooddgwwgddoodo", "ohoooggddggoooho", "oho.ogddddgo.oho",
     "oo..oddooood..oo", "....odo..odo....", "...oooo..oooo...",
 )
-DEMON_LORD = (
-    "....o......o....", "...oho....oho...", "o..ohho..ohho..o", "oo..ohhoohho..oo",
-    "ogo..oghhgo..ogo", "odgo.oeeeoo.ogdo", "oddgoodddoogdddo", "oddogdgwgdgoddgo",
-    "odo.odhhhdo.odo.", "oo.odddwdddo.oo.", "o.odggdgddgdo.o.", "..odgddgddgdo...",
-    "..odddggddddo...", ".odoogddgooodo..", ".oo.oooooo.ooo..",
-)
+# 魔王の翼、角、鎧を中心の1列で左右対称にする。
+DEMON_LORD = tuple(row + row[-2::-1] for row in (
+    "..............o.........o",
+    "...oo........owo...o...of",
+    "..ofko.......oho..ofo..ow",
+    ".ohorroo.....ofko.oko.ohf",
+    ".oforoRroo...okhkoofkokwk",
+    "okorrooRRroo.ookhhkkhkhhf",
+    "oRokromorRRroofofkfofhfok",
+    "oromrrrooorrorkoookhkkohR",
+    "ooomorroooookkkhkokkbbbkf",
+    ".oorrorromookhfkoobbbpppk",
+    ".oromorromoobkkoobpfkkbbk",
+    ".orommorrmoopobboorrwfroo",
+    ".oommmoromobfoboobooorokb",
+    "..omooomooowhkoookbobookp",
+    "..ooomorokohkbfkkohkokokb",
+    "..omomookfkkwbpbhfohkkohk",
+    "..omoookwhhfkppbbkhokhhhR",
+    "..oookkhkkkbbblpbokhkkorf",
+    ".ooookkbpppppbbbhfokhorfw",
+    ".oorobpbbbbbboohkppokborf",
+    ".orobbboookhkoobblppokbok",
+    ".orooomobpbboorobbpbbohkk",
+    ".oo.omobhkkhooroobbbokffh",
+    ".o.omrohkbbkoormokkkhobok",
+    "...orrkpbppboormrofkkhkkR",
+    "..ororkbblpboorrmoooforok",
+    "..ooobokbbbooromrohkoorrk",
+    "..o.ohkhkhkoormrokppbkorf",
+    "....ofokokoromrohfblbkorh",
+    "...oo.o.oorrmmrobhkkkbooR",
+    "...o....orrmorokbppbbooro",
+    ".......oromoookhkbbbkormo",
+    "......ooomoo.ohkkhhkkoomo",
+    ".....o..oo..okffkkbbbo.o.",
+    "...........ooooooooooo...",
+))
+DEMON_PALETTE = {
+    "o": "#100e20", "b": "#272039", "p": "#57426e", "l": "#ad8ec3",
+    "m": "#521638", "r": "#a01d40", "R": "#fb3546", "f": "#ff8946",
+    "k": "#995332", "h": "#ffcd68", "w": "#fff7cb",
+}
 
 
 GARDEN_SPIRIT = (
@@ -176,10 +213,11 @@ def japanese_font() -> str | None:
     return pygame.font.match_font("notosanscjkjp,meiryo,hiraginosans")
 
 
-def sprite(pattern: tuple[str, ...], shade: str) -> pygame.Surface:
+def sprite(pattern: tuple[str, ...], shade: str | dict[str, str]) -> pygame.Surface:
     surface = pygame.Surface((len(pattern[0]), len(pattern)), pygame.SRCALPHA)
-    palette = {"o": "#142232", "g": shade, "w": "#e9f5dc", "s": "#f4be8c", "t": "#b68257",
-               "d": pygame.Color(shade).lerp(pygame.Color("#1c162c"), 0.56), "h": "#eac38e", "e": "#ff9a56"}
+    palette = shade if isinstance(shade, dict) else {
+        "o": "#142232", "g": shade, "w": "#e9f5dc", "s": "#f4be8c", "t": "#b68257",
+        "d": pygame.Color(shade).lerp(pygame.Color("#1c162c"), 0.56), "h": "#eac38e", "e": "#ff9a56"}
     for y, row in enumerate(pattern):
         for x, pixel in enumerate(row):
             if pixel in palette:
@@ -222,9 +260,9 @@ class View:
         }
         self.battle_sprites = {theme: pygame.transform.scale_by(sprite(form, shade), 11)
                                for theme, (form, shade) in forms.items()}
-        self.boss_sprites = {theme: pygame.transform.scale_by(
-            sprite(DEMON_LORD if theme == "castle" else DEMON_KNIGHT, shade), 13)
-            for theme, (_, shade) in forms.items()}
+        self.boss_sprites = {theme: pygame.transform.scale_by(sprite(DEMON_KNIGHT, shade), 13)
+                             for theme, (_, shade) in forms.items() if theme != "castle"}
+        self.boss_sprites["castle"] = pygame.transform.scale_by(sprite(DEMON_LORD, DEMON_PALETTE), 6)
         self.small_hero = pygame.transform.scale_by(self.hero, 0.36)
         self.small_battle_sprites = {theme: pygame.transform.scale_by(art, 0.36)
                                      for theme, art in self.battle_sprites.items()}
@@ -433,7 +471,7 @@ class View:
             pygame.draw.polygon(self.surface, color, [(x - 9, y - 18), (x - 4, y - 15), (x, y - 20),
                                                       (x + 4, y - 15), (x + 9, y - 18), (x + 7, y - 12), (x - 7, y - 12)])
         if label:
-            tag = self.label(label, 13, color)
+            tag = self.label(label, 16 if label == "BOSS" else 13, color)
             box = tag.get_rect(midbottom=(x, y + 20))
             pygame.draw.rect(self.surface, BG, box.inflate(6, 0), border_radius=3)
             self.surface.blit(tag, box)
@@ -460,10 +498,18 @@ class View:
 
         if game.world.encounter is not None:
             sealed = bool(guardians) and not game.area_cleared
-            color = TEAL if game.area_cleared else (MUTED if sealed else ELEMENT_COLORS["fire"])
+            color = MUTED if sealed else ELEMENT_COLORS["fire"]
+            if game.area_cleared:
+                color = GOLD if game.can_rematch else TEAL
             boss = self.field_bosses.get(game.world.theme, self.field_bosses["village"])
-            self.field_encounter(game.world.encounter, boss, "撃破" if game.area_cleared else "ボス", color,
-                                 boss=True, sealed=sealed)
+            label = "BOSS" if not game.area_cleared or game.can_rematch else "撃破"
+            self.field_encounter(game.world.encounter, boss, label, color, boss=True, sealed=sealed)
+            if game.can_rematch:
+                bx, by = game.world.encounter
+                tag = self.label("再挑戦", 15, GOLD)
+                box = tag.get_rect(midbottom=(ORIGIN[0] + bx * TILE + TILE // 2, ORIGIN[1] + by * TILE))
+                pygame.draw.rect(self.surface, BG, box.inflate(8, 2), border_radius=4)
+                self.surface.blit(tag, box)
         for link in game.world.exits:
             if link.destination not in game.worlds:
                 continue
@@ -639,7 +685,8 @@ class View:
     def boss_offer(self, app: "App") -> None:
         game = app.game
         enemy = game.battle.enemy
-        self.heading(game.world.name, "ボス戦の前に")
+        rematch = game.can_rematch
+        self.heading(game.world.name, "BOSS  再挑戦" if rematch else "BOSS  戦闘の前に")
         self.panel((112, 96, 1056, 192), "#19343c")
         art = self.boss_sprites.get(game.world.theme, self.boss_sprites["village"])
         art = pygame.transform.scale_by(art, 0.8)
@@ -647,12 +694,12 @@ class View:
         self.text(enemy.name, 395, 127, 26, GOLD)
         for i, line in enumerate(self.wrapped_lines(enemy.greeting, 630, 23)):
             self.text(line, 395, 177 + 33 * i, 23)
-        self.text("試練の解答回数を選ぼう", 114, 313, 26, GOLD)
-        self.text("ボスの残りHPが 75%・50%・25% になると、攻撃が止まって問題が1問ずつ出ます。", 114, 361, 21)
+        self.text("3回制で再挑戦して、装備を手に入れよう" if rematch else "試練の解答回数を選ぼう", 114, 313, 26, GOLD)
+        self.text("BOSSの残りHPが 75%・50%・25% になると、攻撃が止まって問題が1問ずつ出ます。", 114, 361, 21)
         self.text("試練中はMPを使いません。2回間違えるとヒントを見るか選べます。", 114, 396, 20, TEAL)
         self.menu(app.options(Scene.BOSS_OFFER), app.selection, 112, 460, 412, step=64)
         self.panel((548, 450, 620, 151))
-        if app.selection == 0:
+        if not rematch and app.selection == 0:
             self.text("自分のペースで考えたい人へ", 571, 468, 21, GOLD)
             self.text("何度間違えても、正解するまで攻撃されません。", 571, 505, 18)
             self.text("勝利すると、いつものクリア報酬をもらえます。", 571, 548, 19, TEAL)
@@ -661,9 +708,11 @@ class View:
             slot = "胴体" if reward.slot == "armor" else "武器"
             self.text(f"特別報酬　{reward.name}（{slot}）", 571, 468, 23, GOLD)
             self.text(reward.effect, 571, 510, 20, TEAL)
-            self.text("同じ部位を装備中なら、勝利後に上位品へ切り替わります。", 571, 553, 17, MUTED)
+            note = ("再挑戦の報酬はこの装備だけです。負けてもまた挑めます。" if rematch else
+                    "同じ部位を装備中なら、勝利後に上位品へ切り替わります。")
+            self.text(note, 571, 553, 17, MUTED)
         self.text("3回制では、1問につき3回間違えると通常の2倍の攻撃を受けます。", 112, 609, 19, MUTED)
-        self.text("↑ ↓ / W S 選択　 Enter / クリックで戦闘開始", 112, 668, 18, MUTED)
+        self.text("↑ ↓ / W S 選択　 Enter / クリックで決定", 112, 668, 18, MUTED)
         self.button((994, 656, 174, 39), "Esc 引き返す", pygame.K_ESCAPE)
 
     def battle(self, app: "App") -> None:
@@ -687,7 +736,8 @@ class View:
             return
         self.panel((112, 90 + offset, 1056, 344 - offset), "#19343c")
         self.text("見習い魔法使い", 156, 118 + offset, 25)
-        enemy_x = 890 if battle.trial else 872
+        final_boss = battle.is_boss and game.world.theme == "castle"
+        enemy_x = 910 if final_boss else 890 if battle.trial else 872
         self.bar("HP", game.player.hp, MAX_HP, 156, 164 + offset, "#9dc581")
         self.bar("MP", game.player.mp, MAX_MP, 156, 222 + offset, "#83bbb6", unlimited=game.debug_infinite_mp)
         if battle.companion is not None:
@@ -703,6 +753,7 @@ class View:
         if battle.ward:
             self.text("反撃を1回防げます", enemy_x, 250 + offset, 18, TEAL)
         hero_center, enemy_center = ((465, 737) if battle.companion is not None else
+                                     (482, 748) if final_boss else
                                      (478, 792) if battle.trial else (402, 864))
         pygame.draw.ellipse(self.surface, "#27494a", (hero_center - 116, 372, 233, 35))
         pygame.draw.ellipse(self.surface, "#27494a", (enemy_center - 116, 372, 233, 35))
@@ -711,7 +762,10 @@ class View:
         self.combat_art(app, hero_center, enemy_center, 388)
         effect = active_effect(battle.effects, battle.effect_ms)
         if battle.spell_output and (effect or game.scene == Scene.BATTLE and battle.effect_ms < CAST_OUTPUT_MS):
-            self.attack_output(battle.spell_output, 450, 145 + offset, 376)
+            if final_boss:
+                self.attack_output(battle.spell_output, 139, 271 + offset, 259)
+            else:
+                self.attack_output(battle.spell_output, 450, 145 + offset, 376)
 
         self.menu(app.options(Scene.BATTLE), app.selection, *BATTLE_MENU)
         self.panel((469, 450, 699, 211))
@@ -735,6 +789,8 @@ class View:
             details = [game.result_quest, "報酬  スキルポイント +1"] if game.result_quest else []
             if battle.bonus:
                 details.append(f"3回制の特別報酬　{battle.bonus}")
+            elif game.result_won and battle.is_boss and game.can_rematch:
+                details.append("金色の BOSS で3回制に再挑戦して装備を手に入れよう！")
             if not game.result_won and battle.messages and "強攻撃" in battle.messages[0]:
                 details.append(battle.messages[0])
             if battle.last_spell_damage is not None:
